@@ -228,7 +228,7 @@ resource "azurerm_container_app_job" "pg_dump" {
   template {
     init_container {
       name    = "pg-dump"
-      image   = "ghcr.io/dominiksmolinski3/kanbanproject-postgres:18-alpine-20261127@sha256:31ba0b29922425e87bdbdd85e3988528b78459c67ae58f636ef411cb2575ffa7"
+      image   = "ghcr.io/dominiksmolinski3/kanbanproject-postgres:18-alpine-20261201@sha256:ef1157ec000728860490766e22950db561b49b6debcf6cfeea42726a84958dba"
       cpu     = 0.25
       memory  = "0.5Gi"
       command = ["/bin/sh", "-c", replace(file("${path.module}/pg-dump.sh"), "\r", "")]
@@ -266,7 +266,7 @@ resource "azurerm_container_app_job" "pg_dump" {
 
     container {
       name   = "upload"
-      image  = "ghcr.io/dominiksmolinski3/kanbanproject-curl:8.23.0-20261122@sha256:af6520a4baaa2eecd420be0a708ec37de1989d9a458762003abec8cea0e45c61"
+      image  = "ghcr.io/dominiksmolinski3/kanbanproject-curl:8.23.0-20261201@sha256:ed56b036016460589983e54e03750ea245364c51f854e5ace6464cc0aafb2301"
       cpu    = 0.25
       memory = "0.5Gi"
       # A Windows checkout gives the script CRLF endings, and sh reads each \r as part of the command.
@@ -379,7 +379,7 @@ resource "azurerm_container_app_job" "restore_drill" {
   template {
     init_container {
       name    = "download"
-      image   = "ghcr.io/dominiksmolinski3/kanbanproject-curl:8.23.0-20261122@sha256:af6520a4baaa2eecd420be0a708ec37de1989d9a458762003abec8cea0e45c61"
+      image   = "ghcr.io/dominiksmolinski3/kanbanproject-curl:8.23.0-20261201@sha256:ed56b036016460589983e54e03750ea245364c51f854e5ace6464cc0aafb2301"
       cpu     = 0.25
       memory  = "0.5Gi"
       command = ["/bin/sh", "-c", replace(file("${path.module}/restore-drill-download.sh"), "\r", "")]
@@ -401,7 +401,7 @@ resource "azurerm_container_app_job" "restore_drill" {
 
     container {
       name    = "restore"
-      image   = "ghcr.io/dominiksmolinski3/kanbanproject-postgres:18-alpine-20261127@sha256:31ba0b29922425e87bdbdd85e3988528b78459c67ae58f636ef411cb2575ffa7"
+      image   = "ghcr.io/dominiksmolinski3/kanbanproject-postgres:18-alpine-20261201@sha256:ef1157ec000728860490766e22950db561b49b6debcf6cfeea42726a84958dba"
       cpu     = 0.5
       memory  = "1Gi"
       command = ["/bin/sh", "-c", replace(file("${path.module}/restore-drill.sh"), "\r", "")]

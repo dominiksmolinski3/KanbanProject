@@ -69,7 +69,7 @@ resource "azurerm_container_app_job" "roles" {
   template {
     container {
       name   = "roles"
-      image  = "ghcr.io/dominiksmolinski3/kanbanproject-postgres:18-alpine-20261127@sha256:31ba0b29922425e87bdbdd85e3988528b78459c67ae58f636ef411cb2575ffa7"
+      image  = "ghcr.io/dominiksmolinski3/kanbanproject-postgres:18-alpine-20261201@sha256:ef1157ec000728860490766e22950db561b49b6debcf6cfeea42726a84958dba"
       cpu    = 0.25
       memory = "0.5Gi"
       # A Windows checkout gives the script CRLF endings, and sh reads each \r as part of the command.
