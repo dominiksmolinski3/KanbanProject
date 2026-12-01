@@ -83,7 +83,7 @@ split it into swimlanes, and move cards across as work progresses. It has:
 
 ## Tech stack
 
-- **Backend**: Spring Boot 4.1 on Java 25
+- **Backend**: Spring Boot 4.2 on Java 25
 - **Frontend**: React 19, TypeScript, Vite 8 and TanStack Query; Capacitor for Android
 - **Messaging**: MLS (`ts-mls`) in a Web Worker; Web Push and Firebase Cloud Messaging for
   notifications

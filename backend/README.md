@@ -1,6 +1,6 @@
 # KanbanProject API
 
-The Spring Boot 4.1 API behind the board and the encrypted messenger: REST under `/api`, STOMP at
+The Spring Boot 4.2 API behind the board and the encrypted messenger: REST under `/api`, STOMP at
 `/ws` (the client opens the plain WebSocket at `/ws/websocket`), and the OpenAPI document at
 `/v3/api-docs`. The code targets Java 25, and CI and the Docker image build on
 Temurin JDK 25.
