@@ -7,7 +7,7 @@
 <p align="center">
   <img src="https://img.shields.io/github/v/release/dominiksmolinski3/KanbanProject" alt="Latest release"/>
   <img src="https://img.shields.io/badge/license-MIT-green" alt="License MIT"/>
-  <img src="https://img.shields.io/badge/java-21-orange" alt="Java 21"/>
+  <img src="https://img.shields.io/badge/java-25-orange" alt="Java 25"/>
   <img src="https://img.shields.io/badge/react-19-61DAFB" alt="React 19"/>
   <img src="https://img.shields.io/github/actions/workflow/status/dominiksmolinski3/KanbanProject/kanban-ci.yml?branch=main" alt="Build Status"/>
   <a href="https://www.bestpractices.dev/projects/16051"><img src="https://www.bestpractices.dev/projects/16051/badge" alt="OpenSSF Best Practices"/></a>
@@ -83,7 +83,7 @@ split it into swimlanes, and move cards across as work progresses. It has:
 
 ## Tech stack
 
-- **Backend**: Spring Boot 4.1 on Java 21 (built and run on JDK 25)
+- **Backend**: Spring Boot 4.2 on Java 25
 - **Frontend**: React 19, TypeScript, Vite 8 and TanStack Query; Capacitor for Android
 - **Messaging**: MLS (`ts-mls`) in a Web Worker; Web Push and Firebase Cloud Messaging for
   notifications
@@ -95,7 +95,7 @@ split it into swimlanes, and move cards across as work progresses. It has:
 
 ## Prerequisites
 
-- A JDK, 21 or newer. The code targets Java 21; CI and the Docker build use
+- A JDK 25 or newer. The code targets Java 25, which is also what CI and the Docker build use
   [Temurin 25](https://adoptium.net/).
 - [Node.js 26](https://nodejs.org/), which is what CI and the Docker build use. Vite 8 runs on 20.19
   and up, but we only run Jest on 26, and on Node 22 seven `HomePage.test.jsx` tests fail.

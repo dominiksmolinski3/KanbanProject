@@ -8,9 +8,9 @@ section for a feature before changing it.
 
 All backend commands run from `backend/`, all frontend commands from `frontend/`. On Windows use `mvnw.cmd`; on Linux/macOS/CI use `./mvnw`. The wrapper is committed as mode `100644` and `.gitattributes` only pins `/mvnw` at the repo root (the real one is `backend/mvnw`), so Linux consumers have to fix it up first — CI runs `chmod +x backend/mvnw` and `backend/Dockerfile` runs `sed -i 's/\r$//' mvnw && chmod +x mvnw`.
 
-### Backend (Java 21 language level / Spring Boot 4.1.2 / Maven wrapper)
+### Backend (Java 25 / Spring Boot 4.2 / Maven wrapper)
 
-The `pom.xml` pins `<java.version>21</java.version>`, so the bytecode target stays 21, but CI
+The `pom.xml` pins `<java.version>25</java.version>`, and CI
 (`kanban-ci.yml`), `codeql.yml` and `backend/Dockerfile` all build and run on **JDK 25**
 (`eclipse-temurin:25`) — one toolchain across all three. CodeQL was the one that had drifted, on 23,
 which is a third JDK nobody chose. The frontend build

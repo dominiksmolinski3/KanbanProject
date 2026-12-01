@@ -140,9 +140,9 @@ All backend commands run from `backend/`, all frontend commands from `frontend/`
 `mvnw.cmd`; on Linux/macOS/CI use `./mvnw`. The README documents these same commands; keep the two in
 sync when a script is renamed.
 
-### Backend (Java 21 language level / Spring Boot 4.1.2 / Maven wrapper)
+### Backend (Java 25 / Spring Boot 4.2 / Maven wrapper)
 
-Bytecode targets Java 21; CI, CodeQL and `backend/Dockerfile` all build and run on JDK 25.
+Bytecode targets Java 25, and CI, CodeQL and `backend/Dockerfile` all build and run on JDK 25.
 
 ```bash
 ./mvnw clean package                    # build the jar (target/KanbanProject2-3.0.0.jar)
