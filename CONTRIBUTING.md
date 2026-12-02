@@ -167,6 +167,9 @@ shade under the measured value.
 
 ### Frontend (React 19 / Vite 8 / Jest / Cypress)
 
+Use the Node.js major version in the root [`.node-version`](.node-version) when running frontend
+commands locally. GitHub Actions reads the same file.
+
 ```bash
 npm ci                       # install
 npm run dev                  # dev server on :5173, proxies API paths to :8080

@@ -4,6 +4,7 @@ on:
   push:
     branches: [ main ]
     paths:
+      - '.node-version'
       - 'backend/pom.xml'
       - 'frontend/android/**'
       - 'frontend/package.json'
@@ -37,9 +38,6 @@ jobs:
         distribution: 'temurin'
         cache: maven
 
-    - name: Set executable permissions for mvnw
-      run: chmod +x backend/mvnw
-
     - name: Submit the resolved Maven graph
       uses: advanced-security/maven-dependency-submission-action@a64327a7329c9939cf675e458452febe1894a70c # v6.0.1
       with:
@@ -59,7 +57,7 @@ jobs:
 
     - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
       with:
-        node-version: 26
+        node-version-file: .node-version
         cache: npm
         cache-dependency-path: frontend/package-lock.json
 

@@ -6,7 +6,10 @@ section for a feature before changing it.
 
 ## Development and testing
 
-All backend commands run from `backend/`, all frontend commands from `frontend/`. On Windows use `mvnw.cmd`; on Linux/macOS/CI use `./mvnw`. The wrapper is committed as mode `100644` and `.gitattributes` only pins `/mvnw` at the repo root (the real one is `backend/mvnw`), so Linux consumers have to fix it up first — CI runs `chmod +x backend/mvnw` and `backend/Dockerfile` runs `sed -i 's/\r$//' mvnw && chmod +x mvnw`.
+Run backend commands from `backend/` and frontend commands from `frontend/`. On Windows use
+`mvnw.cmd`. On Linux, macOS and CI use `./mvnw`. Git stores `backend/mvnw` as executable and
+uses LF line endings in fresh checkouts. The Docker build normalizes line endings and sets the
+executable bit for existing Windows checkouts and other build contexts.
 
 ### Backend (Java 25 / Spring Boot 4.2 / Maven wrapper)
 
@@ -14,7 +17,7 @@ The `pom.xml` pins `<java.version>25</java.version>`, and CI
 (`kanban-ci.yml`), `codeql.yml` and `backend/Dockerfile` all build and run on **JDK 25**
 (`eclipse-temurin:25`) — one toolchain across all three. CodeQL was the one that had drifted, on 23,
 which is a third JDK nobody chose. The frontend build
-image is Node 26, matching `node-version: 26` in CI.
+image uses Node 26, matching the version that GitHub Actions reads from the root `.node-version`.
 
 The JaCoCo `check` goal is bound to `verify`, so `package` and `test` skip it — **CI runs `verify`**,
 which is the phase the check was bound to all along. It is a real ratchet ([pom.xml](../backend/pom.xml)):

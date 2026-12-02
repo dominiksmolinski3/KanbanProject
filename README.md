@@ -97,8 +97,9 @@ split it into swimlanes, and move cards across as work progresses. It has:
 
 - A JDK 25 or newer. The code targets Java 25, which is also what CI and the Docker build use
   [Temurin 25](https://adoptium.net/).
-- [Node.js 26](https://nodejs.org/), which is what CI and the Docker build use. Vite 8 runs on 20.19
-  and up, but we only run Jest on 26, and on Node 22 seven `HomePage.test.jsx` tests fail.
+- Node.js 26, as specified in the root [`.node-version`](.node-version) and used by CI and Docker.
+  Run `java -version` and `node --version` to check the tools your shell will use.
+- `unzip` on Linux and macOS for the Maven wrapper to verify its pinned ZIP distribution.
 - [npm](https://www.npmjs.com/) or [Yarn](https://yarnpkg.com/)
 - To run the backend outside Docker: [PostgreSQL](https://www.postgresql.org/),
   [Redis 7](https://redis.io/) and [RabbitMQ 4](https://www.rabbitmq.com/) with the STOMP plugin
