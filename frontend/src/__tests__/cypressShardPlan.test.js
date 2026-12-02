@@ -2,9 +2,10 @@
  * @jest-environment node
  */
 import { globSync } from 'node:fs';
+import config from '../../cypress.config.js';
 import { DEALT_JOBS, EXTRA_JOBS, FULL_STACK_JOBS, SECONDS, planShards } from '../../cypress/shardPlan.js';
 
-const specs = globSync('cypress/e2e/**/*.cy.{js,jsx,ts,tsx}')
+const specs = globSync(config.e2e.specPattern)
   .map(path => path.replaceAll('\\', '/'))
   .sort();
 

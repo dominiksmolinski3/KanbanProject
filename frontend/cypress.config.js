@@ -1,6 +1,5 @@
-import { defineConfig } from "cypress";
-
-export default defineConfig({
+/** @type {Cypress.ConfigOptions} */
+const config = {
   component: {
     devServer: {
       framework: "react",
@@ -21,9 +20,7 @@ export default defineConfig({
       'child-src',
       'frame-src',
     ],
-
-    setupNodeEvents(on, config) {
-      // implement node event listeners here
-    },
   },
-});
+};
+
+export default config;
