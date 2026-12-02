@@ -27,9 +27,6 @@ jobs:
           distribution: 'temurin'
           cache: maven
 
-      - name: Set executable permissions for mvnw
-        run: chmod +x backend/mvnw
-
       # Trivy reads pom.xml, and every version here comes from spring-boot-starter-parent
       # or an imported BOM. With an empty ~/.m2 it fetches each one from Maven Central and
       # is rate-limited into a FATAL; its own error names this as the fix.

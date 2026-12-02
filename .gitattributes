@@ -1,4 +1,6 @@
-/mvnw text eol=lf
+/.gitattributes text eol=lf
+/.node-version text eol=lf
+/backend/mvnw text eol=lf
 *.cmd text eol=crlf
 *.tf text eol=lf
 *.tfvars text eol=lf
