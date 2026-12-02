@@ -2103,7 +2103,8 @@ and reasons in `local.refusal_alerts`.
   Chrome DevTools Protocol` (the debugging port refusing every attempt, `connect ECONNREFUSED`).
   A bare `ECONNREFUSED` is not matched, because a test that cannot reach the app prints one too.
   So a failing test is never retried, and a retry leaves a `::warning` on the run. The Cypress binary
-  is cached on the lockfile hash, which also caches its verified state, and the job no longer
+  and its verified state share a cache keyed by runner OS, architecture and the locked Cypress
+  version. Updates to other npm packages reuse that cache. The job no longer
   spends time on `compose down` on a runner that is discarded anyway. It dumps the API and edge
   logs on failure instead.
   **Compose builds the images itself, uncached.** Building them with `docker/bake-action` against
@@ -2111,7 +2112,9 @@ and reasons in `local.refusal_alerts`.
   Buildx builder's own setup and teardown took 12-23 s, so a leg was no faster. A frontend change
   also has to download the cached `node_modules` layer, which takes as long as `npm ci` does.
   `backend/Dockerfile` still resolves Maven dependencies in a layer of their own before
-  `COPY src`, which CD's registry cache and local builds reuse.
+  `COPY src`, which CD's registry cache and local builds reuse. Shard planning reads the plain
+  Cypress config before dependency installation. Each shard then installs its frontend dependencies
+  while Compose builds and starts the stack. Both operations must succeed before account seeding.
   **A leg's first Cypress run used to wait 20-35 s for Chromium to connect**, while a second run
   on the same leg (the cross-replica spec) connected in 2 s. So the job runs an empty spec
   (`cypress/warmup/`, its own config file, no `baseUrl`) in the background while the stack builds,
