@@ -237,15 +237,18 @@ jobs:
         ) > "$RUNNER_TEMP/npm-ci.log" 2>&1 &
         npm_pid=$!
 
-        compose=(docker compose)
-        if [[ "$FULL_STACK" == true ]]; then
-          compose+=(--profile replicas --profile monitoring)
-        fi
+        stack_up() {
+          if [[ "$FULL_STACK" == true ]]; then
+            docker compose --profile replicas --profile monitoring up -d --build
+          else
+            docker compose up -d --build
+          fi
+        }
 
         stack_status=0
         (
           for attempt in 1 2 3; do
-            "${compose[@]}" up -d --build && exit 0
+            stack_up && exit 0
             echo "docker compose up failed (attempt $attempt/3)" >&2
             docker compose --profile replicas --profile monitoring down -v || exit $?
             docker builder prune -af || exit $?
