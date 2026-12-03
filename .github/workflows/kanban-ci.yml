@@ -67,9 +67,6 @@ jobs:
         distribution: 'temurin'
         cache: maven
 
-    - name: Set executable permissions for mvnw
-      run: chmod +x backend/mvnw
-
     - name: Create .env file
       working-directory: backend
       run: |
@@ -105,7 +102,7 @@ jobs:
         persist-credentials: false
     - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
       with:
-        node-version: 26
+        node-version-file: .node-version
         cache: npm
         cache-dependency-path: frontend/package-lock.json
 
@@ -179,21 +176,21 @@ jobs:
 
     - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
       with:
-        node-version: 26
+        node-version-file: .node-version
         cache: npm
         cache-dependency-path: frontend/package-lock.json
+
+    - name: Read the locked Cypress version
+      id: cypress
+      run: |
+        version=$(node -p "require('./frontend/package-lock.json').packages['node_modules/cypress'].version")
+        echo "version=$version" >> "$GITHUB_OUTPUT"
 
     - name: Cache the Cypress binary
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ~/.cache/Cypress
-        key: cypress-${{ runner.os }}-${{ hashFiles('frontend/package-lock.json') }}
-
-    - name: Install frontend dependencies
-      working-directory: frontend
-      run: |
-        npm ci
-        nohup npx cypress run --browser chromium --config-file cypress/warmup.config.js > "$RUNNER_TEMP/cypress-warmup.log" 2>&1 &
+        key: cypress-binary-${{ runner.os }}-${{ runner.arch }}-${{ steps.cypress.outputs.version }}
 
     - name: Plan this shard
       id: plan
@@ -225,22 +222,43 @@ jobs:
         SECURITY_RATE_LIMIT_CREDENTIAL_ATTEMPTS_PER_IP=300
         EOF
 
-    - name: Build and start the stack
+    - name: Install frontend dependencies and start the stack
+      shell: bash
       env:
         FULL_STACK: ${{ steps.plan.outputs.full }}
       run: |
-        for i in 1 2 3; do
-          if [ "$FULL_STACK" = true ]; then
-            docker compose --profile replicas --profile monitoring up -d --build && exit 0
+        (
+          cd frontend
+          npm ci
+          nohup npx cypress run --browser chromium --config-file cypress/warmup.config.js > "$RUNNER_TEMP/cypress-warmup.log" 2>&1 &
+        ) > "$RUNNER_TEMP/npm-ci.log" 2>&1 &
+        npm_pid=$!
+
+        stack_up() {
+          if [[ "$FULL_STACK" == true ]]; then
+            docker compose --profile replicas --profile monitoring up -d --build
           else
-            docker compose up -d --build && exit 0
+            docker compose up -d --build
           fi
-          echo "docker compose up failed (attempt $i/3)" >&2
-          docker compose --profile replicas --profile monitoring down -v
-          docker builder prune -af
-          [ "$i" = 3 ] && exit 1
-          sleep 15
-        done
+        }
+
+        stack_status=0
+        (
+          for attempt in 1 2 3; do
+            stack_up && exit 0
+            echo "docker compose up failed (attempt $attempt/3)" >&2
+            docker compose --profile replicas --profile monitoring down -v || exit $?
+            docker builder prune -af || exit $?
+            if [[ "$attempt" == 3 ]]; then exit 1; fi
+            sleep 15 || exit $?
+          done
+        ) || stack_status=$?
+
+        npm_status=0
+        wait "$npm_pid" || npm_status=$?
+        cat "$RUNNER_TEMP/npm-ci.log"
+        if (( stack_status != 0 )); then exit "$stack_status"; fi
+        exit "$npm_status"
 
     - name: Wait for the backend to become healthy
       run: |

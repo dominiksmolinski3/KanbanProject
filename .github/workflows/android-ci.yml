@@ -4,6 +4,7 @@ on:
   push:
     branches: [ main ]
     paths:
+      - '.node-version'
       - 'frontend/android/**'
       - 'frontend/src/**'
       - 'frontend/public/**'
@@ -34,7 +35,7 @@ jobs:
       pull-requests: read
     uses: ./.github/workflows/pr-changes.yml
     with:
-      paths: '^(frontend/android/|frontend/src/|frontend/public/|frontend/(index\.html|\.env\.mobile|tsconfig\.json|capacitor\.config\.ts|vite\.config\.js|package\.json|package-lock\.json)$|\.github/workflows/(android-ci|gradle-wrapper|pr-changes)\.yml$)'
+      paths: '^(\.node-version$|frontend/android/|frontend/src/|frontend/public/|frontend/(index\.html|\.env\.mobile|tsconfig\.json|capacitor\.config\.ts|vite\.config\.js|package\.json|package-lock\.json)$|\.github/workflows/(android-ci|gradle-wrapper|pr-changes)\.yml$)'
 
   wrapper:
     needs: changes
@@ -58,7 +59,7 @@ jobs:
 
     - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
       with:
-        node-version: 26
+        node-version-file: .node-version
         cache: npm
         cache-dependency-path: frontend/package-lock.json
 

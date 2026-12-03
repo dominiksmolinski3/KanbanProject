@@ -53,12 +53,6 @@ jobs:
           java-version: '25'
           cache: maven
 
-      - name: Repair the Maven wrapper
-        if: matrix.language == 'java-kotlin'
-        run: |
-          chmod +x backend/mvnw
-          sed -i 's/\r$//' backend/mvnw
-
       - name: Cache the Maven distribution
         if: matrix.language == 'java-kotlin'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
