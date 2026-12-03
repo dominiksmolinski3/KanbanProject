@@ -312,6 +312,10 @@ jobs:
           *) echo "/api is not reaching the API container" >&2; exit 1 ;;
         esac
 
+    - name: Verify hybrid TLS and classical fallback in the shipped images
+      if: steps.plan.outputs.full == 'true'
+      run: bash .github/scripts/check-upstream-tls.sh "$(docker compose images -q web)" "$(docker compose images -q app)"
+
     - name: Seed the Cypress test account
       working-directory: frontend
       env:

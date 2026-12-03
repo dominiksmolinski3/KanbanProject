@@ -1507,6 +1507,55 @@ board channels and the dock, which replace the old board chat.
   maintained WASM build of it; the worker's RPC is the seam a switch would replace. ts-mls imports
   `@noble/hashes` without declaring it and pins `@noble/curves` at 2.0.1, hence both dependencies.
 
+### Post-quantum migration (December 2026)
+
+**Transport.** The web container offers `X25519MLKEM768` first on HTTPS requests to the API's
+internal Container Apps ingress. It also sends an X25519 key share and retains OpenSSL's default
+groups for other peers. SNI and certificate verification still apply. The API image's Temurin
+25.0.5.1 offers the hybrid group by default through JSSE. This covers the client side of pgjdbc
+(`DefaultJavaSSLFactory`), TLS-enabled Jedis and the Azure SDK's JDK HTTP client for Blob and ACS.
+Each service selects a mutually supported group. CI exercises both shipped clients against
+TLS 1.3 origins restricted to hybrid or classical key exchange.
+[RFC 10024](https://www.rfc-editor.org/rfc/rfc10024.html) · [OpenSSL group configuration](https://docs.openssl.org/3.5/man3/SSL_CTX_set1_curves/)
+
+Azure terminates public TLS before forwarding HTTP to the web container. On 3 December the
+repository's `DEPLOYED_HOSTNAME` returned NXDOMAIN, so the public ingress group and the live
+managed-service handshakes remain unverified. From a host with OpenSSL 3.5 or later, the following
+reports the protocol and negotiated group for the deployed web hostname. Repeat with
+`-groups X25519MLKEM768` to test hybrid-only support. A DNS, connection or certificate error
+leaves the group unknown.
+
+```bash
+host=$(gh variable get DEPLOYED_HOSTNAME)
+openssl s_client -connect "$host:443" -servername "$host" -verify_hostname "$host" \
+  -verify_return_error -tls1_3 -groups '*X25519MLKEM768:*X25519:DEFAULT' -brief </dev/null
+```
+
+Keep the single dev deployment on Container Apps ingress. Front Door would add a billed edge
+and a separate connection to the origin. Revisit it if hybrid key exchange on the browser leg
+becomes a requirement and a live probe shows the ingress cannot provide it. The monitoring VM's
+Ubuntu 24.04 nginx uses the distribution TLS library and a private ECDSA CA. Its certificate
+rotation and TLS library upgrade are separate from the web container's upstream policy.
+[Container Apps ingress settings](https://learn.microsoft.com/en-us/azure/container-apps/ingress-how-to) · [Front Door key exchange policy](https://learn.microsoft.com/en-us/azure/frontdoor/tls-key-exchange-policy)
+
+**Messenger.** Keep suite 1 (X25519, AES-128-GCM, Ed25519) until ts-mls ships an interoperable
+hybrid suite. The pinned 1.6.4 implements ML-KEM and X-Wing through optional providers.
+Its X-Wing/AES-256-GCM/SHA-512/Ed25519 suite uses wire ID `0x0053`. Release 2.0.0 encodes that
+same name as `0xf00d`. The current IETF draft specifies different hybrid combinations.
+Before rollout, verify key packages, Welcomes and commits against a second implementation.
+Publish and claim packages by suite during coexistence, start a new MLS group for the new suite,
+and resume each existing group with the suite in its persisted state. Previously recorded epochs
+retain their original protection. Device identity signatures (Ed25519), PIN evaluation and
+device linking (P-256) also need separate protocol migrations.
+[ts-mls 1.6.4 suite IDs](https://github.com/LukaJCB/ts-mls/blob/v1.6.4/src/crypto/ciphersuite.ts) · [ts-mls 2.0.0 suite IDs](https://github.com/LukaJCB/ts-mls/blob/v2.0.0/src/crypto/ciphersuite.ts) · [IETF MLS draft](https://datatracker.ietf.org/doc/draft-ietf-mls-pq-ciphersuites/)
+
+**Other keys.** Terraform generates 64 random alphanumeric characters for JWT signing, then
+Base64-encodes them. `JwtService` decodes the value before JJWT enforces its 32-byte HMAC
+minimum. Each messenger attachment gets 32 fresh random bytes for AES-256-GCM. Its key travels
+inside the MLS message, so attachment confidentiality also depends on the conversation's suite.
+Web Push (P-256), FCM service-account assertions (RS256) and keyless image signing depend on
+their service providers for a signature or key-exchange migration.
+
 ### Conversations (phase 2)
 
 - **The server orders, the clients encrypt.** `conversations.epoch` admits one commit per epoch:

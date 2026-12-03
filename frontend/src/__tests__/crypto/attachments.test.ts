@@ -2,6 +2,7 @@
  * @jest-environment node
  */
 import { isInlineImage, MAX_FILE_BYTES, openFile, sealFile } from '../../crypto/attachments';
+import { fromBase64 } from '../../crypto/bytes';
 
 describe('attachment encryption', () => {
   test('a file opens with the key that sealed it, and the stored bytes are not the file', async () => {
@@ -9,6 +10,7 @@ describe('attachment encryption', () => {
 
     const sealed = await sealFile(plain);
 
+    expect(fromBase64(sealed.key)).toHaveLength(32);
     expect(new TextDecoder().decode(sealed.bytes)).not.toContain('quarterly');
     expect(await openFile(sealed.key, sealed.bytes)).toEqual(plain);
   });
