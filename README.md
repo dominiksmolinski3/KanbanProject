@@ -431,6 +431,8 @@ Everything lives in [.github/workflows/](.github/workflows/):
 | `dependency-submission.yml` | Submits the Maven and Gradle dependency graphs to GitHub |
 | `stale-exceptions.yml` | Weekly: opens a pull request removing Trivy ignores, npm overrides and Maven pins that no longer catch anything |
 | `npm-lockfile-refresh.yml` | Weekly: moves the npm lockfile's transitive dependencies to the newest releases the declared ranges allow, through an auto-merged pull request |
+| `dhi-pins-refresh.yml` | Daily: moves the monitoring VM's pinned DHI packages to the newest revision of the same upstream version, through an auto-merged pull request |
+| `rerun-on-rate-limit.yml` | Reruns a failed run's jobs once when a registry or API refused them with a 429 |
 | `dependency-review.yml`, `dependabot-auto-merge.yml`, `dependency-scan.yml`, `external-scan.yml`, `dast.yml` | Dependency and attack-surface scanning |
 
 `deployed-contract.yml`, `terraform-drift.yml`, `monitoring-drift.yml`, `monitoring-converge.yml` and
