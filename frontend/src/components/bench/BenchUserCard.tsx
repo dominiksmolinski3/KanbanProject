@@ -29,7 +29,8 @@ export default function BenchUserCard({ user, avatar, onSaveWipLimit }: BenchUse
       <div className="user-avatar">
         <img
           src={avatar || PLACEHOLDER_AVATAR}
-          alt={`${user.name} avatar`}
+          alt={t('taskActions.avatarAlt')}
+          title={user.name}
           className="avatar"
           onError={(e) => {
             e.currentTarget.src = PLACEHOLDER_AVATAR;
