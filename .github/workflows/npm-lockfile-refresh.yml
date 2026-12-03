@@ -42,7 +42,10 @@ jobs:
         cp package-lock.json "$RUNNER_TEMP/lock-before.json"
         before=$(date -u -d "$COOLDOWN_DAYS days ago" +%Y-%m-%dT%H:%M:%SZ)
         # --force accepts the ts-mls peer conflict the committed lock already carries; npm refuses to resolve without it.
-        npm update --package-lock-only --ignore-scripts --no-audit --no-fund --force --before="$before"
+        if ! npm update --package-lock-only --ignore-scripts --no-audit --no-fund --force --before="$before" 2>&1 | tee "$RUNNER_TEMP/npm-update.log"; then
+          grep -q 'npm error code ETARGET' "$RUNNER_TEMP/npm-update.log" || exit 1
+          echo "::notice::An override pins a release newer than the ${COOLDOWN_DAYS}-day cooldown, so nothing was updated; the next run retries."
+        fi
 
     - name: Check that every override still holds, and describe the change
       id: describe
