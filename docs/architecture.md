@@ -1545,8 +1545,8 @@ same name as `0xf00d`. The current IETF draft specifies different hybrid combina
 Before rollout, verify key packages, Welcomes and commits against a second implementation.
 Publish and claim packages by suite during coexistence, start a new MLS group for the new suite,
 and resume each existing group with the suite in its persisted state. Previously recorded epochs
-retain their original protection. Device identity signatures (Ed25519), PIN evaluation and
-device linking (P-256) also need separate protocol migrations.
+retain their original protection. Device identity signatures (Ed25519) and PIN evaluation (P-256)
+still need protocol migrations.
 [ts-mls 1.6.4 suite IDs](https://github.com/LukaJCB/ts-mls/blob/v1.6.4/src/crypto/ciphersuite.ts) · [ts-mls 2.0.0 suite IDs](https://github.com/LukaJCB/ts-mls/blob/v2.0.0/src/crypto/ciphersuite.ts) · [IETF MLS draft](https://datatracker.ietf.org/doc/draft-ietf-mls-pq-ciphersuites/)
 
 **Other keys.** Terraform generates 64 random alphanumeric characters for JWT signing, then
@@ -1663,11 +1663,14 @@ their service providers for a signature or key-exchange migration.
   write to the board. The multipart limit is 10 MB for the ciphertext, so the client allows 9 MB of file.
   Deleting a message drops its `FileRef`s, but the stored ciphertext lives until it expires.
 - **Linking a browser needs no PIN.** `V36` adds `device_links`: the new browser makes an ephemeral P-256
-  key and a 16-byte secret, posts only the public key, and shows `id.publicKey.secret` as a QR code (an
-  address ending in `/link#...`) and as text. A signed-in device takes that code, seals its identity key
-  with ECDH against the new browser's key, mixes the secret into the HKDF salt and binds the link id as
-  associated data, and posts the result. The secret never reaches the server, so a server that swaps keys
-  cannot forge an answer. A link lives five minutes, an account has one at a time, and it is answered
+  key and a random 32-byte pre-shared key (PSK), posts only the public key, and shows
+  `v2.id.publicKey.secret` as a QR address ending in `/link#...` or as text. The approving device
+  seals its identity with HPKE in PSK mode (DHKEM-P256, HKDF-SHA256, AES-256-GCM), using the
+  link ID as the PSK identifier. Recorded server traffic still requires the PSK to decrypt even if
+  P-256 is later broken. Anyone who also records the QR code obtains that PSK. Updated browsers
+  can approve legacy 16-byte-secret codes. To approve a v2 code, refresh the approving browser.
+  [RFC 9180, section 9.1.1](https://www.rfc-editor.org/rfc/rfc9180.html#section-9.1.1)
+  A link lives five minutes, an account has one at a time, and it is answered
   once. The camera stays off in `Permissions-Policy`, which is why the approving side takes a pasted code
   or the `/link` page rather than scanning in the app.
 - **Notifications carry two ids.** `PushQueue` runs inside `post`: for each active, unmuted member other
