@@ -47,9 +47,11 @@ class ResourceProvidersAreRegisteredTest {
         put("azurerm_application_insights", "Microsoft.Insights");
         put("azurerm_network_interface", "Microsoft.Network");
         put("azurerm_network_security_group", "Microsoft.Network");
+        put("azurerm_nat_gateway", "Microsoft.Network");
         put("azurerm_postgresql_", "Microsoft.DBforPostgreSQL");
         put("azurerm_private_dns_", "Microsoft.Network");
         put("azurerm_private_endpoint", "Microsoft.Network");
+        put("azurerm_public_ip", "Microsoft.Network");
         put("azurerm_managed_redis", "Microsoft.Cache");
         put("azurerm_management_lock", "Microsoft.Authorization");
         put("azurerm_resource_group", "Microsoft.Resources");
