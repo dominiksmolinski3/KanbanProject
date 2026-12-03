@@ -23,6 +23,7 @@ export default function SubtaskAddForm({ onAdd }: { onAdd: (title: string) => Pr
         maxLength={NAME_MAX_LENGTH}
         onChange={(e) => setTitle(e.target.value)}
         placeholder={t('taskActions.shadowDescription')}
+        aria-label={t('taskActions.shadowDescription')}
         className="subtask-input"
       />
       <button onClick={add} disabled={!title.trim()} className="add-subtask-btn">

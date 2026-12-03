@@ -97,6 +97,7 @@ function BoardSwitcher() {
                 autoFocus
                 maxLength={NAME_MAX_LENGTH}
                 placeholder={t('boards.switcher.namePlaceholder')}
+                aria-label={t('boards.switcher.namePlaceholder')}
                 onChange={(event) => setName(event.target.value)}
               />
               <button type="submit">{t('boards.switcher.create')}</button>
