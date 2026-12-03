@@ -1,6 +1,7 @@
 /**
  * @jest-environment node
  */
+import { buffer, toBase64, utf8 } from '../../crypto/bytes';
 import { createDeviceVault, NoLinkError } from '../../crypto/deviceVault';
 import { memoryKeyStore } from '../../crypto/keyStore';
 import {
@@ -39,12 +40,12 @@ describe('link codes', () => {
   test('refuses a code whose key is not an uncompressed point or whose secret is short', async () => {
     const pair = await newLinkKeyPair();
     const code = makeLinkCode(ID, pair.publicKey, newLinkSecret());
-    const [id, key] = code.split('.');
+    const [version, id, key] = code.split('.');
     const compressed = Uint8Array.from(pair.publicKey);
     compressed[0] = 2;
 
     expect(parseLinkCode(makeLinkCode(id, compressed, newLinkSecret()))).toBeNull();
-    expect(parseLinkCode(`${id}.${key}.AAAA`)).toBeNull();
+    expect(parseLinkCode(`${version}.${id}.${key}.AAAA`)).toBeNull();
   });
 });
 
@@ -58,6 +59,29 @@ describe('handing over an identity', () => {
     const sealed = await sealIdentity(code, identity.publicKey, identity.pkcs8);
     return { own, secret, sealed };
   }
+
+  test('the original receiver can decrypt an answer to a legacy code', async () => {
+    const own = await newLinkKeyPair();
+    const secret = crypto.getRandomValues(new Uint8Array(16));
+    const base64url = (bytes: Uint8Array) => toBase64(bytes).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '');
+    const legacy = `${ID}.${base64url(own.publicKey)}.${base64url(secret)}`;
+    expect(parseLinkCode(`v2.${legacy}`)).toBeNull();
+    expect(parseLinkCode(makeLinkCode(ID, own.publicKey, newLinkSecret()).slice(3))).toBeNull();
+
+    const { linkerPublic, sealed } = await sealIdentity(parseLinkCode(legacy)!, identity.publicKey, identity.pkcs8);
+    const peer = await crypto.subtle.importKey('raw', buffer(linkerPublic), { name: 'ECDH', namedCurve: 'P-256' }, false, []);
+    const shared = await crypto.subtle.deriveBits({ name: 'ECDH', public: peer }, own.privateKey, 256);
+    const base = await crypto.subtle.importKey('raw', shared, 'HKDF', false, ['deriveKey']);
+    const key = await crypto.subtle.deriveKey({
+      name: 'HKDF', hash: 'SHA-256', salt: secret, info: buffer(utf8(`KanbanProject device link v1 ${ID}`)),
+    }, base, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+    const plain = await crypto.subtle.decrypt({
+      name: 'AES-GCM', iv: buffer(sealed.subarray(0, 12)), additionalData: buffer(utf8(ID)),
+    }, key, buffer(sealed.subarray(12)));
+    expect(JSON.parse(new TextDecoder().decode(plain))).toEqual({
+      publicKey: toBase64(identity.publicKey), pkcs8: toBase64(identity.pkcs8),
+    });
+  });
 
   test('only the device that made the code opens it', async () => {
     const { own, secret, sealed } = await handOver();
