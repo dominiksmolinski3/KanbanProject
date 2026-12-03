@@ -23,6 +23,7 @@ export default function CommentComposer({ posting, onPost }: CommentComposerProp
         value={draft}
         onChange={(event) => setDraft(event.target.value)}
         placeholder={t('taskComments.placeholder')}
+        aria-label={t('taskComments.placeholder')}
         className="comment-textarea"
         rows={3}
         maxLength={maxCommentLength}
