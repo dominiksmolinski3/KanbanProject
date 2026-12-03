@@ -33,6 +33,7 @@ export default function UserWipLimit({ user, onSave }: UserWipLimitProps) {
             min="1"
             value={draft || ''}
             placeholder="∞"
+            aria-label={t('bench.wipLimit')}
             onChange={(e) => setDraft(e.target.value === '' ? null : parseInt(e.target.value))}
             onClick={(e) => e.stopPropagation()}
           />
@@ -43,6 +44,7 @@ export default function UserWipLimit({ user, onSave }: UserWipLimitProps) {
               save();
             }}
             title={t('bench.saveWipLimit')}
+            aria-label={t('bench.saveWipLimit')}
           >
             ✓
           </button>
@@ -53,6 +55,7 @@ export default function UserWipLimit({ user, onSave }: UserWipLimitProps) {
               cancel();
             }}
             title={t('bench.cancel')}
+            aria-label={t('bench.cancel')}
           >
             ✗
           </button>
@@ -66,7 +69,7 @@ export default function UserWipLimit({ user, onSave }: UserWipLimitProps) {
           }}
         >
           <span>{t('bench.wipLimit')}: {user.wipLimit ? user.wipLimit : '∞'}</span>
-          <button className="edit-wip-btn" title={t('bench.editWipLimit')}>
+          <button className="edit-wip-btn" title={t('bench.editWipLimit')} aria-label={t('bench.editWipLimit')}>
             ✎
           </button>
         </div>

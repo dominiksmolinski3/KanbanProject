@@ -12,8 +12,8 @@ endpoint in `snet-storage`). Nothing but the application can reach it. That mean
 `GET /api/tasks/{id}/attachments/{aid}/content`, streamed from storage through the app to the
 browser.
 
-The bytes therefore cost the container's CPU and bandwidth, on the API's replicas (up to `api_max_replicas`, 5 in dev). Streaming keeps
-memory flat — nothing on that path holds a whole file — but the API fleet carries all of it.
+The bytes therefore cost the container's CPU and bandwidth, on one of up to `api_max_replicas` replicas (5 in dev). Streaming keeps
+memory flat — nothing on that path holds a whole file — but one process carries all of it.
 
 **The signal to watch** is attachment traffic contending with ordinary request serving: board loads
 getting slower while somebody downloads, or the container's CPU sitting high with a modest request
@@ -24,16 +24,16 @@ listing them is a single Postgres query and touches Azure not at all.
 
 In this order. Do not skip to Front Door because it is the interesting option.
 
-1. **Raise the container.** The API is `cpu_cores = 1` / `memory_gib = 2` in
+1. **Raise the container.** It is `cpu_cores = 1` / `memory_gib = 2` in the `locals` of
    [modules/api_app/main.tf](modules/api_app/main.tf). Proxying bytes is cheap per byte; this is the
    direct fix and it is one line.
 2. **Raise the file limit deliberately, or lower it.** `MAX_ATTACHMENT_SIZE` is 10 MB and
    `spring.servlet.multipart.max-file-size` matches. Most of the pressure comes from a few large
    files rather than many small ones.
-3. **A higher replica ceiling** — raise `api_max_replicas` (5 in `dev.tfvars`), and with it
-   `api_db_connection_budget` and the Postgres SKU's connection limit, which the replicas share. The
-   STOMP broker and the rate limiter no longer hold state in the JVM (RabbitMQ and Redis do), so
-   nothing else has to move.
+3. **More replicas** — `api_max_replicas` is already 5 in `dev.tfvars` (see `max_replicas` in
+   [modules/api_app/variables.tf](modules/api_app/variables.tf)), since the STOMP broker and the auth
+   rate limiter no longer hold state in the JVM. Check the database connection budget
+   (`api_db_connection_budget`) before raising it: the pool is divided across the replicas.
 
 Front Door is worth it when the bytes need to stop transiting the application at all.
 
