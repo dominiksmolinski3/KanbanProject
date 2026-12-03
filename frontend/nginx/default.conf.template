@@ -49,6 +49,7 @@ server {
     proxy_ssl_verify              on;
     proxy_ssl_verify_depth        3;
     proxy_ssl_trusted_certificate /etc/ssl/certs/ca-certificates.crt;
+    proxy_ssl_conf_command        Groups *X25519MLKEM768:*X25519:DEFAULT;
 
     limit_req_status    429;
     limit_req_log_level info;

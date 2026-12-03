@@ -1,6 +1,7 @@
 package pl.myproject.kanbanproject2.config.security;
 
 import io.jsonwebtoken.JwtException;
+import io.jsonwebtoken.security.WeakKeyException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -29,6 +30,18 @@ class JwtServiceRevocationTest {
         user = new User("someone", "someone@example.test", "hashed");
         token = jwtService.generateToken(user);
         issuedAt = jwtService.issuedAt(token);
+    }
+
+    @Test
+    @DisplayName("JWT signing requires at least 32 decoded key bytes")
+    void minimumSigningKeyLength() {
+        var minimum = new JwtService();
+        ReflectionTestUtils.setField(minimum, "jwtExpiration", 900_000L);
+        ReflectionTestUtils.setField(minimum, "secretKey", Base64.getEncoder().encodeToString(new byte[31]));
+        assertThatThrownBy(() -> minimum.generateToken(user)).isInstanceOf(WeakKeyException.class);
+
+        ReflectionTestUtils.setField(minimum, "secretKey", Base64.getEncoder().encodeToString(new byte[32]));
+        assertThat(minimum.isTokenValid(minimum.generateToken(user), user)).isTrue();
     }
 
     @Test
