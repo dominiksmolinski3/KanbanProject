@@ -355,6 +355,12 @@ variable "monitoring_enabled" {
   default     = false
 }
 
+variable "monitoring_nat_gateway_enabled" {
+  description = "Route the monitoring VM's outbound traffic (apt, GitHub) through a NAT gateway, which costs a gateway and a public IP by the hour. Only takes effect with monitoring_enabled. Leave off while Azure's default outbound access still works for the subnet."
+  type        = bool
+  default     = false
+}
+
 variable "monitoring_vm_size" {
   type    = string
   default = "Standard_B2ls_v2"

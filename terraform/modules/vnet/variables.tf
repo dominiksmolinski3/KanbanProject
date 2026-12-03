@@ -34,3 +34,9 @@ variable "tags" {
   description = "Tags applied to every resource this module creates. Set once at the root."
   type        = map(string)
 }
+
+variable "monitoring_nat_gateway_enabled" {
+  type        = bool
+  description = "Give the monitoring subnet an explicit outbound path through a NAT gateway instead of Azure's default outbound access."
+  default     = false
+}
