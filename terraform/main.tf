@@ -80,6 +80,7 @@ module "vnet" {
   env                             = var.env
   log_analytics_workspace_id      = azurerm_log_analytics_workspace.main.id
   ingress_source_address_prefixes = var.ingress_source_address_prefixes
+  monitoring_nat_gateway_enabled  = var.monitoring_enabled && var.monitoring_nat_gateway_enabled
   tags                            = local.tags
 }
 

@@ -946,8 +946,10 @@ az feature register --namespace Microsoft.Compute --name EncryptionAtHost
 az provider register -n Microsoft.Compute   # once the feature shows Registered
 ```
 
-The VM reaches apt and GitHub through Azure's default outbound access, since the VNet has no NAT
-gateway. If Azure retires default outbound for the subnet, package and config updates stop working,
+The VM reaches apt and GitHub through Azure's default outbound access unless
+`monitoring_nat_gateway_enabled` is set, which puts a NAT gateway and a public IP on `snet-monitoring`
+only (it needs `monitoring_enabled`, and costs both by the hour, so it defaults to off). Without it, if
+Azure's default outbound access isn't available for the subnet, package and config updates stop working,
 but the running stack keeps going.
 
 ### Grafana

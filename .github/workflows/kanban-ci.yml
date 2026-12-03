@@ -81,17 +81,13 @@ jobs:
       working-directory: backend
       run: ./mvnw --batch-mode clean verify
 
-    - name: Analyze dependencies (informational)
-      working-directory: backend
-      continue-on-error: true
-      run: ./mvnw --batch-mode dependency:analyze
-
     - name: Upload test coverage
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: test-coverage
         path: backend/target/site/jacoco
         if-no-files-found: error
+        retention-days: 7
 
   frontend:
     runs-on: ubuntu-latest
@@ -135,6 +131,7 @@ jobs:
       with:
         name: frontend-test-coverage
         path: frontend/coverage
+        retention-days: 7
 
   e2e:
     runs-on: ubuntu-latest
@@ -395,6 +392,7 @@ jobs:
           frontend/cypress/screenshots
           frontend/cypress/videos
         if-no-files-found: ignore
+        retention-days: 7
 
     - name: Show the stack's logs
       if: failure()
