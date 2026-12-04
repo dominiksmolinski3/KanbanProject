@@ -1540,6 +1540,13 @@ Ubuntu 24.04 nginx uses the distribution TLS library and a private ECDSA CA. Its
 rotation and TLS library upgrade are separate from the web container's upstream policy.
 [Container Apps ingress settings](https://learn.microsoft.com/en-us/azure/container-apps/ingress-how-to) · [Front Door key exchange policy](https://learn.microsoft.com/en-us/azure/frontdoor/tls-key-exchange-policy)
 
+**Monitoring VM.** The assessment and rotation plan are in
+[docs/post-quantum/monitoring-vm.md](post-quantum/monitoring-vm.md). Ubuntu 24.04's apt nginx
+(OpenSSL 3.0) cannot offer X25519MLKEM768; when the VM's TLS is upgraded, a pinned container with
+OpenSSL 3.5+ and `ssl_ecdh_curve X25519MLKEM768:X25519:prime256v1;` is preferred. The private
+ECDSA CA gets a rollover: a second CA, a two-root trust bundle in the `MONITORING-CA-CERT`
+secret, then retirement of the old root.
+
 **Messenger.** Keep suite 1 (X25519, AES-128-GCM, Ed25519) until ts-mls ships an interoperable
 hybrid suite. The pinned 1.6.4 implements ML-KEM and X-Wing through optional providers.
 Its X-Wing/AES-256-GCM/SHA-512/Ed25519 suite uses wire ID `0x0053`. Release 2.0.0 encodes that
