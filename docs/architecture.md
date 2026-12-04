@@ -1480,8 +1480,10 @@ board channels and the dock, which replace the old board chat.
 
 - **The server holds public keys and opaque bytes.** The Ed25519 identity key is generated in the
   browser and reaches the server only sealed: under the PIN exchange below (`identity_pins`), and
-  optionally under a 48-character recovery key (`identity_keys.wrapped_private`). The recovery key
-  carries 240 random bits, so no slow KDF is needed, and the server never sees it.
+  optionally under a recovery key (`identity_keys.wrapped_private`). The server never
+  receives the recovery key. New keys contain 52 random base32 symbols (260 bits) as input to HKDF
+  for AES-256-GCM. Updated clients also accept previously issued 48-symbol keys (240 bits).
+  Older clients need a refresh to enter a new key.
 - **The PIN is protected by an attempt limit, not by hardware.** The browser hashes the PIN onto
   P-256 and blinds it; `PinEvaluator` answers with an ECDH under a secret derived from
   `MESSAGING_PIN_KEY` (a Key Vault secret, never in the database); the browser unblinds, derives the

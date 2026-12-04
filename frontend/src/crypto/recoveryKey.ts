@@ -1,7 +1,8 @@
 // 32 symbols, so each random byte maps to one without bias; 0, 1, I and O are left out as easy to misread.
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
-export const RECOVERY_KEY_LENGTH = 48;
+const LEGACY_KEY_LENGTH = 48;
+export const RECOVERY_KEY_LENGTH = 52;
 const GROUP = 4;
 
 export function generateRecoveryKey(): string {
@@ -19,7 +20,7 @@ export function recoveryKeyGroups(key: string): string[] {
 
 export function normalizeRecoveryKey(input: string): string | null {
   const key = input.toUpperCase().replace(/[\s-]/g, '');
-  if (key.length !== RECOVERY_KEY_LENGTH) {
+  if (key.length !== RECOVERY_KEY_LENGTH && key.length !== LEGACY_KEY_LENGTH) {
     return null;
   }
   return [...key].every((symbol) => ALPHABET.includes(symbol)) ? key : null;

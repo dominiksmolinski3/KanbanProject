@@ -45,7 +45,7 @@ describe('Encrypted messaging keys', () => {
     dialog().find('#messaging-pin-repeat').type(PIN);
     dialog().contains('label', 'Also create a recovery key').find('input').check();
     dialog().contains('button', 'Continue').click();
-    dialog().find('[aria-label="Recovery key"] span').should('have.length', 12).then(($groups) => {
+    dialog().find('[aria-label="Recovery key"] span').should('have.length', 13).then(($groups) => {
       const groups = [...$groups].map((group) => group.textContent);
       cy.wrap(groups.join('')).as('recoveryKey');
       dialog().contains('label', 'I saved my recovery key').find('input').check();

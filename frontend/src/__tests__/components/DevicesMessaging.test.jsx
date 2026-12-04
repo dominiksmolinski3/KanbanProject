@@ -281,7 +281,7 @@ describe('Devices: encrypted messaging keys', () => {
 
       click(dialog(), 'devices.messaging.setup.copy');
       await waitFor(() => expect(toast.success).toHaveBeenCalledWith('devices.messaging.setup.copied'));
-      expect(writeText.mock.calls[0][0]).toMatch(/^([A-Z2-9]{4} ){11}[A-Z2-9]{4}$/);
+      expect(writeText.mock.calls[0][0]).toMatch(/^([A-Z2-9]{4} ){12}[A-Z2-9]{4}$/);
       click(dialog(), 'devices.messaging.setup.copy');
       await waitFor(() => expect(toast.error).toHaveBeenCalledWith('devices.messaging.setup.copyFailed'));
 

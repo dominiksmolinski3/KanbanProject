@@ -526,12 +526,12 @@
       },
       "recover": {
         "title": "Użyj klucza odzyskiwania",
-        "body": "Wpisz 48-znakowy klucz odzyskiwania zapisany podczas konfigurowania szyfrowanych wiadomości. Spacje i myślniki nie mają znaczenia.",
+        "body": "Wpisz klucz odzyskiwania zapisany podczas konfigurowania szyfrowanych wiadomości. Spacje i myślniki nie mają znaczenia.",
         "label": "Klucz odzyskiwania",
         "submit": "Skonfiguruj tę przeglądarkę"
       },
       "errors": {
-        "malformedKey": "Klucz odzyskiwania ma 48 liter i cyfr. Sprawdź, co wpisano.",
+        "malformedKey": "Klucz odzyskiwania ma 48 lub 52 liter i cyfr. Sprawdź, co wpisano.",
         "wrongKey": "Ten klucz odzyskiwania nie pasuje do tego konta.",
         "noSession": "Nie udało się rozpoznać tej sesji. Wyloguj się i zaloguj ponownie.",
         "generic": "Nie udało się skonfigurować szyfrowanych wiadomości. Spróbuj ponownie.",

@@ -526,12 +526,12 @@
         },
         "recover": {
           "title": "Utiliser votre clé de récupération",
-          "body": "Saisissez la clé de récupération de 48 caractères enregistrée lors de la configuration des messages chiffrés. Les espaces et les tirets ne comptent pas.",
+          "body": "Saisissez la clé de récupération enregistrée lors de la configuration des messages chiffrés. Les espaces et les tirets ne comptent pas.",
           "label": "Clé de récupération",
           "submit": "Configurer ce navigateur"
         },
         "errors": {
-          "malformedKey": "Une clé de récupération comporte 48 lettres et chiffres. Vérifiez votre saisie.",
+          "malformedKey": "Une clé de récupération comporte 48 ou 52 lettres et chiffres. Vérifiez votre saisie.",
           "wrongKey": "Cette clé de récupération ne correspond pas à ce compte.",
           "noSession": "Cette session n'a pas pu être identifiée. Déconnectez-vous puis reconnectez-vous.",
           "generic": "Les messages chiffrés n'ont pas pu être configurés. Réessayez.",
