@@ -1,14 +1,17 @@
 import {
   defaultCapabilities,
-  encodeMlsMessage,
+  defaultCredentialTypes,
+  encode,
   generateKeyPackageWithKey,
-  getCiphersuiteFromName,
   getCiphersuiteImpl,
+  makeKeyPackageRef,
+  mlsMessageEncoder,
+  protocolVersions,
+  wireformats,
   type Capabilities,
   type CiphersuiteImpl,
   type Credential,
 } from 'ts-mls';
-import { makeKeyPackageRef } from 'ts-mls/keyPackage.js';
 import { ml_dsa65 } from '@noble/post-quantum/ml-dsa.js';
 import { buffer, concat, randomBytes, toHex, utf8 } from './bytes';
 
@@ -71,7 +74,7 @@ export interface GeneratedKeyPackage {
 let suite: Promise<CiphersuiteImpl> | null = null;
 
 export const ciphersuite = (): Promise<CiphersuiteImpl> =>
-  (suite ??= getCiphersuiteImpl(getCiphersuiteFromName(CIPHERSUITE)));
+  (suite ??= getCiphersuiteImpl(CIPHERSUITE));
 
 export const messagingCapabilities = (): Capabilities => {
   const capabilities = defaultCapabilities();
@@ -230,17 +233,24 @@ export async function createDevice(userId: number, identity: Uint8Array):
 export async function createKeyPackages(device: DeviceSecrets, count: number, lastResort: boolean, now = Date.now()):
   Promise<GeneratedKeyPackage[]> {
   const impl = await ciphersuite();
-  const credential: Credential = { credentialType: 'basic', identity: device.credential };
+  const credential: Credential = { credentialType: defaultCredentialTypes.basic, identity: device.credential };
   const seconds = Math.floor(now / 1000);
   const lifetime = { notBefore: BigInt(seconds - 3600), notAfter: BigInt(seconds + KEY_PACKAGE_LIFETIME_SECONDS) };
   const generated: GeneratedKeyPackage[] = [];
   for (let i = 0; i < count; i++) {
-    const { publicPackage, privatePackage } = await generateKeyPackageWithKey(
-      credential, messagingCapabilities(), lifetime, [], { signKey: device.signKey, publicKey: device.signatureKey }, impl);
+    const { publicPackage, privatePackage } = await generateKeyPackageWithKey({
+      credential,
+      capabilities: messagingCapabilities(),
+      lifetime,
+      signatureKeyPair: { signKey: device.signKey, publicKey: device.signatureKey },
+      cipherSuite: impl,
+    });
     generated.push({
       upload: {
         ref: await makeKeyPackageRef(publicPackage, impl.hash),
-        data: encodeMlsMessage({ keyPackage: publicPackage, wireformat: 'mls_key_package', version: 'mls10' }),
+        data: encode(mlsMessageEncoder, {
+          keyPackage: publicPackage, wireformat: wireformats.mls_key_package, version: protocolVersions.mls10,
+        }),
         lastResort,
       },
       secret: { initPrivateKey: privatePackage.initPrivateKey, hpkePrivateKey: privatePackage.hpkePrivateKey },
