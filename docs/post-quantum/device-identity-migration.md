@@ -1,6 +1,6 @@
 # Device identity signature migration (Ed25519 → ML-DSA)
 
-This is the plan for the second task left in #816: replace the Ed25519 identity key that
+This is the plan for one of the tasks left in #816: replace the Ed25519 identity key that
 authenticates messenger devices. Ed25519 signatures are forgeable by a quantum attacker (Shor), so
 every signature this key produces must eventually be produced by a post-quantum scheme instead.
 Nothing here changes until the design is agreed; the rollout steps are numbered so they can become
