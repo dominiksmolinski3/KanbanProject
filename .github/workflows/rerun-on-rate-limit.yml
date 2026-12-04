@@ -15,6 +15,7 @@ on:
       - External attack-surface scan
       - Gradle wrapper
       - Hadolint
+      - Hybrid MLS release watch
       - Infrastructure CI
       - Kanban CD
       - Kanban CI
