@@ -1572,6 +1572,12 @@ inside the MLS message, so attachment confidentiality also depends on the conver
 Web Push (P-256), FCM service-account assertions (RS256) and keyless image signing depend on
 their service providers for a signature or key-exchange migration.
 
+**PIN evaluation.** No production post-quantum OPRF exists yet, so the blinded P-256 evaluator
+stays; the candidates and the decision are in
+[docs/post-quantum/pin-evaluation.md](post-quantum/pin-evaluation.md). The plan versions the
+evaluator so a future algorithm swap is a coordinated, detectable re-set, and it watches
+standardization the way #829 watches ts-mls.
+
 ### Conversations (phase 2)
 
 - **The server orders, the clients encrypt.** `conversations.epoch` admits one commit per epoch:
