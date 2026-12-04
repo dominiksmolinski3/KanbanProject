@@ -25,21 +25,21 @@
   "dependencies": {
     "@capacitor/core": "^8.6.2",
     "@capacitor/push-notifications": "^8.1.3",
-    "@hpke/core": "1.9.0",
+    "@hpke/core": "1.10.1",
     "@noble/curves": "2.4.0",
     "@noble/hashes": "^2.4.0",
     "@radix-ui/react-dialog": "^1.3.1",
     "@stomp/stompjs": "^7.5.0",
     "@tanstack/react-query": "^5.108.1",
-    "i18next": "^27.2.7",
+    "i18next": "^27.2.10",
     "i18next-browser-languagedetector": "^8.3.1",
-    "i18next-http-backend": "^4.1.0",
+    "i18next-http-backend": "^4.1.2",
     "qrcode-generator": "^2.0.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-hook-form": "^7.92.0",
     "react-i18next": "^18.0.3",
-    "react-router-dom": "^7.18.6",
+    "react-router-dom": "^7.18.7",
     "react-toastify": "^11.2.0",
     "react-xarrows": "^2.2.1",
     "ts-mls": "^1.6.4"
@@ -51,8 +51,8 @@
     "tar@>=7.5.22 <8.0.0": "^8.0.4"
   },
   "devDependencies": {
-    "@babel/core": "^8.1.2",
-    "@babel/preset-env": "^8.0.7",
+    "@babel/core": "^8.1.4",
+    "@babel/preset-env": "^8.1.4",
     "@babel/preset-react": "^8.0.1",
     "@babel/preset-typescript": "^8.0.7",
     "@capacitor/android": "^8.6.2",
@@ -63,15 +63,15 @@
     "@testing-library/react": "^16.3.3",
     "@testing-library/user-event": "^14.6.13",
     "@types/jest": "^30.0.0",
-    "@types/react": "^19.3.0",
+    "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@typescript-eslint/typescript-estree": "^8.74.0",
     "@vitejs/plugin-react": "^6.3.0",
     "axe-core": "^4.14.1",
     "babel-jest": "^30.5.2",
     "babel-plugin-transform-vite-meta-env": "^1.0.3",
-    "cypress": "^16.3.0",
-    "eslint": "^10.15.0",
+    "cypress": "^16.4.0",
+    "eslint": "^10.16.0",
     "eslint-plugin-react-hooks": "^7.1.1",
     "eslint-plugin-react-refresh": "^0.5.8",
     "fast-check": "^4.10.3",
@@ -83,6 +83,6 @@
     "pg": "^8.23.1",
     "typescript": "~6.0.0",
     "typescript-eslint": "^8.74.0",
-    "vite": "^8.3.8"
+    "vite": "^8.4.0"
   }
 }
