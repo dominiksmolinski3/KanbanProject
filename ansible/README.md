@@ -6,9 +6,9 @@ it to itself: nothing connects to it over SSH, because nothing can.
 | Role | What it does |
 | --- | --- |
 | `base` | Masks `sshd`, allows only 443 through `ufw`, keeps unattended upgrades on, mounts the data disk at `/var/lib/prometheus` |
-| `tls_material` | Creates a CA and a server certificate on the data disk once, publishes the CA certificate to `MONITORING-CA-CERT`, and reads the push and read credentials from Key Vault as the VM's identity |
+| `tls_material` | Creates the CAs in `monitoring_cas` on the data disk once, signs the server certificate with `monitoring_active_ca`, publishes every listed root as one PEM to `MONITORING-CA-CERT`, and reads the push and read credentials from Key Vault as the VM's identity (see [CA rotation](#ca-rotation)) |
 | `prometheus_stack` | Checksum-pinned Prometheus, `node_exporter` and `blackbox_exporter` on loopback, with the rules and scrape targets from `observability/prometheus` (see [Pinned binaries](#pinned-binaries)) |
-| `edge_proxy` | nginx on 443: the push credential may only `POST` the OTLP path, the read credential may only query, everything else is a 404 |
+| `edge_proxy` | nginx on 443, under podman from the image `frontend/Dockerfile` pins (OpenSSL 3.5, so X25519MLKEM768 first): the push credential may only `POST` the OTLP path, the read credential may only query, everything else is a 404 |
 | `backup` | A systemd timer that takes a Prometheus TSDB snapshot at 03:15 UTC, uploads it to the backup region's storage account and logs `BACKUP_OK`. The timer only runs when Terraform hands it a container to upload to |
 
 ## Pinned binaries
@@ -26,6 +26,14 @@ To move one, find the newest entry for its package (`prometheus-<major.minor>`, 
 pin its `Filename` (under `https://dhi.io/deb/debian/main/`) and `SHA256`. That repository is the one
 DHI's images install from, not a documented download. If it ever goes, drop `deb:` and pin the upstream
 archive's sha256 instead; the role falls back to the GitHub release.
+
+## CA rotation
+
+`monitoring_cas` lists the roots the clients trust, and `monitoring_active_ca` the one that signs the
+server certificate. To roll the CA: add the new name and converge, then make it the active CA and
+converge, then drop the old name. Each step is a pull request. The API and Grafana cache the secret,
+so re-set their Key Vault references after the first step. The full procedure is in
+[docs/post-quantum/monitoring-vm.md](../docs/post-quantum/monitoring-vm.md#ca-and-leaf-rotation).
 
 ## Converge
 

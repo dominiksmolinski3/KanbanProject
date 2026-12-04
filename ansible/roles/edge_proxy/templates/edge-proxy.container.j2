@@ -1,0 +1,19 @@
+[Unit]
+Description=nginx on 443 in front of Prometheus
+Wants=network-online.target
+After=network-online.target prometheus.service
+
+[Container]
+Image={{ edge_proxy_image }}
+ContainerName=edge-proxy
+Network=host
+{% for volume in edge_proxy_volumes %}
+Volume={{ volume }}
+{% endfor %}
+
+[Service]
+ExecReload=/usr/bin/podman exec edge-proxy nginx -s reload
+Restart=always
+
+[Install]
+WantedBy=multi-user.target

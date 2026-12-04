@@ -7,42 +7,38 @@
     group: root
     mode: "0755"
 
-- name: Look for an existing CA
+- name: Check the CA settings
+  ansible.builtin.assert:
+    that:
+      - monitoring_cas | length > 0
+      - monitoring_active_ca in monitoring_cas
+    fail_msg: monitoring_active_ca must be one of monitoring_cas
+
+- name: Look for the existing CAs
   ansible.builtin.stat:
-    path: "{{ monitoring_pki_dir }}/ca.crt"
-  register: tls_material_ca
+    path: "{{ monitoring_pki_dir }}/{{ item }}.crt"
+  loop: "{{ monitoring_cas }}"
+  register: tls_material_cas
 
-# The API trusts this CA, so it is created once and never replaced.
-- name: Generate the CA key
-  community.crypto.openssl_privatekey:
-    path: "{{ monitoring_pki_dir }}/ca.key"
-    type: ECC
-    curve: secp384r1
-    mode: "0600"
-  when: not tls_material_ca.stat.exists
+- name: Create each CA that does not exist yet; an existing CA is never replaced
+  ansible.builtin.include_tasks: ca.yml
+  loop: "{{ tls_material_cas.results | rejectattr('stat.exists') | map(attribute='item') | list }}"
+  loop_control:
+    loop_var: tls_material_ca
 
-- name: Generate the CA request
-  community.crypto.openssl_csr:
-    path: "{{ monitoring_pki_dir }}/ca.csr"
-    privatekey_path: "{{ monitoring_pki_dir }}/ca.key"
-    common_name: kanban monitoring CA
-    use_common_name_for_san: false
-    basic_constraints: ["CA:TRUE", "pathlen:0"]
-    basic_constraints_critical: true
-    key_usage: [keyCertSign, cRLSign]
-    key_usage_critical: true
+- name: Read the CA certificates the clients trust
+  ansible.builtin.slurp:
+    src: "{{ monitoring_pki_dir }}/{{ item }}.crt"
+  loop: "{{ monitoring_cas }}"
+  register: tls_material_trusted
+
+- name: Write the trust bundle the clients get
+  ansible.builtin.copy:
+    dest: "{{ monitoring_pki_dir }}/trust.pem"
+    content: "{{ tls_material_trusted.results | map(attribute='content') | map('b64decode') | join('') }}"
+    owner: root
+    group: root
     mode: "0644"
-  when: not tls_material_ca.stat.exists
-
-- name: Self-sign the CA for ten years
-  community.crypto.x509_certificate:
-    path: "{{ monitoring_pki_dir }}/ca.crt"
-    csr_path: "{{ monitoring_pki_dir }}/ca.csr"
-    privatekey_path: "{{ monitoring_pki_dir }}/ca.key"
-    provider: selfsigned
-    selfsigned_not_after: "+3650d"
-    mode: "0644"
-  when: not tls_material_ca.stat.exists
 
 - name: Generate the server key
   community.crypto.openssl_privatekey:
@@ -75,8 +71,8 @@
     path: "{{ monitoring_pki_dir }}/server.crt"
     csr_path: "{{ monitoring_pki_dir }}/server.csr"
     provider: ownca
-    ownca_path: "{{ monitoring_pki_dir }}/ca.crt"
-    ownca_privatekey_path: "{{ monitoring_pki_dir }}/ca.key"
+    ownca_path: "{{ monitoring_pki_dir }}/{{ monitoring_active_ca }}.crt"
+    ownca_privatekey_path: "{{ monitoring_pki_dir }}/{{ monitoring_active_ca }}.key"
     ownca_not_after: "+{{ monitoring_server_cert_days }}d"
     force: "{{ tls_material_server_cert.valid_at is defined and not tls_material_server_cert.valid_at.renew }}"
     mode: "0644"

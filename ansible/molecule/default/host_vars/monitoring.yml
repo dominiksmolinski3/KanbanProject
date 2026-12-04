@@ -3,3 +3,6 @@ monitoring_secrets_source: local
 monitoring_manage_firewall: false
 monitoring_push_password: molecule-push-password
 monitoring_read_password: molecule-read-password
+edge_proxy_registry_mirror: mirror.gcr.io
+monitoring_cas: [ca, ca2]
+monitoring_active_ca: ca2

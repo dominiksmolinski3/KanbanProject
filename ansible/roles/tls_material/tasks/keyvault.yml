@@ -29,12 +29,12 @@
     tls_material_published_ca: "{{ tls_material_secrets.results[2].json.value }}"
   no_log: true
 
-- name: Read the local CA certificate
+- name: Read the local trust bundle
   ansible.builtin.slurp:
-    src: "{{ monitoring_pki_dir }}/ca.crt"
+    src: "{{ monitoring_pki_dir }}/trust.pem"
   register: tls_material_local_ca
 
-- name: Publish the CA certificate, which the API trusts for the push
+- name: Publish the trust bundle, which the API and Grafana trust for the proxy
   ansible.builtin.uri:
     url: "https://{{ key_vault_name }}.vault.azure.net/secrets/MONITORING-CA-CERT?api-version=7.4"
     method: PUT

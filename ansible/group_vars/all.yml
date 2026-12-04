@@ -14,8 +14,12 @@ identity_client_id: ""
 monitoring_push_user: kanban-api
 monitoring_read_user: grafana
 
+monitoring_cas: [ca]
+monitoring_active_ca: ca
 monitoring_server_cert_days: 397
 monitoring_server_cert_renew_days: 30
+
+edge_proxy_registry_mirror: ""
 
 prometheus_retention: 15d
 

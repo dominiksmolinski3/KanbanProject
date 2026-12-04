@@ -3,7 +3,7 @@
   hosts: all
   gather_facts: true
   vars:
-    verify_ca: /var/lib/prometheus/pki/ca.crt
+    verify_ca: /var/lib/prometheus/pki/trust.pem
     verify_sample:
       resourceMetrics:
         - resource:
@@ -26,7 +26,50 @@
       ansible.builtin.assert:
         that: ansible_facts.services[item ~ '.service'].state == 'running'
         fail_msg: "{{ item }} is not running"
-      loop: [prometheus, node_exporter, blackbox_exporter, nginx]
+      loop: [prometheus, node_exporter, blackbox_exporter, edge-proxy]
+
+    - name: Collect the installed packages
+      ansible.builtin.package_facts:
+
+    - name: The apt nginx is gone
+      ansible.builtin.assert:
+        that: "'nginx' not in ansible_facts.packages"
+
+    - name: Read the trust bundle
+      ansible.builtin.slurp:
+        src: "{{ verify_ca }}"
+      register: verify_bundle
+
+    - name: The bundle carries both roots while the rotation overlaps
+      ansible.builtin.assert:
+        that: (verify_bundle.content | b64decode).split('BEGIN CERTIFICATE') | length == 3
+
+    - name: Read the served leaf
+      community.crypto.x509_certificate_info:
+        path: /var/lib/prometheus/pki/server.crt
+      register: verify_leaf
+
+    - name: The active CA signed the leaf
+      ansible.builtin.assert:
+        that: verify_leaf.issuer.commonName == 'kanban monitoring CA ca2'
+        fail_msg: "the leaf was issued by {{ verify_leaf.issuer.commonName }}"
+
+    - name: Handshake with each key exchange group
+      ansible.builtin.command:
+        argv: [podman, exec, edge-proxy, curl, -sS, --cacert, "{{ verify_ca }}", --curves, "{{ item }}", "https://127.0.0.1/healthz"]
+      loop: [X25519MLKEM768, X25519, P-256, secp384r1]
+      register: verify_groups
+      changed_when: false
+      failed_when: false
+
+    - name: The proxy offers the hybrid group first and keeps the classical fallbacks, nothing else
+      ansible.builtin.assert:
+        that:
+          - verify_groups.results[0].rc == 0
+          - verify_groups.results[1].rc == 0
+          - verify_groups.results[2].rc == 0
+          - verify_groups.results[3].rc != 0
+        fail_msg: "{{ verify_groups.results | map(attribute='stderr') | list }}"
 
     - name: List the listening sockets
       ansible.builtin.command:
