@@ -4,9 +4,18 @@
 import { decodeMlsMessage } from 'ts-mls';
 import { makeKeyPackageRef } from 'ts-mls/keyPackage.js';
 import {
+  BINDING_LABEL,
+  BINDING_LABEL_ML_DSA,
+  bindIdentity,
+  bindingPayload,
   ciphersuite,
   createDevice,
   createIdentity,
+  deviceSignaturePayloadMlDsa,
+  mlDsaHolds,
+  mlDsaIdentity,
+  signPinWrap,
+  signRecoveryWrap,
   createKeyPackages,
   deviceSignaturePayload,
   open,
@@ -21,7 +30,7 @@ import {
   RecoveryKeyMismatchError,
 } from '../../crypto/keys';
 import { generateRecoveryKey, normalizeRecoveryKey, recoveryKeyGroups, RECOVERY_KEY_LENGTH } from '../../crypto/recoveryKey';
-import { buffer, fromBase64, toBase64, utf8 } from '../../crypto/bytes';
+import { buffer, concat, fromBase64, toBase64, utf8 } from '../../crypto/bytes';
 import { keyFingerprint } from '../../crypto/fingerprint';
 
 const verifyWith = async (publicKey: Uint8Array, signature: Uint8Array, payload: Uint8Array) => {
@@ -122,6 +131,58 @@ describe('a device', () => {
     expect(new TextDecoder().decode(payload.subarray(0, 33))).toBe('KanbanProject messaging device v1');
     expect(Array.from(payload.subarray(33, 35))).toEqual([1, 2]);
     expect(new TextDecoder().decode(payload.subarray(35))).toBe('u1.x');
+  });
+});
+
+describe('the ML-DSA identity key', () => {
+  test('is the same for the same Ed25519 key, wherever it is derived, and different for another', async () => {
+    const identity = await createIdentity();
+    const again = await mlDsaIdentity(identity.pkcs8.slice());
+    const other = await mlDsaIdentity((await createIdentity()).pkcs8);
+
+    expect((await mlDsaIdentity(identity.pkcs8)).publicKey).toEqual(again.publicKey);
+    expect(again.publicKey).toHaveLength(1952);
+    expect(other.publicKey).not.toEqual(again.publicKey);
+  });
+
+  test('comes back from a recovery wrap made before the upgrade', async () => {
+    const identity = await createIdentity();
+    const wrappingKey = await recoveryWrappingKey(generateRecoveryKey());
+    const wrapped = await wrapIdentity(wrappingKey, identity.publicKey, identity.pkcs8);
+
+    const restored = await openIdentity(wrappingKey, { publicKey: identity.publicKey, wrappedPrivate: wrapped });
+
+    expect((await mlDsaIdentity(restored)).publicKey).toEqual((await mlDsaIdentity(identity.pkcs8)).publicKey);
+  });
+
+  test('is bound to the Ed25519 key by a signature from each, under labels of their own', async () => {
+    const identity = await createIdentity();
+    const binding = await bindIdentity(identity.publicKey, identity.pkcs8);
+    const payload = (label: string) => bindingPayload(label, identity.publicKey, binding.publicKeyMlDsa);
+
+    expect(await verifyWith(identity.publicKey, binding.bindingSignature, payload(BINDING_LABEL))).toBe(true);
+    expect(mlDsaHolds(binding.publicKeyMlDsa, binding.bindingSignatureMlDsa, payload(BINDING_LABEL_ML_DSA))).toBe(true);
+    expect(mlDsaHolds(binding.publicKeyMlDsa, binding.bindingSignatureMlDsa, payload(BINDING_LABEL))).toBe(false);
+  });
+
+  test('signs devices, PIN and recovery wraps next to Ed25519, each under its v2 label', async () => {
+    const identity = await createIdentity();
+    const { publicKey } = await mlDsaIdentity(identity.pkcs8);
+    const { secrets, identitySignature, identitySignatureMlDsa } = await createDevice(7, identity.pkcs8);
+    const pin = await signPinWrap(identity.pkcs8, utf8('wrapped'), new Uint8Array(32));
+    const recovery = await signRecoveryWrap(identity.pkcs8, utf8('wrapped'));
+
+    expect(await verifyWith(identity.publicKey, identitySignature,
+      deviceSignaturePayload(secrets.signatureKey, secrets.credential))).toBe(true);
+    expect(mlDsaHolds(publicKey, identitySignatureMlDsa,
+      deviceSignaturePayloadMlDsa(secrets.signatureKey, secrets.credential))).toBe(true);
+    expect(await verifyWith(identity.publicKey, pin.signature,
+      pinSignaturePayload(utf8('wrapped'), new Uint8Array(32)))).toBe(true);
+    expect(mlDsaHolds(publicKey, pin.signatureMlDsa,
+      concat(utf8('KanbanProject messaging PIN v2 ML-DSA-65'), utf8('wrapped'), new Uint8Array(32)))).toBe(true);
+    expect(await verifyWith(identity.publicKey, recovery.signature, recoverySignaturePayload(utf8('wrapped')))).toBe(true);
+    expect(mlDsaHolds(publicKey, recovery.signatureMlDsa,
+      concat(utf8('KanbanProject messaging recovery v2 ML-DSA-65'), utf8('wrapped')))).toBe(true);
   });
 });
 

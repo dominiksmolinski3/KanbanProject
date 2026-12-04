@@ -132,7 +132,12 @@ describe('Devices: encrypted messaging keys', () => {
     authService.endDevice.mockResolvedValue(undefined);
     cryptoApi.status.mockResolvedValue(status());
     readLocalDevice.mockResolvedValue(null);
-    mockVault.createIdentity.mockResolvedValue({ publicKey: new Uint8Array(32) });
+    mockVault.createIdentity.mockResolvedValue({
+      publicKey: new Uint8Array(32),
+      publicKeyMlDsa: new Uint8Array(1952),
+      bindingSignature: new Uint8Array(64),
+      bindingSignatureMlDsa: new Uint8Array(3309),
+    });
     mockVault.wrapForRecovery.mockResolvedValue({ wrappedPrivate: new Uint8Array([7]), signature: new Uint8Array(64) });
     mockVault.blindPin.mockResolvedValue(new Uint8Array(65));
     mockVault.wrapForPin.mockResolvedValue({ wrappedPrivate: new Uint8Array(1), verifier: new Uint8Array(32), signature: new Uint8Array(64) });
@@ -188,7 +193,7 @@ describe('Devices: encrypted messaging keys', () => {
       click(dialog(), 'devices.messaging.setup.finish');
 
       await waitFor(() => expect(toast.success).toHaveBeenCalledWith('devices.messaging.setup.done'));
-      expect(cryptoApi.createIdentity).toHaveBeenCalledWith(expect.any(Uint8Array), null);
+      expect(cryptoApi.createIdentity).toHaveBeenCalledWith(expect.objectContaining({ publicKey: expect.any(Uint8Array), publicKeyMlDsa: expect.any(Uint8Array) }), null);
       expect(mockVault.wrapForRecovery).not.toHaveBeenCalled();
       expect(mockVault.blindPin).toHaveBeenCalledWith(5, '135790');
       expect(mockVault.wrapForPin).toHaveBeenCalledWith(expect.any(Uint8Array));
@@ -228,7 +233,7 @@ describe('Devices: encrypted messaging keys', () => {
 
       await waitFor(() => expect(toast.success).toHaveBeenCalledWith('devices.messaging.setup.done'));
       expect(mockVault.wrapForRecovery).toHaveBeenCalledWith(shown);
-      expect(cryptoApi.createIdentity).toHaveBeenCalledWith(expect.any(Uint8Array), new Uint8Array([7]));
+      expect(cryptoApi.createIdentity).toHaveBeenCalledWith(expect.objectContaining({ publicKey: expect.any(Uint8Array), publicKeyMlDsa: expect.any(Uint8Array) }), new Uint8Array([7]));
       expect(cryptoApi.setPin).toHaveBeenCalled();
     });
 
@@ -243,7 +248,7 @@ describe('Devices: encrypted messaging keys', () => {
       await waitFor(() => expect(toast.success).toHaveBeenCalled());
       expect(mockVault.blindPin).not.toHaveBeenCalled();
       expect(cryptoApi.setPin).not.toHaveBeenCalled();
-      expect(cryptoApi.createIdentity).toHaveBeenCalledWith(expect.any(Uint8Array), new Uint8Array([7]));
+      expect(cryptoApi.createIdentity).toHaveBeenCalledWith(expect.objectContaining({ publicKey: expect.any(Uint8Array), publicKeyMlDsa: expect.any(Uint8Array) }), new Uint8Array([7]));
     });
 
     test('keeps the dialog open and says why when the server refuses', async () => {
@@ -436,7 +441,7 @@ describe('Devices: encrypted messaging keys', () => {
       choosePin();
       click(dialog(), 'devices.messaging.setup.finish');
 
-      await waitFor(() => expect(cryptoApi.replaceIdentity).toHaveBeenCalledWith(expect.any(Uint8Array), null));
+      await waitFor(() => expect(cryptoApi.replaceIdentity).toHaveBeenCalledWith(expect.objectContaining({ publicKey: expect.any(Uint8Array), publicKeyMlDsa: expect.any(Uint8Array) }), null));
       expect(cryptoApi.createIdentity).not.toHaveBeenCalled();
       await waitFor(() => expect(cryptoApi.registerDevice).toHaveBeenCalled());
     });

@@ -24,9 +24,14 @@ function half(userId: number, identityKey: Uint8Array): string {
 export interface Party {
   userId: number;
   identityKey: string | Uint8Array;
+  identityKeyMlDsa?: string | Uint8Array | null;
 }
 
-const keyOf = (party: Party) => (typeof party.identityKey === 'string' ? fromBase64(party.identityKey) : party.identityKey);
+const bytesOf = (key: string | Uint8Array) => (typeof key === 'string' ? fromBase64(key) : key);
+
+const keyOf = (party: Party) => (party.identityKeyMlDsa
+  ? concat(bytesOf(party.identityKey), sha512(bytesOf(party.identityKeyMlDsa)))
+  : bytesOf(party.identityKey));
 
 export function safetyNumber(one: Party, other: Party): string {
   const [first, second] = one.userId < other.userId ? [one, other] : [other, one];

@@ -132,6 +132,25 @@ class PinServiceTest {
     }
 
     @Test
+    @DisplayName("a hybrid identity's PIN needs the ML-DSA signature as well")
+    void hybridPinNeedsBoth() throws Exception {
+        MlDsaTestKeys mlDsa = MlDsaTestKeys.generate();
+        IdentityKey hybrid = new IdentityKey(caller, identityKeys.publicKey(), null, NOW);
+        hybrid.addMlDsa(mlDsa.publicKey(), MlDsaTestKeys.signBinding(identityKeys, mlDsa.publicKey()),
+                mlDsa.signBinding(identityKeys.publicKey()));
+        when(identities.findById(7)).thenReturn(Optional.of(hybrid));
+        when(pins.findById(7)).thenReturn(Optional.empty());
+        byte[] wrapped = {1};
+        byte[] verifier = sha256(new byte[]{9});
+        byte[] signature = identityKeys.signPin(wrapped, verifier);
+
+        assertThatThrownBy(() -> service.setPin(caller, new PinRequest(wrapped, verifier, signature)))
+                .extracting("identifier").isEqualTo(ExceptionIdentifier.INVALID_CRYPTO_KEY);
+        service.setPin(caller, new PinRequest(wrapped, verifier, signature, mlDsa.signPin(wrapped, verifier)));
+        verify(pins).save(any(IdentityPin.class));
+    }
+
+    @Test
     @DisplayName("a first PIN creates its row; there is none to set before an identity exists")
     void firstPin() throws Exception {
         byte[] wrapped = {1};

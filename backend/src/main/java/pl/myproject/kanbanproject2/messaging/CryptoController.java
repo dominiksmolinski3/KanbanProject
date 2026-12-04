@@ -46,6 +46,12 @@ public class CryptoController {
         return ResponseEntity.ok(cryptoKeyService.replaceIdentity(currentUser, request));
     }
 
+    @PutMapping("/identity/ml-dsa")
+    public ResponseEntity<IdentityKeyDto> upgradeIdentity(@Valid @RequestBody IdentityUpgradeRequest request,
+                                                          @AuthenticationPrincipal User currentUser) {
+        return ResponseEntity.ok(cryptoKeyService.upgradeIdentity(currentUser, request));
+    }
+
     @GetMapping("/identity/backup")
     public ResponseEntity<IdentityBackupDto> backup(@AuthenticationPrincipal User currentUser) {
         return ResponseEntity.ok(cryptoKeyService.backup(currentUser));

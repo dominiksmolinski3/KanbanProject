@@ -50,6 +50,9 @@ public class CryptoDevice {
     @Column(name = "revoked_at")
     private Instant revokedAt;
 
+    @Column(name = "identity_signature_ml_dsa")
+    private byte[] identitySignatureMlDsa;
+
     protected CryptoDevice() {
     }
 
@@ -63,6 +66,20 @@ public class CryptoDevice {
         this.label = label;
         this.createdAt = createdAt;
         this.lastSeenAt = createdAt;
+    }
+
+    public CryptoDevice(User user, UUID sessionChain, byte[] signatureKey, byte[] credential,
+                        byte[] identitySignature, byte[] identitySignatureMlDsa, String label, Instant createdAt) {
+        this(user, sessionChain, signatureKey, credential, identitySignature, label, createdAt);
+        this.identitySignatureMlDsa = identitySignatureMlDsa == null ? null : identitySignatureMlDsa.clone();
+    }
+
+    public void signWithMlDsa(byte[] identitySignatureMlDsa) {
+        this.identitySignatureMlDsa = identitySignatureMlDsa.clone();
+    }
+
+    public byte[] getIdentitySignatureMlDsa() {
+        return identitySignatureMlDsa == null ? null : identitySignatureMlDsa.clone();
     }
 
     public void attachTo(UUID chain, String label, Instant at) {

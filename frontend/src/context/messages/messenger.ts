@@ -314,12 +314,17 @@ export function createMessenger(vault: WorkerClient = deviceVault(), userId?: nu
       const local = await device();
       if (!local) return null;
       const members = await directory(conversationId);
-      const mine = members.find((member) => member.userId === local.userId)?.identityKey;
-      const theirs = members.find((member) => member.userId === otherId)?.identityKey;
+      const me = members.find((member) => member.userId === local.userId);
+      const them = members.find((member) => member.userId === otherId);
+      const mine = me?.identityKey;
+      const theirs = them?.identityKey;
       if (!mine || !theirs) return null;
       const [pin] = await vault.pins([otherId]);
       return {
-        digits: safetyNumber({ userId: local.userId, identityKey: mine }, { userId: otherId, identityKey: theirs }),
+        digits: safetyNumber(
+          { userId: local.userId, identityKey: mine, identityKeyMlDsa: me?.identityKeyMlDsa },
+          { userId: otherId, identityKey: theirs, identityKeyMlDsa: them?.identityKeyMlDsa },
+        ),
         identityKey: theirs,
         verified: pin.verified && pin.identityKey === theirs,
       };

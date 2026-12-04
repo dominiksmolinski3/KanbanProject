@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { deviceVault } from '../../crypto/client';
 import { attachThisBrowser } from '../../crypto/attach';
 import { ONE_TIME_PACKAGES, REFILL_BELOW } from '../../crypto/constants';
+import { addMlDsaKey } from './messagingFlows';
 import { readLocalDevice, wipeLocalKeys } from '../../crypto/keyStore';
 import { cryptoApi, type MessagingDevice } from '../../services/cryptoApi';
 import { getSessionId } from '../../services/session';
@@ -70,6 +71,7 @@ export function useMessagingKeys() {
   const queryClient = useQueryClient();
   const refilling = useRef(false);
   const attaching = useRef(false);
+  const upgrading = useRef(false);
   const [removed, setRemoved] = useState(false);
   const { status, devices, thisDevice, stale, state } = useMessagingState();
 
@@ -127,6 +129,17 @@ export function useMessagingKeys() {
         refilling.current = false;
       });
   }, [state, thisDevice, refresh]);
+
+  const identityType = status.data?.identity?.keyType;
+  useEffect(() => {
+    if (state !== 'ready' || identityType !== 'ed25519' || upgrading.current) {
+      return;
+    }
+    upgrading.current = true;
+    addMlDsaKey(devices)
+      .then(refresh)
+      .catch((error) => console.warn('[Messaging] Could not add the ML-DSA identity key:', (error as Error).message));
+  }, [state, identityType, devices, refresh]);
 
   const keyForSession = useCallback(
     (sessionId: number): MessagingDevice | undefined => devices.find((device) => device.sessionId === sessionId),

@@ -17,7 +17,12 @@ class FakeWorker {
 describe('the vault client', () => {
   test('starts the worker on first use and hands each call its own answer', async () => {
     const vault = {
-      createIdentity: jest.fn(async () => ({ publicKey: new Uint8Array([3]) })),
+      createIdentity: jest.fn(async () => ({
+        publicKey: new Uint8Array([3]),
+        publicKeyMlDsa: new Uint8Array([4]),
+        bindingSignature: new Uint8Array([5]),
+        bindingSignatureMlDsa: new Uint8Array([6]),
+      })),
       commitDevice: jest.fn(async (deviceId: number, boundSessionId: number) => ({ userId: 1, deviceId, signatureKey: new Uint8Array(), boundSessionId })),
     };
     const worker = new FakeWorker(vault);

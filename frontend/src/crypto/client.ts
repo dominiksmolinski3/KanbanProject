@@ -11,7 +11,7 @@ export class VaultError extends Error {
 type Remote<T> = { [K in keyof T]: T[K] extends (...args: infer A) => Promise<infer R> ? (...args: A) => Promise<R> : never };
 
 const OPERATIONS: Record<VaultOperation, true> = {
-  createIdentity: true, wrapForRecovery: true, restoreWithRecoveryKey: true, blindPin: true, wrapForPin: true,
+  createIdentity: true, upgradeIdentity: true, wrapForRecovery: true, restoreWithRecoveryKey: true, blindPin: true, wrapForPin: true,
   pinProof: true, restoreWithPin: true, prepareDevice: true, commitDevice: true, prepareKeyPackages: true,
   forget: true, groupStatus: true, planChanges: true, liveDeviceIds: true, prepareCommit: true, confirmCommit: true,
   discardCommit: true, acceptWelcome: true, receiveMessages: true, encryptPayload: true, recordSent: true,

@@ -1556,14 +1556,18 @@ The daily `hybrid-mls-watch.yml` workflow comments on #816 when a stable ts-mls 
 adds or renumbers a PQ suite or mentions PQ or interoperability in its release notes.
 Publish and claim packages by suite during coexistence, start a new MLS group for the new suite,
 and resume each existing group with the suite in its persisted state. Previously recorded epochs
-retain their original protection. Device identity signatures (Ed25519) and PIN evaluation (P-256)
-still need protocol migrations.
+retain their original protection. Device identity signatures are hybrid Ed25519 + ML-DSA-65
+(below); PIN evaluation (P-256) still needs a protocol migration.
 [ts-mls 1.6.4 suite IDs](https://github.com/LukaJCB/ts-mls/blob/v1.6.4/src/crypto/ciphersuite.ts) · [ts-mls 2.0.0 suite IDs](https://github.com/LukaJCB/ts-mls/blob/v2.0.0/src/crypto/ciphersuite.ts) · [IETF MLS draft](https://datatracker.ietf.org/doc/draft-ietf-mls-pq-ciphersuites/)
 
-**Device identity.** The Ed25519 identity key's migration is planned in
-[docs/post-quantum/device-identity-migration.md](post-quantum/device-identity-migration.md):
-versioned labels that bind the algorithm, an ML-DSA-65 key next to the Ed25519 one, an in-place
-upgrade that does not revoke devices, and a cutoff once every client verifies ML-DSA.
+**Device identity.** Identities are hybrid: an ML-DSA-65 key sits next to the Ed25519 one,
+derived from the Ed25519 seed so every existing wrap carries it. Each key signs the pair, and a
+hybrid identity's device registrations, PIN wraps and recovery wraps need both signatures, under
+v2 labels that name the algorithm. New identities are created hybrid. Existing ones upgrade in place
+(`PUT /crypto/identity/ml-dsa`, which signs every live device and revokes nothing), and clients
+need a valid ML-DSA signature from a hybrid member's live devices. The cutoff (step 5) waits for
+clients to catch up. Details in
+[docs/post-quantum/device-identity-migration.md](post-quantum/device-identity-migration.md).
 
 **Other keys.** Terraform generates 64 random alphanumeric characters for JWT signing, then
 Base64-encodes them. `JwtService` decodes the value before JJWT enforces its 32-byte HMAC

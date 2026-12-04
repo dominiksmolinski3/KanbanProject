@@ -72,8 +72,8 @@ public class PinService {
         IdentityKey identity = identities.findById(caller.getId())
                 .orElseThrow(() -> new GlobalException(ExceptionIdentifier.IDENTITY_KEY_NOT_FOUND,
                         "To konto nie ma jeszcze klucza tożsamości do wiadomości"));
-        if (!IdentitySignatures.verify(identity.getPublicKey(), request.signature(), IdentitySignatures.PIN,
-                request.wrappedPrivate(), request.verifier())) {
+        if (!IdentitySignatures.verify(identity, IdentitySignatures.Artifact.PIN_WRAP, request.signature(),
+                request.signatureMlDsa(), request.wrappedPrivate(), request.verifier())) {
             throw new GlobalException(ExceptionIdentifier.INVALID_CRYPTO_KEY,
                     "PIN nie został podpisany kluczem tożsamości");
         }
