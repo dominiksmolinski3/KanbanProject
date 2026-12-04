@@ -540,6 +540,7 @@
       },
       "keepsKey": "Ta przeglądarka zachowuje klucz po wylogowaniu. Na wspólnym lub publicznym komputerze zapomnij ją przed wyjściem.",
       "noRecoveryKey": "Nie masz klucza odzyskiwania. Jeśli zapomnisz PIN i stracisz wszystkie przeglądarki, historii nie da się odzyskać.",
+      "pinReset": "Musisz ponownie ustawić PIN, bo zmieniliśmy sposób jego ochrony. Ta przeglądarka i klucz odzyskiwania nadal działają.",
       "forgetConfirm": "Zapomnieć tę przeglądarkę? Jej klucz wiadomości zostanie tu usunięty i odłączony od konta. Aby znów czytać tu wiadomości, potrzebny będzie PIN lub klucz odzyskiwania.",
       "forgotten": "Ta przeglądarka nie ma już klucza wiadomości",
       "signedOut": {
@@ -554,6 +555,7 @@
         "label": "PIN",
         "repeat": "Powtórz PIN",
         "limits": "Nasz serwer sprawdza PIN i blokuje go po 10 błędnych próbach. PIN chroni wiadomości przy wycieku naszej bazy danych, ale nie przed kimś, kto kontroluje nasze serwery. Klucz odzyskiwania chroni przed jednym i drugim.",
+        "quantum": "Ktoś, kto dziś nagrywa nasz ruch, a później zdobędzie duży komputer kwantowy, też mógłby odgadnąć PIN. Klucz odzyskiwania jest przed tym bezpieczny.",
         "addRecovery": "Utwórz też klucz odzyskiwania",
         "addRecoveryHint": "Pozwoli wrócić, jeśli zapomnisz PIN albo zostanie zablokowany. Bez niego zapomniany PIN oznacza zaczynanie od nowa.",
         "invalid": "PIN ma 6 cyfr.",
@@ -882,6 +884,7 @@
       "PIN_NOT_SET": "To konto nie ma PIN-u do szyfrowanych wiadomości.",
       "PIN_INCORRECT": "Ten PIN jest nieprawidłowy.",
       "PIN_LOCKED": "PIN jest zablokowany po zbyt wielu błędnych próbach. Użyj klucza odzyskiwania.",
+      "PIN_VERSION_MISMATCH": "Ta strona sprawdza PIN inaczej niż serwer. Odśwież stronę i spróbuj ponownie.",
       "UNSUPPORTED_MEDIA_TYPE": "Ten typ pliku nie jest tu akceptowany.",
       "USER_NOT_FOUND": "Nie znaleziono tej osoby.",
       "USER_WIP_LIMIT_EXCEEDED": "Ta osoba osiągnęła już swój limit WIP.",

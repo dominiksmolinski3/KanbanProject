@@ -22,6 +22,8 @@ import java.util.Optional;
 @Component
 public class PinEvaluator {
 
+    static final String VERSION = "v1";
+    static final String UNVERSIONED = "v1";
     static final int POINT_BYTES = 65;
 
     private static final byte[] P256_SPKI_PREFIX =

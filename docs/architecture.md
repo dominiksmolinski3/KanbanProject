@@ -1573,10 +1573,12 @@ Web Push (P-256), FCM service-account assertions (RS256) and keyless image signi
 their service providers for a signature or key-exchange migration.
 
 **PIN evaluation.** No production post-quantum OPRF exists yet, so the blinded P-256 evaluator
-stays; the candidates and the decision are in
-[docs/post-quantum/pin-evaluation.md](post-quantum/pin-evaluation.md). The plan versions the
-evaluator so a future algorithm swap is a coordinated, detectable re-set, and it watches
-standardization the way #829 watches ts-mls.
+stays. The candidates and the decision are in
+[docs/post-quantum/pin-evaluation.md](post-quantum/pin-evaluation.md). The evaluator is versioned
+(`PinEvaluator.VERSION`, `v1` = the bytes used before versioning existed). Each stored PIN records
+its version, a PIN from another version reports `resetRequired` and must be set again, and a client
+on another version gets `PIN_VERSION_MISMATCH`. The daily `pq-oprf-watch.yml` comments on #816 when
+a post-quantum OPRF appears in the IETF datatracker.
 
 ### Conversations (phase 2)
 

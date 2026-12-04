@@ -24,6 +24,7 @@ on:
       - npm lockfile refresh
       - Observability CI
       - OpenSSF Scorecard
+      - PQ OPRF standard watch
       - Release images
       - Stale exceptions
       - Terraform drift sweep

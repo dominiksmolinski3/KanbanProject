@@ -540,6 +540,7 @@
         },
         "keepsKey": "Questo browser conserva la sua chiave quando esci. Su un computer condiviso o pubblico, fallo dimenticare prima di andartene.",
         "noRecoveryKey": "Non hai una chiave di recupero. Se dimentichi il PIN e perdi tutti i browser, la cronologia non potrà essere recuperata.",
+        "pinReset": "Devi impostare di nuovo il PIN perché abbiamo cambiato il modo in cui i PIN sono protetti. Questo browser e la tua chiave di recupero funzionano ancora.",
         "forgetConfirm": "Dimenticare questo browser? La sua chiave dei messaggi viene cancellata qui e rimossa dal tuo account. Per leggere di nuovo i messaggi qui ti serviranno il PIN o la chiave di recupero.",
         "forgotten": "Questo browser non ha più una chiave dei messaggi",
         "signedOut": {
@@ -554,6 +555,7 @@
           "label": "PIN",
           "repeat": "Ripeti il PIN",
           "limits": "Il nostro server controlla il PIN e lo blocca dopo 10 tentativi sbagliati. Un PIN protegge i messaggi se il nostro database viene sottratto, ma non da chi controlla i nostri server. Una chiave di recupero li protegge da entrambi.",
+          "quantum": "Chi registra oggi il nostro traffico e in futuro disporrà di un grande computer quantistico potrebbe ricavare anche il PIN. Una chiave di recupero è al sicuro da questo.",
           "addRecovery": "Crea anche una chiave di recupero",
           "addRecoveryHint": "Ti fa rientrare se dimentichi il PIN o viene bloccato. Senza, un PIN dimenticato significa ricominciare da capo.",
           "invalid": "Un PIN ha 6 cifre.",
@@ -888,6 +890,7 @@
             "PIN_NOT_SET": "Questo account non ha un PIN per i messaggi cifrati.",
             "PIN_INCORRECT": "Questo PIN non è corretto.",
             "PIN_LOCKED": "Il PIN è bloccato dopo troppi tentativi sbagliati. Usa la chiave di recupero.",
+            "PIN_VERSION_MISMATCH": "Questa pagina verifica i PIN in modo diverso dal server. Ricarica la pagina e riprova.",
             "UNSUPPORTED_MEDIA_TYPE": "Questo tipo di file non è accettato qui.",
             "USER_NOT_FOUND": "Impossibile trovare questa persona.",
             "USER_WIP_LIMIT_EXCEEDED": "Questa persona ha già raggiunto il suo limite WIP.",

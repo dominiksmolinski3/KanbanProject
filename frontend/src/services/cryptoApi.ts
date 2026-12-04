@@ -4,6 +4,7 @@ import type { KeyPackageUpload } from '../crypto/keys';
 import type { PinWrap, PreparedDevice, SignedWrap } from '../crypto/deviceVault';
 
 const API_BASE_URL = '/api';
+export const PIN_EVALUATOR_VERSION = 'v1';
 
 export interface MessagingDevice {
   id: number;
@@ -25,6 +26,8 @@ export interface PinStatus {
   available: boolean;
   set: boolean;
   attemptsLeft: number;
+  version?: string;
+  resetRequired?: boolean;
 }
 
 export interface MessagingStatus {
@@ -76,13 +79,17 @@ export const cryptoApi = {
     }),
 
   evaluatePin: (blinded: Uint8Array) =>
-    postJson<{ evaluated: string }>(`${API_BASE_URL}/crypto/pin/evaluate`, { blinded: toBase64(blinded) }),
+    postJson<{ evaluated: string }>(`${API_BASE_URL}/crypto/pin/evaluate`, {
+      blinded: toBase64(blinded),
+      version: PIN_EVALUATOR_VERSION,
+    }),
 
   setPin: (wrap: PinWrap) =>
     putJson<PinStatus>(`${API_BASE_URL}/crypto/pin`, {
       wrappedPrivate: toBase64(wrap.wrappedPrivate),
       verifier: toBase64(wrap.verifier),
       signature: toBase64(wrap.signature),
+      version: PIN_EVALUATOR_VERSION,
     }),
 
   unlockWithPin: (proof: Uint8Array) =>

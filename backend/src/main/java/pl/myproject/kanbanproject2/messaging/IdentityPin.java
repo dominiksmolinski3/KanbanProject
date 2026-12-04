@@ -37,6 +37,9 @@ public class IdentityPin {
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
+    @Column(name = "evaluator_version", nullable = false, length = 16)
+    private String evaluatorVersion;
+
     protected IdentityPin() {
     }
 
@@ -50,6 +53,7 @@ public class IdentityPin {
         this.verifier = verifier.clone();
         this.failedAttempts = 0;
         this.updatedAt = updatedAt;
+        this.evaluatorVersion = PinEvaluator.VERSION;
     }
 
     public void unlocked() {
@@ -74,5 +78,13 @@ public class IdentityPin {
 
     public Instant getUpdatedAt() {
         return updatedAt;
+    }
+
+    public String getEvaluatorVersion() {
+        return evaluatorVersion;
+    }
+
+    public boolean isCurrent() {
+        return PinEvaluator.VERSION.equals(evaluatorVersion);
     }
 }
