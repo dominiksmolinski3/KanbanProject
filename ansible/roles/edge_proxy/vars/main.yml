@@ -1,0 +1,9 @@
+---
+edge_proxy_image: >-
+  docker.io/library/{{ lookup('ansible.builtin.file', role_path ~ '/../../../frontend/Dockerfile')
+  | regex_findall('^FROM (nginx:\S+)', multiline=True) | first }}
+edge_proxy_dir: /etc/edge-proxy
+edge_proxy_volumes:
+  - "{{ edge_proxy_dir }}/conf.d:/etc/nginx/conf.d:ro"
+  - "{{ edge_proxy_dir }}/htpasswd:{{ edge_proxy_dir }}/htpasswd:ro"
+  - "{{ monitoring_pki_dir }}:{{ monitoring_pki_dir }}:ro"

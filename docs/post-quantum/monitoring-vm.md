@@ -1,71 +1,89 @@
 # Monitoring VM: hybrid TLS support and PKI rotation
 
-Assessment and rotation plan for one of the tasks left in #816: the monitoring VM's nginx/OpenSSL
-stack and its private ECDSA CA. Everything below is from the repository state (Ansible roles, the
-deployment configuration); the live handshake (`openssl s_client -groups` from the VM) still needs
-a converge run.
+The monitoring VM's part of #816: its nginx/OpenSSL stack and its private ECDSA CA. The assessment
+below led to the changes in the `edge_proxy` and `tls_material` roles. Molecule tests them in CI.
+No deployed VM has been converged with them yet, because dev was destroyed on 10 Oct 2026.
 
-## The stack today
+## The stack before
 
-- **Ubuntu 24.04, nginx from `apt`** (`roles/edge_proxy`). Ubuntu 24.04 ships OpenSSL 3.0.x, and
-  X25519MLKEM768 needs OpenSSL ≥ 3.5 — so **the VM's nginx cannot offer the hybrid group today**.
-  The site (`prometheus.conf.j2`) sets `ssl_protocols TLSv1.2 TLSv1.3` and no `ssl_ecdh_curve`, so
-  the group list is OpenSSL's default.
+- **Ubuntu 24.04, nginx from `apt`.** Ubuntu 24.04 ships OpenSSL 3.0.x for its whole life, and
+  X25519MLKEM768 needs OpenSSL ≥ 3.5, so the apt nginx could never offer the hybrid group. DHI's
+  trixie nginx package was not an option either: it links against glibc 2.41, and Ubuntu 24.04 has 2.39.
 - **Private PKI** (`roles/tls_material`): a secp384r1 CA ("created once and never replaced", because
   the clients pin it) and a secp256r1 server leaf with SANs `IP:<private ip>, IP:127.0.0.1`, renewed
   automatically every 397 days with a 30-day window. Two clients trust the CA: the API pushes OTLP
   metrics over TLS with Basic auth (`OTLP_METRICS_CA_PEM` →
   `spring.ssl.bundle.pem.monitoring.truststore.certificate`) and Grafana queries the read
-  endpoints. Both mount the same `MONITORING-CA-CERT` Key Vault secret as their CA.
-- **Outward probes** run through blackbox_exporter 0.29.1 from Debian trixie packages. It is built
-  with Go 1.24+, where `crypto/tls` enables X25519MLKEM768 by default, so the VM's probes of Azure
-  endpoints already negotiate hybrid wherever Azure supports it.
+  endpoints. Both read the same `MONITORING-CA-CERT` Key Vault secret.
+- **Outward probes** run through blackbox_exporter 0.29.1 from Debian trixie packages, built with
+  Go 1.24+, where `crypto/tls` enables X25519MLKEM768 by default. They already negotiate hybrid
+  wherever Azure supports it.
 
 ## Hybrid TLS on the VM
 
-The VM is a private push endpoint, not a public origin, so this is lower urgency than the web
-ingress — but the inward legs (API and Grafana → nginx) are the only TLS termination the VM does,
-and both ends of each leg would have to offer the group for the handshake to use it. The JDK 25
-client side already does (#825). For the server side the options are:
+`edge_proxy` removes the apt nginx and runs nginx under podman, as the `edge-proxy` systemd unit
+(a quadlet in `/etc/containers/systemd`). The image is the `nginx:<version>-alpine@sha256:…` base
+that `frontend/Dockerfile` pins. The role reads it from that file at converge time, so Dependabot's
+weekly bump moves both proxies, and there is no second pin to forget. The image ships nginx built
+against OpenSSL 3.5. The site adds `ssl_ecdh_curve X25519MLKEM768:X25519:prime256v1;`, the
+server-side counterpart of the web proxy's `proxy_ssl_conf_command Groups`.
 
-1. **Containerized nginx with OpenSSL ≥ 3.5** (recommended when we act). The repo already treats
-   Debian trixie binaries as an accepted supply (the Prometheus stack deb packages), and the web
-   container is the precedent for running nginx in a container. Pin an image the way
-   `frontend/nginx` pins its base, and add `ssl_ecdh_curve X25519MLKEM768:X25519:prime256v1;` to
-   `prometheus.conf.j2`, mirroring the web proxy's `proxy_ssl_conf_command Groups` preference.
-2. **Wait for the distro.** Ubuntu 24.04 stays on OpenSSL 3.0 for its life; the apt nginx never
-   gains hybrid on this LTS. Only a distribution upgrade (26.04) changes that.
-3. **Compile or backport nginx against OpenSSL 3.5.** More supply-chain surface than a pinned
-   container; not worth it for a single endpoint.
+- The container uses the host network, so nginx still binds 443 and reaches Prometheus on
+  `127.0.0.1:9090`. It mounts the site (`/etc/edge-proxy/conf.d`), the credentials
+  (`/etc/edge-proxy/htpasswd`) and the PKI directory read-only.
+- The image's nginx workers run as uid/gid 101 and read the credentials on every request, so the
+  htpasswd files are `root:101`, mode `0640`. On Ubuntu, gid 101 is `messagebus`, and it can read
+  the sha512-crypt hashes of the two random Key Vault passwords.
+- The access log goes to stdout and from there to the journal (`journalctl -u edge-proxy`).
+- `nginx -t` runs in a throwaway container with the same mounts before any reload. A config
+  that would not load never reaches the running proxy.
 
-Until then the VM terminates TLS with classical ECDHE; recorded push traffic is decryptable by a
-Shor attacker. The data is OTLP metrics, not messages, so the exposure is metadata, not content.
+Molecule checks the handshake from inside the container with curl (OpenSSL 3.5). Clients that offer
+only X25519MLKEM768, only X25519 or only P-256 connect, and one offering only secp384r1 is refused,
+which shows the explicit list is in force rather than OpenSSL's default. Both clients already offer
+the hybrid group (JDK 25 since #825, Grafana through Go's default), so the inward legs are
+hybrid as soon as the VM converges.
 
 ## CA and leaf rotation
 
-The leaf rotates itself. The CA does not, and the comment in `main.yml` is accurate: the API pins
-exactly one CA PEM, and the role overwrites `MONITORING-CA-CERT` whenever the local `ca.crt`
-differs — so "rotate the CA" today means breaking the push. The plan:
+`group_vars/all.yml` names the CAs and the one that signs the leaf:
 
-1. **Role support for a second CA.** Let `tls_material` generate `ca2.key`/`ca2.crt` alongside the
-   original (never deleting the original until step 4), and sign the leaf from a configurable
-   `monitoring_active_ca`. Keep secp384r1 for now: PKI-wide post-quantum certificates are not
-   verifiable by the shipped JDK/TLS stack (JEP 527 covers hybrid key exchange, not ML-DSA
-   certificates), and the CA signature does not protect recorded traffic — the ephemeral ECDHE
-   does. The CA's job is authorization, and rolling it breaks key compromise, which this enables.
-2. **Overlap the trust.** Publish a bundle: change the Key Vault write to store `ca.crt + ca2.crt`
-   (one PEM with both roots). Spring Boot's PEM trust bundles and Grafana's CA setting both parse
-   every certificate in the string, so both clients trust both roots without a code change.
-   Converge the VM, verify the push and the Grafana queries still flow
-   (`observability/assert-prometheus.mjs` is the pattern to reuse).
-3. **Serve the new leaf.** Point the leaf's `ownca` at `ca2` and converge; both clients accept the
-   new chain through the bundle from step 2.
-4. **Retire the old root.** After the old leaf expires plus a safety margin, write only `ca2.crt`
-   to the secret, archive the old CA material off the VM, and converge once more.
-5. **Record the ceremony.** SSH is masked on the VM (Run Command only), so every step is a converge
-   of `ansible/site.yml` through `monitoring-converge.yml`; the rotation is entirely
-   repository-driven and reviewable.
+```yaml
+monitoring_cas: [ca]
+monitoring_active_ca: ca
+```
 
-No change to `OtlpPushEnvironmentPostProcessor` or the Grafana configuration is needed: a single
-PEM containing both roots is enough for either client. The CA comment in
-`tls_material/tasks/main.yml` should be updated when step 1 lands.
+`tls_material` creates every listed CA that does not exist yet (`<name>.key`/`<name>.crt`; an
+existing one is never replaced) and signs the leaf with `monitoring_active_ca`. It writes every
+listed root, in order, to `pki/trust.pem`. That file is what goes into `MONITORING-CA-CERT`. The
+module re-signs the leaf whenever its signature or issuer does not match the active CA, so
+switching the active CA takes effect on the next converge. The keys stay secp384r1: the shipped
+JDK cannot verify ML-DSA certificate chains (JEP 527 covers hybrid key exchange, not
+certificates), and the CA's signature does not protect recorded traffic. The ephemeral key
+exchange does that. What a rollover gives is recovery from a CA key compromise.
+
+Each step is a pull request to `group_vars/all.yml`, applied by `monitoring-converge.yml`:
+
+1. **Add the new root.** `monitoring_cas: [ca, ca2]` (still `monitoring_active_ca: ca`). The
+   converge creates `ca2` and publishes a two-root PEM. A revision restart alone keeps the cached
+   secret: re-set the Key Vault reference (`az containerapp secret set`) on the API and Grafana
+   apps and restart them, or wait out the ~30-minute refresh. Then check that pushes and queries still flow
+   (`observability/assert-prometheus.mjs` is the pattern). The API's PEM trust bundle takes every
+   certificate in the string (`OtlpPushEnvironmentPostProcessorTest` pins this), and so does
+   Grafana's `tlsCACert`.
+2. **Serve the new leaf.** `monitoring_active_ca: ca2`. The converge re-signs `server.crt` with
+   `ca2` and reloads nginx. Both clients accept it through the bundle from step 1.
+3. **Retire the old root.** Once nothing still holds a leaf signed by the old root (it was
+   replaced in step 2), set `monitoring_cas: [ca2]`. The secret then carries `ca2` alone. The
+   old CA files stay on the data disk until someone removes them by Run Command.
+
+Molecule converges the overlap state of step 2 (`[ca, ca2]`, active `ca2`). It checks that the
+leaf's issuer is `ca2`, that the bundle holds both roots, and that every client check still passes
+through it.
+
+## Still open
+
+- A live converge and handshake from the VM (`openssl s_client -groups X25519MLKEM768` against
+  `https://<private ip>`), once an environment exists again.
+- The VM runs the raw nginx base, not the web image built on it (which also runs `apk upgrade`).
+  `dependency-scan.yml` scans the built web image, not this base.

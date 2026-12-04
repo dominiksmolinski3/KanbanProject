@@ -1535,17 +1535,17 @@ openssl s_client -connect "$host:443" -servername "$host" -verify_hostname "$hos
 
 Keep the single dev deployment on Container Apps ingress. Front Door would add a billed edge
 and a separate connection to the origin. Revisit it if hybrid key exchange on the browser leg
-becomes a requirement and a live probe shows the ingress cannot provide it. The monitoring VM's
-Ubuntu 24.04 nginx uses the distribution TLS library and a private ECDSA CA. Its certificate
-rotation and TLS library upgrade are separate from the web container's upstream policy.
+becomes a requirement and a live probe shows the ingress cannot provide it. The monitoring VM
+terminates its own TLS with a private ECDSA CA, separately from the web container's upstream policy.
 [Container Apps ingress settings](https://learn.microsoft.com/en-us/azure/container-apps/ingress-how-to) · [Front Door key exchange policy](https://learn.microsoft.com/en-us/azure/frontdoor/tls-key-exchange-policy)
 
-**Monitoring VM.** The assessment and rotation plan are in
-[docs/post-quantum/monitoring-vm.md](post-quantum/monitoring-vm.md). Ubuntu 24.04's apt nginx
-(OpenSSL 3.0) cannot offer X25519MLKEM768; when the VM's TLS is upgraded, a pinned container with
-OpenSSL 3.5+ and `ssl_ecdh_curve X25519MLKEM768:X25519:prime256v1;` is preferred. The private
-ECDSA CA gets a rollover: a second CA, a two-root trust bundle in the `MONITORING-CA-CERT`
-secret, then retirement of the old root.
+**Monitoring VM.** Ubuntu 24.04's apt nginx (OpenSSL 3.0) cannot offer X25519MLKEM768, so the
+`edge_proxy` role runs nginx under podman from the image `frontend/Dockerfile` pins (OpenSSL 3.5),
+with `ssl_ecdh_curve X25519MLKEM768:X25519:prime256v1;`. Molecule checks that hybrid-only,
+X25519-only and P-256-only clients connect and a secp384r1-only one is refused. The private CA
+rolls over through `monitoring_cas`/`monitoring_active_ca`: `MONITORING-CA-CERT` carries every
+listed root as one PEM, so the API and Grafana trust both roots during the overlap. The steps are
+in [docs/post-quantum/monitoring-vm.md](post-quantum/monitoring-vm.md).
 
 **Messenger.** Keep suite 1 (X25519, AES-128-GCM, Ed25519) until ts-mls ships an interoperable
 hybrid suite. The pinned 1.6.4 implements ML-KEM and X-Wing through optional providers.

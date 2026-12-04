@@ -1,5 +1,11 @@
 ---
+- name: Restart the edge proxy
+  ansible.builtin.systemd_service:
+    name: edge-proxy
+    state: restarted
+    daemon_reload: true
+
 - name: Reload nginx
   ansible.builtin.systemd_service:
-    name: nginx
+    name: edge-proxy
     state: reloaded

@@ -1,55 +1,96 @@
 ---
-- name: Install nginx
+- name: Remove the apt nginx, whose OpenSSL 3.0 cannot offer X25519MLKEM768
   ansible.builtin.apt:
-    name: nginx
+    name: [nginx, nginx-common]
+    state: absent
+
+- name: Install podman
+  ansible.builtin.apt:
+    name: podman
     update_cache: true
     cache_valid_time: 3600
 
-- name: Remove the default site, which listens on port 80
+- name: Pull Docker Hub images through a mirror
+  ansible.builtin.template:
+    src: registry-mirror.conf.j2
+    dest: /etc/containers/registries.conf.d/50-docker-hub-mirror.conf
+    owner: root
+    group: root
+    mode: "0644"
+  when: edge_proxy_registry_mirror | length > 0
+
+- name: Create the proxy directories
   ansible.builtin.file:
-    path: /etc/nginx/sites-enabled/default
-    state: absent
-  notify: Reload nginx
+    path: "{{ item.path }}"
+    state: directory
+    owner: root
+    group: "{{ item.group }}"
+    mode: "{{ item.mode }}"
+  loop:
+    - {path: /etc/containers/systemd, group: root, mode: "0755"}
+    - {path: "{{ edge_proxy_dir }}", group: root, mode: "0755"}
+    - {path: "{{ edge_proxy_dir }}/conf.d", group: root, mode: "0755"}
+    - {path: "{{ edge_proxy_dir }}/htpasswd", group: "101", mode: "0750"}
 
-- name: Write the push credential
+- name: Write the credentials, readable by the image's nginx workers (gid 101)
   community.general.htpasswd:
-    path: /etc/nginx/htpasswd.push
-    name: "{{ monitoring_push_user }}"
-    password: "{{ tls_material_push_password }}"
+    path: "{{ edge_proxy_dir }}/htpasswd/{{ item.file }}"
+    name: "{{ item.user }}"
+    password: "{{ item.password }}"
     crypt_scheme: sha512_crypt
     owner: root
-    group: www-data
+    group: "101"
     mode: "0640"
-  no_log: true
-
-- name: Write the read credential
-  community.general.htpasswd:
-    path: /etc/nginx/htpasswd.read
-    name: "{{ monitoring_read_user }}"
-    password: "{{ tls_material_read_password }}"
-    crypt_scheme: sha512_crypt
-    owner: root
-    group: www-data
-    mode: "0640"
+  loop:
+    - {file: htpasswd.push, user: "{{ monitoring_push_user }}", password: "{{ tls_material_push_password }}"}
+    - {file: htpasswd.read, user: "{{ monitoring_read_user }}", password: "{{ tls_material_read_password }}"}
+  loop_control:
+    label: "{{ item.file }}"
   no_log: true
 
 - name: Install the Prometheus proxy
   ansible.builtin.template:
     src: prometheus.conf.j2
-    dest: /etc/nginx/conf.d/prometheus.conf
+    dest: "{{ edge_proxy_dir }}/conf.d/prometheus.conf"
     owner: root
     group: root
     mode: "0644"
   notify: Reload nginx
 
-- name: Check the nginx configuration before any reload
+- name: Look for the pinned nginx image
   ansible.builtin.command:
-    cmd: nginx -t
+    cmd: podman image exists {{ edge_proxy_image }}
+  register: edge_proxy_image_present
   changed_when: false
+  failed_when: edge_proxy_image_present.rc not in [0, 1] and not ansible_check_mode
   check_mode: false
 
-- name: Start nginx
+- name: Pull the pinned nginx image
+  ansible.builtin.command:
+    cmd: podman pull --quiet {{ edge_proxy_image }}
+  changed_when: true
+  when: edge_proxy_image_present.rc == 1
+
+- name: Check the nginx configuration before any reload
+  ansible.builtin.command:
+    argv: "{{ ['podman', 'run', '--rm', '--network', 'none'] + edge_proxy_volume_args + [edge_proxy_image, 'nginx', '-t', '-q'] }}"
+  vars:
+    edge_proxy_volume_args: "{{ edge_proxy_volumes | map('regex_replace', '^', '--volume=') | list }}"
+  changed_when: false
+  check_mode: false
+  when: edge_proxy_image_present.rc == 0 or not ansible_check_mode
+
+- name: Install the proxy's container unit
+  ansible.builtin.template:
+    src: edge-proxy.container.j2
+    dest: /etc/containers/systemd/edge-proxy.container
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart the edge proxy
+
+- name: Start the proxy
   ansible.builtin.systemd_service:
-    name: nginx
+    name: edge-proxy
     state: started
-    enabled: true
+    daemon_reload: true

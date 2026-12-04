@@ -79,6 +79,26 @@ class OtlpPushEnvironmentPostProcessorTest {
     }
 
     @Test
+    @DisplayName("a CA rotation's two-root bundle makes both roots trusted, with no code change")
+    void trustsEveryRootInTheBundle() throws IOException {
+        String bundle = testCa() + readResource("/otlp/test-ca2.pem");
+
+        new ApplicationContextRunner()
+                .withConfiguration(AutoConfigurations.of(SslAutoConfiguration.class))
+                .withPropertyValues(OtlpPushEnvironmentPostProcessor.CA_PROPERTY + "=" + bundle)
+                .withInitializer(context -> new OtlpPushEnvironmentPostProcessor()
+                        .postProcessEnvironment(context.getEnvironment(), new SpringApplication()))
+                .run(context -> {
+                    assertThat(context).hasNotFailed();
+                    var trustStore = context.getBean(SslBundles.class)
+                            .getBundle(OtlpPushEnvironmentPostProcessor.BUNDLE).getStores().getTrustStore();
+                    assertThat(java.util.Collections.list(trustStore.aliases()))
+                            .as("the VM publishes the old and the new CA in one PEM while a rotation overlaps")
+                            .hasSize(2);
+                });
+    }
+
+    @Test
     @DisplayName("Spring Boot finds the post-processor, so a deployed app really derives the header")
     void isRegistered() {
         assertThat(org.springframework.core.io.support.SpringFactoriesLoader.forDefaultResourceLocation()
@@ -108,7 +128,11 @@ class OtlpPushEnvironmentPostProcessorTest {
     }
 
     private static String testCa() throws IOException {
-        try (InputStream pem = OtlpPushEnvironmentPostProcessorTest.class.getResourceAsStream("/otlp/test-ca.pem")) {
+        return readResource("/otlp/test-ca.pem");
+    }
+
+    private static String readResource(String name) throws IOException {
+        try (InputStream pem = OtlpPushEnvironmentPostProcessorTest.class.getResourceAsStream(name)) {
             assertThat(pem).isNotNull();
             return new String(pem.readAllBytes(), StandardCharsets.UTF_8);
         }
