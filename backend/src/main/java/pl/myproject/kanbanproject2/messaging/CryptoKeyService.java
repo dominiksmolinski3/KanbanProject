@@ -87,9 +87,10 @@ public class CryptoKeyService {
                     "To konto ma już klucz tożsamości do wiadomości");
         }
         Instant now = clock.instant();
-        IdentityKey saved = identities.save(
-                new IdentityKey(caller, request.publicKey(), request.wrappedPrivate(), now));
-        keyDirectory.identityChanged(caller, saved.getPublicKey(), now);
+        IdentityKey identity = new IdentityKey(caller, request.publicKey(), request.wrappedPrivate(), now);
+        addMlDsaFrom(identity, request);
+        IdentityKey saved = identities.save(identity);
+        keyDirectory.identityChanged(caller, saved.subject(), now);
         log.info("Created a messaging identity key for user {}", caller.getId());
         return identityMapper.apply(saved);
     }
@@ -98,6 +99,7 @@ public class CryptoKeyService {
     public IdentityKeyDto replaceIdentity(User caller, IdentityKeyRequest request) {
         requireEnabled();
         requirePublicKey(request.publicKey());
+        requireBindingIfHybrid(request);
         IdentityKey identity = requireIdentity(caller);
         Instant now = clock.instant();
         List<CryptoDevice> live = devices.findLiveFor(caller);
@@ -106,8 +108,9 @@ public class CryptoKeyService {
         keyDirectory.devicesRevoked(live, now);
         pins.findById(caller.getId()).ifPresent(pins::delete);
         identity.replace(request.publicKey(), request.wrappedPrivate(), now);
+        addMlDsaFrom(identity, request);
         IdentityKey saved = identities.save(identity);
-        keyDirectory.identityChanged(caller, saved.getPublicKey(), now);
+        keyDirectory.identityChanged(caller, saved.subject(), now);
         log.info("Replaced the messaging identity key for user {} and revoked {} device(s)", caller.getId(), revoked);
         return identityMapper.apply(saved);
     }
@@ -127,8 +130,8 @@ public class CryptoKeyService {
     public IdentityKeyDto setRecoveryKey(User caller, RecoveryWrapRequest request) {
         requireEnabled();
         IdentityKey identity = requireIdentity(caller);
-        if (!IdentitySignatures.verify(identity.getPublicKey(), request.signature(), IdentitySignatures.RECOVERY,
-                request.wrappedPrivate())) {
+        if (!IdentitySignatures.verify(identity, IdentitySignatures.Artifact.RECOVERY_WRAP, request.signature(),
+                request.signatureMlDsa(), request.wrappedPrivate())) {
             throw new GlobalException(ExceptionIdentifier.INVALID_CRYPTO_KEY,
                     "Klucz odzyskiwania nie został podpisany kluczem tożsamości");
         }
@@ -143,8 +146,9 @@ public class CryptoKeyService {
         Instant now = clock.instant();
         UUID chain = liveChainOf(caller, request.sessionId(), now);
         if (!IdentitySignatures.isCredentialOf(caller.getId(), request.credential())
-                || !IdentitySignatures.verify(identity.getPublicKey(), request.identitySignature(),
-                IdentitySignatures.DEVICE, request.signatureKey(), request.credential())) {
+                || !IdentitySignatures.verify(identity, IdentitySignatures.Artifact.DEVICE_KEY,
+                request.identitySignature(), request.identitySignatureMlDsa(), request.signatureKey(),
+                request.credential())) {
             throw new GlobalException(ExceptionIdentifier.INVALID_CRYPTO_KEY,
                     "Podpis urządzenia nie zgadza się z kluczem tożsamości");
         }
@@ -156,12 +160,48 @@ public class CryptoKeyService {
         int replaced = devices.revokeOnChain(chain, now);
         keyDirectory.devicesRevoked(onChain, now);
         CryptoDevice device = devices.save(new CryptoDevice(caller, chain, request.signatureKey(),
-                request.credential(), request.identitySignature(), label(userAgent), now));
+                request.credential(), request.identitySignature(),
+                identity.isHybrid() ? request.identitySignatureMlDsa() : null, label(userAgent), now));
         store(device, request.keyPackages(), now);
         keyDirectory.deviceAdded(device, now);
         log.info("Registered messaging device {} for user {} (replaced {})", device.getId(), caller.getId(), replaced);
         return deviceMapper.apply(new LiveCryptoDevice(device, request.sessionId(),
                 keyPackages.countByDeviceAndLastResortFalse(device)));
+    }
+
+    @Transactional
+    public IdentityKeyDto upgradeIdentity(User caller, IdentityUpgradeRequest request) {
+        requireEnabled();
+        IdentityKey identity = identities.findForUpdate(caller.getId())
+                .orElseThrow(() -> new GlobalException(ExceptionIdentifier.IDENTITY_KEY_NOT_FOUND,
+                        "To konto nie ma jeszcze klucza tożsamości do wiadomości"));
+        if (identity.isHybrid()) {
+            throw new GlobalException(ExceptionIdentifier.IDENTITY_KEY_EXISTS,
+                    "Klucz tożsamości ma już klucz ML-DSA");
+        }
+        if (!IdentitySignatures.bindingHolds(identity.getPublicKey(), request.publicKeyMlDsa(),
+                request.bindingSignature(), request.bindingSignatureMlDsa())) {
+            throw new GlobalException(ExceptionIdentifier.INVALID_CRYPTO_KEY,
+                    "Klucz ML-DSA nie został powiązany z kluczem tożsamości");
+        }
+        Map<Long, byte[]> signatures = new HashMap<>();
+        request.devices().forEach(device -> signatures.put(device.id(), device.identitySignatureMlDsa()));
+        List<CryptoDevice> live = devices.findLiveFor(caller);
+        for (CryptoDevice device : live) {
+            if (!IdentitySignatures.verifyMlDsa(request.publicKeyMlDsa(), signatures.get(device.getId()),
+                    IdentitySignatures.DEVICE_ML_DSA, device.getSignatureKey(), device.getCredential())) {
+                throw new GlobalException(ExceptionIdentifier.INVALID_CRYPTO_KEY,
+                        "Każde urządzenie musi zostać podpisane kluczem ML-DSA");
+            }
+        }
+        live.forEach(device -> device.signWithMlDsa(signatures.get(device.getId())));
+        devices.saveAll(live);
+        identity.addMlDsa(request.publicKeyMlDsa(), request.bindingSignature(), request.bindingSignatureMlDsa());
+        IdentityKey saved = identities.save(identity);
+        keyDirectory.identityChanged(caller, saved.subject(), clock.instant());
+        log.info("Added an ML-DSA key to the messaging identity of user {} and {} device(s)", caller.getId(),
+                live.size());
+        return identityMapper.apply(saved);
     }
 
     @Transactional
@@ -280,6 +320,24 @@ public class CryptoKeyService {
 
     private static String label(String userAgent) {
         return new DeviceContext(null, userAgent).userAgent();
+    }
+
+    private static void addMlDsaFrom(IdentityKey identity, IdentityKeyRequest request) {
+        requireBindingIfHybrid(request);
+        if (request.publicKeyMlDsa() != null) {
+            identity.addMlDsa(request.publicKeyMlDsa(), request.bindingSignature(), request.bindingSignatureMlDsa());
+        }
+    }
+
+    private static void requireBindingIfHybrid(IdentityKeyRequest request) {
+        if (request.publicKeyMlDsa() == null) {
+            return;
+        }
+        if (!IdentitySignatures.bindingHolds(request.publicKey(), request.publicKeyMlDsa(), request.bindingSignature(),
+                request.bindingSignatureMlDsa())) {
+            throw new GlobalException(ExceptionIdentifier.INVALID_CRYPTO_KEY,
+                    "Klucz ML-DSA nie został powiązany z kluczem tożsamości");
+        }
     }
 
     private static void requirePublicKey(byte[] publicKey) {

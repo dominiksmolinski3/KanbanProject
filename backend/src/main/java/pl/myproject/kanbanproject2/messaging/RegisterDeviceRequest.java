@@ -12,5 +12,12 @@ public record RegisterDeviceRequest(
         @NotNull @Size(min = 1, max = 128) byte[] credential,
         @NotNull @Size(min = IdentitySignatures.SIGNATURE_BYTES, max = IdentitySignatures.SIGNATURE_BYTES)
         byte[] identitySignature,
-        @NotNull @Size(max = KeyPackagesRequest.MAX_UPLOAD) List<@Valid @NotNull KeyPackageUpload> keyPackages) {
+        @NotNull @Size(max = KeyPackagesRequest.MAX_UPLOAD) List<@Valid @NotNull KeyPackageUpload> keyPackages,
+        @Size(min = IdentitySignatures.ML_DSA_SIGNATURE_BYTES, max = IdentitySignatures.ML_DSA_SIGNATURE_BYTES)
+        byte[] identitySignatureMlDsa) {
+
+    public RegisterDeviceRequest(Long sessionId, byte[] signatureKey, byte[] credential, byte[] identitySignature,
+                                 List<KeyPackageUpload> keyPackages) {
+        this(sessionId, signatureKey, credential, identitySignature, keyPackages, null);
+    }
 }

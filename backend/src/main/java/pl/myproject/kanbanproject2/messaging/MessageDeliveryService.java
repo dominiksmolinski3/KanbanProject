@@ -103,17 +103,26 @@ public class MessageDeliveryService {
         List<User> people = members.findAllIn(List.of(me.getConversation())).stream()
                 .map(ConversationMember::getUser)
                 .toList();
-        Map<Integer, byte[]> identityKeys = identities.findAllById(people.stream().map(User::getId).toList()).stream()
-                .collect(Collectors.toMap(IdentityKey::getUserId, IdentityKey::getPublicKey));
+        Map<Integer, IdentityKey> identityKeys = identities.findAllById(people.stream().map(User::getId).toList())
+                .stream()
+                .collect(Collectors.toMap(IdentityKey::getUserId, identity -> identity));
         Map<Integer, List<DirectoryDeviceDto>> byUser = new LinkedHashMap<>();
         for (CryptoDevice device : devices.findAllOf(people)) {
             byUser.computeIfAbsent(device.getUser().getId(), id -> new ArrayList<>())
                     .add(new DirectoryDeviceDto(device.getId(), device.getSignatureKey(), device.getCredential(),
-                            device.getIdentitySignature(), device.getRevokedAt() != null));
+                            device.getIdentitySignature(), device.getRevokedAt() != null,
+                            device.getIdentitySignatureMlDsa()));
         }
         return people.stream()
-                .map(person -> new DirectoryEntryDto(person.getId(), identityKeys.get(person.getId()),
-                        byUser.getOrDefault(person.getId(), List.of())))
+                .map(person -> {
+                    IdentityKey identity = identityKeys.get(person.getId());
+                    List<DirectoryDeviceDto> listed = byUser.getOrDefault(person.getId(), List.of());
+                    return identity == null
+                            ? new DirectoryEntryDto(person.getId(), null, listed)
+                            : new DirectoryEntryDto(person.getId(), identity.getPublicKey(), listed,
+                                    identity.getPublicKeyMlDsa(), identity.getBindingSignature(),
+                                    identity.getBindingSignatureMlDsa());
+                })
                 .toList();
     }
 

@@ -34,20 +34,58 @@ public class IdentityKey {
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
+    @Column(name = "key_type", nullable = false, length = 16)
+    private String keyType = ED25519;
+
+    @Column(name = "public_key_ml_dsa")
+    private byte[] publicKeyMlDsa;
+
+    @Column(name = "binding_signature")
+    private byte[] bindingSignature;
+
+    @Column(name = "binding_signature_ml_dsa")
+    private byte[] bindingSignatureMlDsa;
+
+    static final String ED25519 = "ed25519";
+    static final String HYBRID = "hybrid";
+
     protected IdentityKey() {
     }
 
     public IdentityKey(User user, byte[] publicKey, byte[] wrappedPrivate, Instant createdAt) {
         this.user = user;
-        this.publicKey = publicKey.clone();
-        this.wrappedPrivate = copy(wrappedPrivate);
-        this.createdAt = createdAt;
+        replace(publicKey, wrappedPrivate, createdAt);
     }
 
     public void replace(byte[] publicKey, byte[] wrappedPrivate, Instant createdAt) {
         this.publicKey = publicKey.clone();
         this.wrappedPrivate = copy(wrappedPrivate);
         this.createdAt = createdAt;
+        this.keyType = ED25519;
+        this.publicKeyMlDsa = null;
+        this.bindingSignature = null;
+        this.bindingSignatureMlDsa = null;
+    }
+
+    public void addMlDsa(byte[] publicKeyMlDsa, byte[] bindingSignature, byte[] bindingSignatureMlDsa) {
+        this.keyType = HYBRID;
+        this.publicKeyMlDsa = publicKeyMlDsa.clone();
+        this.bindingSignature = bindingSignature.clone();
+        this.bindingSignatureMlDsa = bindingSignatureMlDsa.clone();
+    }
+
+    public boolean isHybrid() {
+        return HYBRID.equals(keyType);
+    }
+
+    public byte[] subject() {
+        if (!isHybrid()) {
+            return getPublicKey();
+        }
+        byte[] subject = new byte[publicKey.length + publicKeyMlDsa.length];
+        System.arraycopy(publicKey, 0, subject, 0, publicKey.length);
+        System.arraycopy(publicKeyMlDsa, 0, subject, publicKey.length, publicKeyMlDsa.length);
+        return subject;
     }
 
     public void wrapForRecovery(byte[] wrappedPrivate) {
@@ -76,5 +114,21 @@ public class IdentityKey {
 
     public Instant getCreatedAt() {
         return createdAt;
+    }
+
+    public String getKeyType() {
+        return keyType;
+    }
+
+    public byte[] getPublicKeyMlDsa() {
+        return copy(publicKeyMlDsa);
+    }
+
+    public byte[] getBindingSignature() {
+        return copy(bindingSignature);
+    }
+
+    public byte[] getBindingSignatureMlDsa() {
+        return copy(bindingSignatureMlDsa);
     }
 }

@@ -1,7 +1,7 @@
 import { deleteChecked, getJson, postJson, postVoid, putJson } from './http';
 import { toBase64 } from '../crypto/bytes';
 import type { KeyPackageUpload } from '../crypto/keys';
-import type { PinWrap, PreparedDevice, SignedWrap } from '../crypto/deviceVault';
+import type { CreatedIdentity, IdentityUpgrade, PinWrap, PreparedDevice, SignedWrap } from '../crypto/deviceVault';
 
 const API_BASE_URL = '/api';
 export const PIN_EVALUATOR_VERSION = 'v1';
@@ -14,12 +14,15 @@ export interface MessagingDevice {
   createdAt: string;
   lastSeenAt: string;
   keyPackages: number;
+  credential?: string | null;
 }
 
 export interface MessagingIdentity {
   publicKey: string;
   createdAt: string;
   recoveryKey: boolean;
+  keyType?: 'ed25519' | 'hybrid';
+  publicKeyMlDsa?: string | null;
 }
 
 export interface PinStatus {
@@ -56,19 +59,33 @@ const packageBody = (packages: KeyPackageUpload[]) => packages.map((keyPackage) 
   lastResort: keyPackage.lastResort,
 }));
 
-const identityBody = (publicKey: Uint8Array, recoveryWrap: Uint8Array | null) => ({
-  publicKey: toBase64(publicKey),
+const identityBody = (identity: CreatedIdentity, recoveryWrap: Uint8Array | null) => ({
+  publicKey: toBase64(identity.publicKey),
   wrappedPrivate: recoveryWrap ? toBase64(recoveryWrap) : null,
+  publicKeyMlDsa: toBase64(identity.publicKeyMlDsa),
+  bindingSignature: toBase64(identity.bindingSignature),
+  bindingSignatureMlDsa: toBase64(identity.bindingSignatureMlDsa),
 });
 
 export const cryptoApi = {
   status: () => getJson<MessagingStatus>(`${API_BASE_URL}/crypto/status`),
 
-  createIdentity: (publicKey: Uint8Array, recoveryWrap: Uint8Array | null) =>
-    postJson<MessagingIdentity>(`${API_BASE_URL}/crypto/identity`, identityBody(publicKey, recoveryWrap)),
+  createIdentity: (identity: CreatedIdentity, recoveryWrap: Uint8Array | null) =>
+    postJson<MessagingIdentity>(`${API_BASE_URL}/crypto/identity`, identityBody(identity, recoveryWrap)),
 
-  replaceIdentity: (publicKey: Uint8Array, recoveryWrap: Uint8Array | null) =>
-    putJson<MessagingIdentity>(`${API_BASE_URL}/crypto/identity`, identityBody(publicKey, recoveryWrap)),
+  replaceIdentity: (identity: CreatedIdentity, recoveryWrap: Uint8Array | null) =>
+    putJson<MessagingIdentity>(`${API_BASE_URL}/crypto/identity`, identityBody(identity, recoveryWrap)),
+
+  upgradeIdentity: (upgrade: IdentityUpgrade) =>
+    putJson<MessagingIdentity>(`${API_BASE_URL}/crypto/identity/ml-dsa`, {
+      publicKeyMlDsa: toBase64(upgrade.publicKeyMlDsa),
+      bindingSignature: toBase64(upgrade.bindingSignature),
+      bindingSignatureMlDsa: toBase64(upgrade.bindingSignatureMlDsa),
+      devices: upgrade.devices.map((device) => ({
+        id: device.id,
+        identitySignatureMlDsa: toBase64(device.identitySignatureMlDsa),
+      })),
+    }),
 
   identityBackup: () => getJson<IdentityBackup>(`${API_BASE_URL}/crypto/identity/backup`),
 
@@ -76,6 +93,7 @@ export const cryptoApi = {
     putJson<MessagingIdentity>(`${API_BASE_URL}/crypto/identity/backup`, {
       wrappedPrivate: toBase64(wrap.wrappedPrivate),
       signature: toBase64(wrap.signature),
+      signatureMlDsa: toBase64(wrap.signatureMlDsa),
     }),
 
   evaluatePin: (blinded: Uint8Array) =>
@@ -89,6 +107,7 @@ export const cryptoApi = {
       wrappedPrivate: toBase64(wrap.wrappedPrivate),
       verifier: toBase64(wrap.verifier),
       signature: toBase64(wrap.signature),
+      signatureMlDsa: toBase64(wrap.signatureMlDsa),
       version: PIN_EVALUATOR_VERSION,
     }),
 
@@ -101,6 +120,7 @@ export const cryptoApi = {
       signatureKey: toBase64(device.signatureKey),
       credential: toBase64(device.credential),
       identitySignature: toBase64(device.identitySignature),
+      identitySignatureMlDsa: toBase64(device.identitySignatureMlDsa),
       keyPackages: packageBody(device.keyPackages),
     }),
 

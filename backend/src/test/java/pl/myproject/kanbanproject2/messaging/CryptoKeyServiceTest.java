@@ -509,4 +509,159 @@ class CryptoKeyServiceTest {
             verify(keyPackages, never()).saveAll(anyList());
         }
     }
+
+    @Nested
+    class PostQuantum {
+
+        private final MlDsaTestKeys mlDsaKeys = MlDsaTestKeys.generate();
+        private final UUID chain = UUID.randomUUID();
+        private final byte[] deviceKey = Ed25519TestKeys.generate().publicKey();
+        private final byte[] credential = Ed25519TestKeys.credential(7);
+
+        private IdentityKeyRequest hybridRequest(byte[] mlDsaBinding) {
+            return new IdentityKeyRequest(identityKeys.publicKey(), null, mlDsaKeys.publicKey(),
+                    MlDsaTestKeys.signBinding(identityKeys, mlDsaKeys.publicKey()), mlDsaBinding);
+        }
+
+        private IdentityKey hybridIdentity() {
+            IdentityKey identity = storedIdentity(null);
+            identity.addMlDsa(mlDsaKeys.publicKey(), MlDsaTestKeys.signBinding(identityKeys, mlDsaKeys.publicKey()),
+                    mlDsaKeys.signBinding(identityKeys.publicKey()));
+            return identity;
+        }
+
+        private CryptoDevice ownDevice(Long id) {
+            CryptoDevice device = new CryptoDevice(caller, chain, Ed25519TestKeys.generate().publicKey(),
+                    Ed25519TestKeys.credential(7), new byte[64], "Agent", NOW.minusSeconds(60));
+            ReflectionTestUtils.setField(device, "id", id);
+            return device;
+        }
+
+        @Test
+        @DisplayName("a new identity carries both keys once each has signed the pair, and the log records both")
+        void createsAHybridIdentity() {
+            when(identities.existsById(7)).thenReturn(false);
+
+            IdentityKeyDto created = service.createIdentity(caller,
+                    hybridRequest(mlDsaKeys.signBinding(identityKeys.publicKey())));
+
+            assertThat(created.keyType()).isEqualTo("hybrid");
+            assertThat(created.publicKeyMlDsa()).isEqualTo(mlDsaKeys.publicKey());
+            var subject = ArgumentCaptor.forClass(byte[].class);
+            verify(keyDirectory).identityChanged(eq(caller), subject.capture(), eq(NOW));
+            assertThat(subject.getValue()).hasSize(IdentitySignatures.KEY_BYTES + IdentitySignatures.ML_DSA_KEY_BYTES);
+        }
+
+        @Test
+        @DisplayName("an ML-DSA key that did not sign the pair is refused, and starting over destroys nothing")
+        void refusesAnUnboundKey() {
+            byte[] wrongBinding = MlDsaTestKeys.generate().signBinding(identityKeys.publicKey());
+            when(identities.existsById(7)).thenReturn(false);
+            when(identities.findById(7)).thenReturn(Optional.of(storedIdentity(null)));
+
+            assertThatThrownBy(() -> service.createIdentity(caller, hybridRequest(wrongBinding)))
+                    .extracting("identifier").isEqualTo(ExceptionIdentifier.INVALID_CRYPTO_KEY);
+            assertThatThrownBy(() -> service.replaceIdentity(caller, hybridRequest(wrongBinding)))
+                    .extracting("identifier").isEqualTo(ExceptionIdentifier.INVALID_CRYPTO_KEY);
+            verify(devices, never()).revokeAllFor(any(), any());
+            verify(identities, never()).save(any());
+        }
+
+        @Test
+        @DisplayName("a hybrid identity's device must carry the ML-DSA signature too, and it is stored")
+        void hybridDevicesNeedBothSignatures() {
+            when(identities.findById(7)).thenReturn(Optional.of(hybridIdentity()));
+            liveSession(12L, chain);
+            byte[] ed25519 = identityKeys.signDevice(deviceKey, credential);
+            byte[] mlDsa = mlDsaKeys.signDevice(deviceKey, credential);
+
+            assertThatThrownBy(() -> service.registerDevice(caller,
+                    new RegisterDeviceRequest(12L, deviceKey, credential, ed25519, List.of()), AGENT))
+                    .extracting("identifier").isEqualTo(ExceptionIdentifier.INVALID_CRYPTO_KEY);
+
+            service.registerDevice(caller, new RegisterDeviceRequest(12L, deviceKey, credential, ed25519, List.of(),
+                    mlDsa), AGENT);
+            var saved = ArgumentCaptor.forClass(CryptoDevice.class);
+            verify(devices).save(saved.capture());
+            assertThat(saved.getValue().getIdentitySignatureMlDsa()).isEqualTo(mlDsa);
+        }
+
+        @Test
+        @DisplayName("a hybrid identity's recovery wrap needs both signatures")
+        void hybridRecoveryNeedsBoth() {
+            when(identities.findById(7)).thenReturn(Optional.of(hybridIdentity()));
+            byte[] wrapped = {4, 5};
+
+            assertThatThrownBy(() -> service.setRecoveryKey(caller,
+                    new RecoveryWrapRequest(wrapped, identityKeys.signRecovery(wrapped))))
+                    .extracting("identifier").isEqualTo(ExceptionIdentifier.INVALID_CRYPTO_KEY);
+            assertThat(service.setRecoveryKey(caller, new RecoveryWrapRequest(wrapped,
+                    identityKeys.signRecovery(wrapped), mlDsaKeys.signRecovery(wrapped))).recoveryKey()).isTrue();
+        }
+
+        @Test
+        @DisplayName("upgrading adds the key and signs every live device in place: nothing is revoked, the PIN stays")
+        void upgradesInPlace() {
+            IdentityKey stored = storedIdentity(new byte[]{9});
+            CryptoDevice first = ownDevice(41L);
+            CryptoDevice second = ownDevice(42L);
+            when(identities.findForUpdate(7)).thenReturn(Optional.of(stored));
+            when(devices.findLiveFor(caller)).thenReturn(List.of(first, second));
+
+            IdentityKeyDto upgraded = service.upgradeIdentity(caller, new IdentityUpgradeRequest(mlDsaKeys.publicKey(),
+                    MlDsaTestKeys.signBinding(identityKeys, mlDsaKeys.publicKey()),
+                    mlDsaKeys.signBinding(identityKeys.publicKey()), List.of(
+                    new IdentityUpgradeRequest.DeviceSignature(41L,
+                            mlDsaKeys.signDevice(first.getSignatureKey(), first.getCredential())),
+                    new IdentityUpgradeRequest.DeviceSignature(42L,
+                            mlDsaKeys.signDevice(second.getSignatureKey(), second.getCredential())))));
+
+            assertThat(upgraded.keyType()).isEqualTo("hybrid");
+            assertThat(upgraded.recoveryKey()).isTrue();
+            assertThat(first.getIdentitySignatureMlDsa()).isNotNull();
+            assertThat(second.getIdentitySignatureMlDsa()).isNotNull();
+            verify(devices, never()).revokeAllFor(any(), any());
+            verify(pins, never()).delete(any());
+            verify(keyPackages, never()).deleteAllOf(any());
+            verify(keyDirectory).identityChanged(eq(caller), any(byte[].class), eq(NOW));
+        }
+
+        @Test
+        @DisplayName("an upgrade that leaves a live device unsigned, or a forged binding, changes nothing")
+        void upgradeNeedsEveryDeviceAndTheBinding() {
+            IdentityKey stored = storedIdentity(null);
+            CryptoDevice first = ownDevice(41L);
+            CryptoDevice second = ownDevice(42L);
+            when(identities.findForUpdate(7)).thenReturn(Optional.of(stored));
+            when(devices.findLiveFor(caller)).thenReturn(List.of(first, second));
+            byte[] edBinding = MlDsaTestKeys.signBinding(identityKeys, mlDsaKeys.publicKey());
+            byte[] mlBinding = mlDsaKeys.signBinding(identityKeys.publicKey());
+            var onlyFirst = List.of(new IdentityUpgradeRequest.DeviceSignature(41L,
+                    mlDsaKeys.signDevice(first.getSignatureKey(), first.getCredential())));
+
+            assertThatThrownBy(() -> service.upgradeIdentity(caller,
+                    new IdentityUpgradeRequest(mlDsaKeys.publicKey(), edBinding, mlBinding, onlyFirst)))
+                    .extracting("identifier").isEqualTo(ExceptionIdentifier.INVALID_CRYPTO_KEY);
+            byte[] forged = Ed25519TestKeys.generate().sign("KanbanProject messaging identity binding v2 Ed25519",
+                    identityKeys.publicKey(), mlDsaKeys.publicKey());
+            assertThatThrownBy(() -> service.upgradeIdentity(caller,
+                    new IdentityUpgradeRequest(mlDsaKeys.publicKey(), forged, mlBinding, onlyFirst)))
+                    .extracting("identifier").isEqualTo(ExceptionIdentifier.INVALID_CRYPTO_KEY);
+            assertThat(stored.isHybrid()).isFalse();
+            assertThat(first.getIdentitySignatureMlDsa()).isNull();
+            verify(identities, never()).save(any());
+        }
+
+        @Test
+        @DisplayName("an identity that already has an ML-DSA key cannot swap it through an upgrade")
+        void upgradeOnce() {
+            when(identities.findForUpdate(7)).thenReturn(Optional.of(hybridIdentity()));
+            MlDsaTestKeys other = MlDsaTestKeys.generate();
+
+            assertThatThrownBy(() -> service.upgradeIdentity(caller, new IdentityUpgradeRequest(other.publicKey(),
+                    MlDsaTestKeys.signBinding(identityKeys, other.publicKey()),
+                    other.signBinding(identityKeys.publicKey()), List.of())))
+                    .extracting("identifier").isEqualTo(ExceptionIdentifier.IDENTITY_KEY_EXISTS);
+        }
+    }
 }

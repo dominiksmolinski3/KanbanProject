@@ -18,7 +18,17 @@ import {
   type GroupSigner,
 } from './groups';
 import { chainHolds, type KeyLogEntry } from './keyLog';
-import { ciphersuite, deviceSignaturePayload, open, seal } from './keys';
+import {
+  BINDING_LABEL,
+  BINDING_LABEL_ML_DSA,
+  bindingPayload,
+  ciphersuite,
+  deviceSignaturePayload,
+  deviceSignaturePayloadMlDsa,
+  mlDsaHolds,
+  open,
+  seal,
+} from './keys';
 import type { KeyStore } from './keyStore';
 import { decodeEnvelope, encodeEnvelope, signedBytes, type FileRef, type HistoryItem, type Payload } from './payload';
 
@@ -32,12 +42,16 @@ export interface DirectoryDevice {
   credential: string;
   identitySignature: string;
   revoked: boolean;
+  identitySignatureMlDsa?: string | null;
 }
 
 export interface DirectoryMember {
   userId: number;
   identityKey: string | null;
   devices: DirectoryDevice[];
+  identityKeyMlDsa?: string | null;
+  bindingSignature?: string | null;
+  bindingSignatureMlDsa?: string | null;
 }
 
 export interface ServerMessage {
@@ -201,8 +215,19 @@ async function signatureHolds(identityKey: Uint8Array, signature: Uint8Array, pa
   }
 }
 
+async function bindingHolds(member: DirectoryMember, identityKey: Uint8Array): Promise<Uint8Array | null> {
+  if (!member.identityKeyMlDsa || !member.bindingSignature || !member.bindingSignatureMlDsa) return null;
+  const mlDsaKey = fromBase64(member.identityKeyMlDsa);
+  const holds = await signatureHolds(identityKey, fromBase64(member.bindingSignature),
+    bindingPayload(BINDING_LABEL, identityKey, mlDsaKey))
+    && mlDsaHolds(mlDsaKey, fromBase64(member.bindingSignatureMlDsa),
+      bindingPayload(BINDING_LABEL_ML_DSA, identityKey, mlDsaKey));
+  return holds ? mlDsaKey : null;
+}
+
 export function createMessagingEngine(store: KeyStore, archive: Archive, lock: Lock = browserLock) {
   const verifiedDevices = new Map<string, boolean>();
+  const verifiedBindings = new Map<string, Uint8Array | null>();
 
   const signerOf = (opened: OpenedDevice): GroupSigner => opened.secrets;
   const ownCredential = (opened: OpenedDevice) => text(opened.secrets.credential);
@@ -214,16 +239,32 @@ export function createMessagingEngine(store: KeyStore, archive: Archive, lock: L
       members.add(member.userId);
       if (!member.identityKey) continue;
       const identityKey = fromBase64(member.identityKey);
+      let mlDsaKey: Uint8Array | null = null;
+      if (member.identityKeyMlDsa) {
+        const bindingKey = [member.identityKey, member.identityKeyMlDsa, member.bindingSignature,
+          member.bindingSignatureMlDsa].join('|');
+        if (!verifiedBindings.has(bindingKey)) {
+          verifiedBindings.set(bindingKey, await bindingHolds(member, identityKey));
+        }
+        mlDsaKey = verifiedBindings.get(bindingKey) ?? null;
+        if (!mlDsaKey) continue;
+      }
       for (const device of member.devices) {
         const signatureKey = fromBase64(device.signatureKey);
         const credentialBytes = fromBase64(device.credential);
         const credential = text(credentialBytes);
         if (userOf(credential) !== member.userId) continue;
-        const cacheKey = [member.identityKey, device.signatureKey, device.credential, device.identitySignature].join('|');
+        const mlDsaSignature = device.identitySignatureMlDsa ?? null;
+        const cacheKey = [member.identityKey, member.identityKeyMlDsa ?? '', device.signatureKey, device.credential,
+          device.identitySignature, mlDsaSignature ?? '', device.revoked].join('|');
         let holds = verifiedDevices.get(cacheKey);
         if (holds === undefined) {
           holds = await signatureHolds(identityKey, fromBase64(device.identitySignature),
             deviceSignaturePayload(signatureKey, credentialBytes));
+          if (holds && mlDsaKey && (mlDsaSignature || !device.revoked)) {
+            holds = mlDsaSignature !== null
+              && mlDsaHolds(mlDsaKey, fromBase64(mlDsaSignature), deviceSignaturePayloadMlDsa(signatureKey, credentialBytes));
+          }
           verifiedDevices.set(cacheKey, holds);
         }
         if (holds) {

@@ -22,20 +22,37 @@ describe('cryptoApi', () => {
     expect(sent(1)).toEqual({ path: '/api/crypto/identity/backup', method: 'GET', body: undefined });
   });
 
-  test('creates or replaces the identity as base64, with or without a recovery-key wrap', async () => {
-    await cryptoApi.createIdentity(bytes(1, 2, 3), bytes(255));
-    await cryptoApi.replaceIdentity(bytes(1, 2, 3), null);
+  test('creates or replaces the identity as base64, with both keys and their binding, with or without a recovery-key wrap', async () => {
+    const identity = { publicKey: bytes(1, 2, 3), publicKeyMlDsa: bytes(4), bindingSignature: bytes(5), bindingSignatureMlDsa: bytes(6) };
+    const keys = { publicKey: 'AQID', publicKeyMlDsa: 'BA==', bindingSignature: 'BQ==', bindingSignatureMlDsa: 'Bg==' };
+    await cryptoApi.createIdentity(identity, bytes(255));
+    await cryptoApi.replaceIdentity(identity, null);
 
-    expect(sent(0)).toEqual({ path: '/api/crypto/identity', method: 'POST', body: { publicKey: 'AQID', wrappedPrivate: '/w==' } });
-    expect(sent(1)).toEqual({ path: '/api/crypto/identity', method: 'PUT', body: { publicKey: 'AQID', wrappedPrivate: null } });
+    expect(sent(0)).toEqual({ path: '/api/crypto/identity', method: 'POST', body: { ...keys, wrappedPrivate: '/w==' } });
+    expect(sent(1)).toEqual({ path: '/api/crypto/identity', method: 'PUT', body: { ...keys, wrappedPrivate: null } });
+  });
+
+  test('upgrades the identity with the ML-DSA key, its binding and a signature for each device', async () => {
+    await cryptoApi.upgradeIdentity({
+      publicKeyMlDsa: bytes(1),
+      bindingSignature: bytes(2),
+      bindingSignatureMlDsa: bytes(3),
+      devices: [{ id: 41, identitySignatureMlDsa: bytes(4) }],
+    });
+
+    expect(sent(0)).toEqual({
+      path: '/api/crypto/identity/ml-dsa',
+      method: 'PUT',
+      body: { publicKeyMlDsa: 'AQ==', bindingSignature: 'Ag==', bindingSignatureMlDsa: 'Aw==', devices: [{ id: 41, identitySignatureMlDsa: 'BA==' }] },
+    });
   });
 
   test('adds a recovery key and sets a PIN with their signatures', async () => {
-    await cryptoApi.setRecoveryKey({ wrappedPrivate: bytes(1), signature: bytes(2) });
-    await cryptoApi.setPin({ wrappedPrivate: bytes(1), verifier: bytes(3), signature: bytes(2) });
+    await cryptoApi.setRecoveryKey({ wrappedPrivate: bytes(1), signature: bytes(2), signatureMlDsa: bytes(6) });
+    await cryptoApi.setPin({ wrappedPrivate: bytes(1), verifier: bytes(3), signature: bytes(2), signatureMlDsa: bytes(6) });
 
-    expect(sent(0)).toEqual({ path: '/api/crypto/identity/backup', method: 'PUT', body: { wrappedPrivate: 'AQ==', signature: 'Ag==' } });
-    expect(sent(1)).toEqual({ path: '/api/crypto/pin', method: 'PUT', body: { wrappedPrivate: 'AQ==', verifier: 'Aw==', signature: 'Ag==', version: 'v1' } });
+    expect(sent(0)).toEqual({ path: '/api/crypto/identity/backup', method: 'PUT', body: { wrappedPrivate: 'AQ==', signature: 'Ag==', signatureMlDsa: 'Bg==' } });
+    expect(sent(1)).toEqual({ path: '/api/crypto/pin', method: 'PUT', body: { wrappedPrivate: 'AQ==', verifier: 'Aw==', signature: 'Ag==', signatureMlDsa: 'Bg==', version: 'v1' } });
   });
 
   test('evaluates a blinded PIN and unlocks with the proof', async () => {
@@ -51,6 +68,7 @@ describe('cryptoApi', () => {
       signatureKey: bytes(1),
       credential: bytes(2),
       identitySignature: bytes(3),
+      identitySignatureMlDsa: bytes(6),
       keyPackages: [{ ref: bytes(4), data: bytes(5), lastResort: true }],
     });
 
@@ -62,6 +80,7 @@ describe('cryptoApi', () => {
         signatureKey: 'AQ==',
         credential: 'Ag==',
         identitySignature: 'Aw==',
+        identitySignatureMlDsa: 'Bg==',
         keyPackages: [{ ref: 'BA==', data: 'BQ==', lastResort: true }],
       },
     });

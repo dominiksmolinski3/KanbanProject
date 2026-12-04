@@ -3,8 +3,9 @@
 This is the plan for one of the tasks left in #816: replace the Ed25519 identity key that
 authenticates messenger devices. Ed25519 signatures are forgeable by a quantum attacker (Shor), so
 every signature this key produces must eventually be produced by a post-quantum scheme instead.
-Nothing here changes until the design is agreed; the rollout steps are numbered so they can become
-issues.
+Steps 1-4 below are implemented. Step 5, the cutoff, waits until every supported client verifies
+ML-DSA. "As built" at the end records where the implementation goes beyond this plan or differs
+from it.
 
 ## What the identity key signs
 
@@ -81,10 +82,52 @@ are already quantum-safe for confidentiality since #826 (the 256-bit PSK in the 
 P-256 KEM, protects the sealed identity), so a linked device receives the ML-DSA private key over a
 protected channel.
 
+## As built (steps 1-4)
+
+- **The ML-DSA key is derived, not stored.** `mlDsaIdentity` (`keys.ts`) runs HKDF-SHA-256 over the
+  32-byte Ed25519 *seed* in the PKCS#8 (info `KanbanProject identity ML-DSA-65 seed v1`) and feeds the
+  result to ML-DSA-65 key generation. Shor recovers the Ed25519 *scalar* from the public key, but the
+  scalar is SHA-512 of the seed, so the seed and the ML-DSA key stay out of reach. As a result, every
+  existing wrap of the Ed25519 key (PIN, recovery key, device link, the browser's own sealed copy) also
+  carries the ML-DSA key, with no new format. A device restored from a recovery key made before the
+  upgrade can still sign with ML-DSA.
+- **Binding.** A hybrid identity stores two binding signatures over `Ed25519 key ‖ ML-DSA key`, one by
+  each key under its own label (`… identity binding v2 Ed25519` / `… v2 ML-DSA-65`). The server checks
+  both before it accepts the ML-DSA key, and so does every client before it trusts a directory entry.
+- **Server rule (step 4's downgrade protection).** `IdentitySignatures.verify(IdentityKey, Artifact, …)`
+  requires the Ed25519 signature always, and the ML-DSA one too whenever the identity is hybrid. That
+  covers device registration, PIN wraps and recovery wraps. The v1 Ed25519 labels are unchanged, so
+  the Ed25519 half of a hybrid signature is the same bytes an old client makes.
+- **Storage (V39).** `identity_keys.key_type` (`ed25519` | `hybrid`), `public_key_ml_dsa` and both
+  binding signatures, with a check constraint that keeps them all-or-nothing.
+  `crypto_devices.identity_signature_ml_dsa` holds the device's ML-DSA signature. The directory
+  serves all of them, and `GET /crypto/status` adds `keyType`, `publicKeyMlDsa` and each device's
+  `credential`.
+- **New identities are hybrid** (`createIdentity` binds both keys). **Existing ones upgrade
+  themselves:** once a browser holds the identity and the status says `ed25519`, it calls
+  `PUT /crypto/identity/ml-dsa` with the binding and an ML-DSA signature for *every* live device.
+  The server refuses the upgrade unless all live devices are covered, so no device is revoked, no
+  PIN is deleted and no key package is dropped. An identity that is already hybrid cannot swap its
+  ML-DSA key this way (409); starting over is the only way to replace it.
+- **Clients.** `trust()` checks the binding of a hybrid member and then needs a valid ML-DSA
+  signature from each of that member's *live* devices. A revoked device from before the upgrade may
+  lack one, because it only matters for attributing history. The upgrade writes a key log `IDENTITY`
+  entry whose subject is `Ed25519 key ‖ ML-DSA key`, so contacts see "identity changed". The safety
+  number of a hybrid party hashes `Ed25519 key ‖ SHA-512(ML-DSA key)`, so the code people compare
+  covers the post-quantum key too.
+- **Libraries.** `@noble/post-quantum` 0.7.1 (pinned exactly) signs in the browser, and the JDK's
+  `ML-DSA-65` verifies on the server. `IdentitySignaturesTest` verifies a signature noble made, so a
+  disagreement between the two shows up in CI rather than at registration. The package's own
+  `@noble/ciphers` 2.4.0 is nested under it, because ts-mls 1.6.4 pins 2.1.1 as a peer.
+- **Old clients** that predate this change keep working against Ed25519-only identities. For a
+  hybrid identity they cannot register a device or set a PIN (no ML-DSA signature), and they need a
+  refresh, as with #826.
+
 ## Follow-up work
 
-- Audit `@noble/post-quantum` (or whichever library is chosen) the way `@noble/curves` 2.0.1 is
-  pinned and audited for ts-mls.
+- Audit `@noble/post-quantum` the way `@noble/curves` 2.0.1 is pinned and audited for ts-mls.
+- Step 5, the cutoff: reject Ed25519-only identities, mark them in `CryptoStatusDto` and drop the
+  Ed25519 requirement from the trust rule once every client in use verifies ML-DSA.
 - Keep the signing in the web worker (`crypto/worker.ts` is the only place that holds private keys).
 - The MLS suite's own Ed25519 (device `signKey`s and credentials) migrates with the messenger
   group suite task in #816, not here; the identity signature is a separate layer on top.

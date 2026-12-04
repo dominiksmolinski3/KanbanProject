@@ -34,7 +34,7 @@ public record Ed25519TestKeys(KeyPair pair) {
         return sign("KanbanProject messaging recovery v1", wrappedPrivate);
     }
 
-    private byte[] sign(String label, byte[]... parts) {
+    byte[] sign(String label, byte[]... parts) {
         try {
             Signature signer = Signature.getInstance("Ed25519");
             signer.initSign(pair.getPrivate());

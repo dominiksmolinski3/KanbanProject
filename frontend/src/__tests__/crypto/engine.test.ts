@@ -22,6 +22,7 @@ interface Device {
   engine: MessagingEngine;
   directoryEntry: DirectoryMember['devices'][number];
   identityKey: string;
+  binding: Pick<DirectoryMember, 'identityKeyMlDsa' | 'bindingSignature' | 'bindingSignatureMlDsa'>;
   packages: string[];
   recovery: { key: string; wrappedPrivate: Uint8Array; publicKey: Uint8Array };
 }
@@ -33,13 +34,20 @@ async function newDevice(userId: number, sameAccountAs?: Device): Promise<Device
   const store = memoryKeyStore();
   const vault = createDeviceVault(store);
   let recovery: Device['recovery'];
+  let binding: Device['binding'];
   if (sameAccountAs) {
-    recovery = sameAccountAs.recovery;
+    ({ recovery, binding } = sameAccountAs);
     await vault.restoreWithRecoveryKey(recovery.key,
       { publicKey: recovery.publicKey, wrappedPrivate: recovery.wrappedPrivate });
   } else {
-    const { publicKey } = await vault.createIdentity();
-    recovery = { key: RECOVERY_KEY, publicKey, wrappedPrivate: (await vault.wrapForRecovery(RECOVERY_KEY)).wrappedPrivate };
+    const identity = await vault.createIdentity();
+    recovery = { key: RECOVERY_KEY, publicKey: identity.publicKey,
+      wrappedPrivate: (await vault.wrapForRecovery(RECOVERY_KEY)).wrappedPrivate };
+    binding = {
+      identityKeyMlDsa: toBase64(identity.publicKeyMlDsa),
+      bindingSignature: toBase64(identity.bindingSignature),
+      bindingSignatureMlDsa: toBase64(identity.bindingSignatureMlDsa),
+    };
   }
   const prepared = await vault.prepareDevice(userId, 5);
   const deviceId = nextDeviceId++;
@@ -48,6 +56,7 @@ async function newDevice(userId: number, sameAccountAs?: Device): Promise<Device
     userId,
     deviceId,
     identityKey: toBase64(recovery.publicKey),
+    binding,
     recovery,
     engine: createMessagingEngine(store, memoryArchive(), serial),
     directoryEntry: {
@@ -55,6 +64,7 @@ async function newDevice(userId: number, sameAccountAs?: Device): Promise<Device
       signatureKey: toBase64(prepared.signatureKey),
       credential: toBase64(prepared.credential),
       identitySignature: toBase64(prepared.identitySignature),
+      identitySignatureMlDsa: toBase64(prepared.identitySignatureMlDsa),
       revoked: false,
     },
     packages: prepared.keyPackages.filter((upload) => !upload.lastResort).map((upload) => toBase64(upload.data)),
@@ -71,6 +81,7 @@ class FakeServer {
     return this.members.map((devices) => ({
       userId: devices[0].userId,
       identityKey: devices[0].identityKey,
+      ...devices[0].binding,
       devices: devices.map((device) => device.directoryEntry),
     }));
   }
@@ -302,6 +313,27 @@ describe('the messaging engine', () => {
 
     expect(await texts(dave)).toEqual(['before dave', 'also before']);
     expect(await texts(bob)).toEqual(['before dave', 'also before']);
+  });
+
+  test('a hybrid account counts a device only with both signatures and a binding both keys made', async () => {
+    const alice = await newDevice(1);
+    const bob = await newDevice(2);
+    const bobsPhone = await newDevice(2, bob);
+    const carol = await newDevice(3);
+    const server = new FakeServer();
+    server.members = [[alice], [bob, bobsPhone]];
+    const member = (devices: Device[]) => server.directory().find((entry) => entry.userId === devices[0].userId)!;
+
+    expect(await alice.engine.liveDeviceIds(server.directory())).toEqual([bob.deviceId, bobsPhone.deviceId]);
+
+    const unsigned = { ...member([bob]), devices: [bob.directoryEntry, { ...bobsPhone.directoryEntry, identitySignatureMlDsa: null }] };
+    expect(await alice.engine.liveDeviceIds([member([alice]), unsigned])).toEqual([bob.deviceId]);
+
+    const swapped = { ...member([bob]), identityKeyMlDsa: carol.binding.identityKeyMlDsa };
+    expect(await alice.engine.liveDeviceIds([member([alice]), swapped])).toEqual([]);
+
+    const classical = { userId: 2, identityKey: bob.identityKey, devices: [bob.directoryEntry, bobsPhone.directoryEntry] };
+    expect(await alice.engine.liveDeviceIds([member([alice]), classical])).toEqual([bob.deviceId, bobsPhone.deviceId]);
   });
 
   test('a message whose signature names another device is shown as unreadable', async () => {

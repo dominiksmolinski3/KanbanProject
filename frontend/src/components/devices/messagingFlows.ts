@@ -2,7 +2,7 @@ import { deviceVault } from '../../crypto/client';
 import { fromBase64 } from '../../crypto/bytes';
 import { makeLinkCode, parseLinkCode } from '../../crypto/linking';
 import type { LocalDevice } from '../../crypto/keyStore';
-import { cryptoApi, type IdentityBackup } from '../../services/cryptoApi';
+import { cryptoApi, type IdentityBackup, type MessagingDevice } from '../../services/cryptoApi';
 
 const wrapped = (backup: IdentityBackup) => ({
   publicKey: fromBase64(backup.publicKey),
@@ -32,12 +32,12 @@ export interface SetUp {
 
 export async function setUpMessaging({ userId, sessionId, pin, recoveryKey, replace }: SetUp): Promise<LocalDevice> {
   const vault = deviceVault();
-  const { publicKey } = await vault.createIdentity();
+  const identity = await vault.createIdentity();
   const recoveryWrap = recoveryKey ? (await vault.wrapForRecovery(recoveryKey)).wrappedPrivate : null;
   if (replace) {
-    await cryptoApi.replaceIdentity(publicKey, recoveryWrap);
+    await cryptoApi.replaceIdentity(identity, recoveryWrap);
   } else {
-    await cryptoApi.createIdentity(publicKey, recoveryWrap);
+    await cryptoApi.createIdentity(identity, recoveryWrap);
   }
   if (pin) {
     await savePin(userId, pin);
@@ -89,6 +89,17 @@ export async function approveLink(input: string): Promise<void> {
   if (!code) throw new BadLinkCodeError();
   const { linkerPublic, sealed } = await deviceVault().sealIdentityForLink(code);
   await cryptoApi.answerLink(code.id, linkerPublic, sealed);
+}
+
+export async function addMlDsaKey(devices: MessagingDevice[]): Promise<void> {
+  const own = devices
+    .filter((device) => device.credential)
+    .map((device) => ({
+      id: device.id,
+      signatureKey: fromBase64(device.signatureKey),
+      credential: fromBase64(device.credential as string),
+    }));
+  await cryptoApi.upgradeIdentity(await deviceVault().upgradeIdentity(own));
 }
 
 export async function addRecoveryKey(recoveryKey: string): Promise<void> {

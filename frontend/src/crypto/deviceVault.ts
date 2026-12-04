@@ -1,19 +1,23 @@
 import { fromBase64, toBase64, utf8 } from './bytes';
 import { ONE_TIME_PACKAGES } from './constants';
 import {
+  bindIdentity,
   createDevice,
   createIdentity,
   createKeyPackages,
+  deviceSignaturePayloadMlDsa,
+  mlDsaIdentity,
   newStorageKey,
   open,
   openIdentity,
-  pinSignaturePayload,
-  recoverySignaturePayload,
   recoveryWrappingKey,
   seal,
-  signWithIdentity,
+  signPinWrap,
+  signRecoveryWrap,
+  signWithMlDsa,
   wrapIdentity,
   type DeviceSecrets,
+  type IdentityBinding,
   type GeneratedKeyPackage,
   type KeyPackageUpload,
   type WrappedIdentity,
@@ -51,12 +55,28 @@ export interface PreparedDevice {
   signatureKey: Uint8Array;
   credential: Uint8Array;
   identitySignature: Uint8Array;
+  identitySignatureMlDsa: Uint8Array;
   keyPackages: KeyPackageUpload[];
 }
 
 export interface SignedWrap {
   wrappedPrivate: Uint8Array;
   signature: Uint8Array;
+  signatureMlDsa: Uint8Array;
+}
+
+export interface CreatedIdentity extends IdentityBinding {
+  publicKey: Uint8Array;
+}
+
+export interface OwnDevice {
+  id: number;
+  signatureKey: Uint8Array;
+  credential: Uint8Array;
+}
+
+export interface IdentityUpgrade extends IdentityBinding {
+  devices: { id: number; identitySignatureMlDsa: Uint8Array }[];
 }
 
 export interface PinWrap extends SignedWrap {
@@ -185,15 +205,27 @@ export function createDeviceVault(store: KeyStore) {
   };
 
   return {
-    async createIdentity(): Promise<{ publicKey: Uint8Array }> {
+    async createIdentity(): Promise<CreatedIdentity> {
       identity = await createIdentity();
-      return { publicKey: identity.publicKey };
+      return { publicKey: identity.publicKey, ...await bindIdentity(identity.publicKey, identity.pkcs8) };
+    },
+
+    async upgradeIdentity(devices: OwnDevice[]): Promise<IdentityUpgrade> {
+      const held = await heldIdentity();
+      const mlDsa = await mlDsaIdentity(held.pkcs8);
+      return {
+        ...await bindIdentity(held.publicKey, held.pkcs8),
+        devices: devices.map((device) => ({
+          id: device.id,
+          identitySignatureMlDsa: signWithMlDsa(mlDsa, deviceSignaturePayloadMlDsa(device.signatureKey, device.credential)),
+        })),
+      };
     },
 
     async wrapForRecovery(recoveryKey: string): Promise<SignedWrap> {
       const held = await heldIdentity();
       const wrappedPrivate = await wrapIdentity(await recoveryWrappingKey(recoveryKey), held.publicKey, held.pkcs8);
-      return { wrappedPrivate, signature: await signWithIdentity(held.pkcs8, recoverySignaturePayload(wrappedPrivate)) };
+      return { wrappedPrivate, ...await signRecoveryWrap(held.pkcs8, wrappedPrivate) };
     },
 
     async restoreWithRecoveryKey(recoveryKey: string, wrapped: WrappedIdentity): Promise<void> {
@@ -214,11 +246,7 @@ export function createDeviceVault(store: KeyStore) {
       const keys = await pinKeys(unblindPin(evaluated, takeBlind()));
       const wrappedPrivate = await wrapIdentity(keys.wrappingKey, held.publicKey, held.pkcs8);
       const verifier = await proofVerifier(keys.proof);
-      return {
-        wrappedPrivate,
-        verifier,
-        signature: await signWithIdentity(held.pkcs8, pinSignaturePayload(wrappedPrivate, verifier)),
-      };
+      return { wrappedPrivate, verifier, ...await signPinWrap(held.pkcs8, wrappedPrivate, verifier) };
     },
 
     async pinProof(evaluated: Uint8Array): Promise<Uint8Array> {
@@ -256,7 +284,7 @@ export function createDeviceVault(store: KeyStore) {
       if (!identity) {
         throw new NoIdentityError();
       }
-      const { secrets, identitySignature } = await createDevice(userId, identity.pkcs8);
+      const { secrets, identitySignature, identitySignatureMlDsa } = await createDevice(userId, identity.pkcs8);
       const packages = [
         ...await createKeyPackages(secrets, oneTime, false),
         ...await createKeyPackages(secrets, 1, true),
@@ -266,6 +294,7 @@ export function createDeviceVault(store: KeyStore) {
         signatureKey: secrets.signatureKey,
         credential: secrets.credential,
         identitySignature,
+        identitySignatureMlDsa,
         keyPackages: packages.map((generated) => generated.upload),
       };
     },
