@@ -1,6 +1,6 @@
 # Monitoring VM: hybrid TLS support and PKI rotation
 
-Assessment and rotation plan for the fifth task left in #816: the monitoring VM's nginx/OpenSSL
+Assessment and rotation plan for one of the tasks left in #816: the monitoring VM's nginx/OpenSSL
 stack and its private ECDSA CA. Everything below is from the repository state (Ansible roles, the
 deployment configuration); the live handshake (`openssl s_client -groups` from the VM) still needs
 a converge run.
