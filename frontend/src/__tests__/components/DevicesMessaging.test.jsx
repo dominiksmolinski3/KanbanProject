@@ -40,7 +40,8 @@ jest.mock('../../services/cryptoApi', () => ({
     registerDevice: jest.fn(),
     attachSession: jest.fn(),
     forgetDevice: jest.fn(),
-    uploadKeyPackages: jest.fn()
+    uploadKeyPackages: jest.fn(),
+    upgradeIdentity: jest.fn()
   }
 }));
 
@@ -55,6 +56,7 @@ const mockVault = {
   prepareDevice: jest.fn(),
   commitDevice: jest.fn(),
   prepareKeyPackages: jest.fn(),
+  upgradeIdentity: jest.fn(),
   forget: jest.fn()
 };
 jest.mock('../../crypto/client', () => ({
@@ -563,6 +565,37 @@ describe('Devices: encrypted messaging keys', () => {
       expect(mockVault.prepareKeyPackages).toHaveBeenCalledWith(95);
       await waitFor(() => expect(warn).toHaveBeenCalledWith('[Messaging] Could not top up key packages:', 'offline'));
       warn.mockRestore();
+    });
+
+    test('an Ed25519-only identity gains its ML-DSA key once, signing every device the account can name', async () => {
+      const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+      const credential = btoa('u5.0123456789abcdef0123456789abcdef');
+      cryptoApi.status.mockResolvedValue(status({
+        identity: identity({ keyType: 'ed25519' }), pin: pin(),
+        devices: [device({ credential }), device({ id: 4, sessionId: 13, credential: null })],
+      }));
+      const upgrade = { publicKeyMlDsa: new Uint8Array(1952), bindingSignature: new Uint8Array(64),
+        bindingSignatureMlDsa: new Uint8Array(3309), devices: [] };
+      mockVault.upgradeIdentity.mockResolvedValue(upgrade);
+      cryptoApi.upgradeIdentity.mockRejectedValueOnce(new Error('offline'));
+
+      await ready();
+
+      await waitFor(() => expect(cryptoApi.upgradeIdentity).toHaveBeenCalledWith(upgrade));
+      expect(mockVault.upgradeIdentity).toHaveBeenCalledWith([
+        { id: 3, signatureKey: expect.any(Uint8Array), credential: new TextEncoder().encode('u5.0123456789abcdef0123456789abcdef') },
+      ]);
+      await waitFor(() => expect(warn).toHaveBeenCalledWith('[Messaging] Could not add the ML-DSA identity key:', 'offline'));
+      expect(cryptoApi.upgradeIdentity).toHaveBeenCalledTimes(1);
+      warn.mockRestore();
+    });
+
+    test('a hybrid identity is not upgraded again', async () => {
+      cryptoApi.status.mockResolvedValue(status({ identity: identity({ keyType: 'hybrid' }), pin: pin(), devices: [device()] }));
+
+      await ready();
+
+      expect(mockVault.upgradeIdentity).not.toHaveBeenCalled();
     });
 
     test('a device still attached to an earlier sign-in is moved onto this one', async () => {
