@@ -41,17 +41,22 @@ public class PinService {
     }
 
     public PinStatusDto status(User caller) {
+        boolean available = evaluator.isConfigured();
         return pins.findById(caller.getId())
-                .map(pin -> new PinStatusDto(evaluator.isConfigured(), true,
-                        Math.max(0, MAX_ATTEMPTS - pin.getFailedAttempts())))
-                .orElseGet(() -> new PinStatusDto(evaluator.isConfigured(), false, MAX_ATTEMPTS));
+                .map(pin -> pin.isCurrent()
+                        ? new PinStatusDto(available, true, Math.max(0, MAX_ATTEMPTS - pin.getFailedAttempts()),
+                                PinEvaluator.VERSION, false)
+                        : new PinStatusDto(available, false, MAX_ATTEMPTS, PinEvaluator.VERSION, true))
+                .orElseGet(() -> new PinStatusDto(available, false, MAX_ATTEMPTS));
     }
 
     // Every evaluation of a set PIN is charged as a guess; only a correct unlock refunds them.
     @Transactional
     public PinEvaluationDto evaluate(User caller, PinEvaluationRequest request) {
         requireAvailable();
-        if (pins.existsById(caller.getId()) && pins.spendAttempt(caller.getId(), MAX_ATTEMPTS) == 0) {
+        requireCurrentVersion(request.version());
+        if (pins.findById(caller.getId()).filter(IdentityPin::isCurrent).isPresent()
+                && pins.spendAttempt(caller.getId(), MAX_ATTEMPTS) == 0) {
             throw locked();
         }
         byte[] evaluated = evaluator.evaluate(request.blinded())
@@ -63,6 +68,7 @@ public class PinService {
     @Transactional
     public PinStatusDto setPin(User caller, PinRequest request) {
         requireAvailable();
+        requireCurrentVersion(request.version());
         IdentityKey identity = identities.findById(caller.getId())
                 .orElseThrow(() -> new GlobalException(ExceptionIdentifier.IDENTITY_KEY_NOT_FOUND,
                         "To konto nie ma jeszcze klucza tożsamości do wiadomości"));
@@ -86,6 +92,7 @@ public class PinService {
     public IdentityBackupDto unlock(User caller, PinUnlockRequest request) {
         requireAvailable();
         IdentityPin pin = pins.findById(caller.getId())
+                .filter(IdentityPin::isCurrent)
                 .orElseThrow(() -> new GlobalException(ExceptionIdentifier.PIN_NOT_SET,
                         "To konto nie ma ustawionego PIN-u"));
         if (!MessageDigest.isEqual(pin.getVerifier(), sha256(request.proof()))) {
@@ -107,6 +114,15 @@ public class PinService {
     private void requireAvailable() {
         if (!properties.enabled() || !evaluator.isConfigured()) {
             throw new GlobalException(ExceptionIdentifier.MESSAGING_UNAVAILABLE, "PIN do wiadomości nie jest dostępny");
+        }
+    }
+
+    private static void requireCurrentVersion(String requested) {
+        String version = requested == null ? PinEvaluator.UNVERSIONED : requested;
+        if (!PinEvaluator.VERSION.equals(version)) {
+            throw new GlobalException(ExceptionIdentifier.PIN_VERSION_MISMATCH,
+                    "Ta strona sprawdza PIN w wersji " + version + ", a serwer w " + PinEvaluator.VERSION
+                            + "; odśwież stronę");
         }
     }
 

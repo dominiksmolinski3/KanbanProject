@@ -7,5 +7,10 @@ public record PinRequest(
         @NotNull @Size(min = 1, max = 1024) byte[] wrappedPrivate,
         @NotNull @Size(min = PinService.VERIFIER_BYTES, max = PinService.VERIFIER_BYTES) byte[] verifier,
         @NotNull @Size(min = IdentitySignatures.SIGNATURE_BYTES, max = IdentitySignatures.SIGNATURE_BYTES)
-        byte[] signature) {
+        byte[] signature,
+        @Size(max = 16) String version) {
+
+    public PinRequest(byte[] wrappedPrivate, byte[] verifier, byte[] signature) {
+        this(wrappedPrivate, verifier, signature, null);
+    }
 }

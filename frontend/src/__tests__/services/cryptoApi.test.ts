@@ -35,14 +35,14 @@ describe('cryptoApi', () => {
     await cryptoApi.setPin({ wrappedPrivate: bytes(1), verifier: bytes(3), signature: bytes(2) });
 
     expect(sent(0)).toEqual({ path: '/api/crypto/identity/backup', method: 'PUT', body: { wrappedPrivate: 'AQ==', signature: 'Ag==' } });
-    expect(sent(1)).toEqual({ path: '/api/crypto/pin', method: 'PUT', body: { wrappedPrivate: 'AQ==', verifier: 'Aw==', signature: 'Ag==' } });
+    expect(sent(1)).toEqual({ path: '/api/crypto/pin', method: 'PUT', body: { wrappedPrivate: 'AQ==', verifier: 'Aw==', signature: 'Ag==', version: 'v1' } });
   });
 
   test('evaluates a blinded PIN and unlocks with the proof', async () => {
     await cryptoApi.evaluatePin(bytes(4));
     await cryptoApi.unlockWithPin(bytes(5));
 
-    expect(sent(0)).toEqual({ path: '/api/crypto/pin/evaluate', method: 'POST', body: { blinded: 'BA==' } });
+    expect(sent(0)).toEqual({ path: '/api/crypto/pin/evaluate', method: 'POST', body: { blinded: 'BA==', version: 'v1' } });
     expect(sent(1)).toEqual({ path: '/api/crypto/pin/unlock', method: 'POST', body: { proof: 'BQ==' } });
   });
 

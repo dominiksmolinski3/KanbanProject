@@ -465,6 +465,22 @@ describe('Devices: encrypted messaging keys', () => {
       expect(attachThisBrowser).not.toHaveBeenCalled();
     });
 
+    test('asks for the PIN again when it was set under an earlier evaluator', async () => {
+      cryptoApi.status.mockResolvedValue(status({
+        identity: identity(), pin: pin({ set: false, resetRequired: true }), devices: [device()],
+      }));
+      await ready();
+
+      expect(within(panel()).getByText('devices.messaging.pinReset')).toBeInTheDocument();
+      expect(within(panel()).getByRole('button', { name: 'devices.messaging.buttons.setPin' })).toBeInTheDocument();
+    });
+
+    test('says nothing about setting the PIN again while it is current', async () => {
+      await ready();
+
+      expect(within(panel()).queryByText('devices.messaging.pinReset')).not.toBeInTheDocument();
+    });
+
     test('changes the PIN', async () => {
       await ready();
       click(panel(), 'devices.messaging.buttons.changePin');

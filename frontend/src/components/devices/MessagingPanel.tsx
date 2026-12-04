@@ -122,6 +122,12 @@ export default function MessagingPanel({ messaging }: { messaging: Messaging }) 
           </p>
           <p className="messaging-caption">{t('devices.messaging.keepsKey')}</p>
           {!identity?.recoveryKey && <p className="messaging-caption">{t('devices.messaging.noRecoveryKey')}</p>}
+          {pinAvailable && pin?.resetRequired && (
+            <p className="messaging-notice" role="status">
+              <Icon name="warning" size="sm" />
+              {t('devices.messaging.pinReset')}
+            </p>
+          )}
           <MessagingPush deviceId={thisDevice.id} />
           <div className="messaging-actions">
             {pinAvailable && (

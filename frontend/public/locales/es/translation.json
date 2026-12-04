@@ -540,6 +540,7 @@
         },
         "keepsKey": "Este navegador conserva su clave al cerrar sesión. En un ordenador compartido o público, olvídalo antes de irte.",
         "noRecoveryKey": "No tienes clave de recuperación. Si olvidas tu PIN y pierdes todos tus navegadores, tu historial no se podrá recuperar.",
+        "pinReset": "Tienes que volver a establecer tu PIN porque hemos cambiado cómo se protegen los PIN. Este navegador y tu clave de recuperación siguen funcionando.",
         "forgetConfirm": "¿Olvidar este navegador? Su clave de mensajes se borrará aquí y se quitará de tu cuenta. Para volver a leer mensajes aquí necesitarás tu PIN o tu clave de recuperación.",
         "forgotten": "Este navegador ya no tiene clave de mensajes",
         "signedOut": {
@@ -554,6 +555,7 @@
           "label": "PIN",
           "repeat": "Repite el PIN",
           "limits": "Nuestro servidor comprueba el PIN y lo bloquea tras 10 intentos fallidos. Un PIN protege tus mensajes si se filtra nuestra base de datos, pero no frente a quien controle nuestros servidores. Una clave de recuperación los protege de ambos.",
+          "quantum": "Quien grabe hoy nuestro tráfico y más adelante disponga de un gran ordenador cuántico también podría averiguar el PIN. Una clave de recuperación está a salvo de eso.",
           "addRecovery": "Crear también una clave de recuperación",
           "addRecoveryHint": "Te permite volver a entrar si olvidas tu PIN o se bloquea. Sin ella, un PIN olvidado obliga a empezar de nuevo.",
           "invalid": "Un PIN tiene 6 dígitos.",
@@ -888,6 +890,7 @@
             "PIN_NOT_SET": "Esta cuenta no tiene PIN para los mensajes cifrados.",
             "PIN_INCORRECT": "Ese PIN no es correcto.",
             "PIN_LOCKED": "El PIN está bloqueado tras demasiados intentos fallidos. Usa tu clave de recuperación.",
+            "PIN_VERSION_MISMATCH": "Esta página comprueba los PIN de forma distinta al servidor. Recarga la página e inténtalo de nuevo.",
             "UNSUPPORTED_MEDIA_TYPE": "Ese tipo de archivo no se acepta aquí.",
             "USER_NOT_FOUND": "No se encontró a esa persona.",
             "USER_WIP_LIMIT_EXCEEDED": "Esa persona ya alcanzó su límite WIP.",

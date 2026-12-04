@@ -112,6 +112,7 @@ export default function MessagingSetup({ mode, pinAvailable, onRegister, onClose
           <p className="messaging-muted">{t('devices.messaging.pin.body')}</p>
           <PinFields pin={pin} repeat={repeat} onPin={setPin} onRepeat={setRepeat} />
           <p className="messaging-caption">{t('devices.messaging.pin.limits')}</p>
+          <p className="messaging-caption">{t('devices.messaging.pin.quantum')}</p>
           <label className="messaging-check">
             <input type="checkbox" checked={wantRecovery} onChange={(event) => setWantRecovery(event.target.checked)} />
             <span>

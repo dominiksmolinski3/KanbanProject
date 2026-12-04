@@ -38,24 +38,34 @@ ephemeral and never stored, but the discrete log problem is the whole constructi
 
 ## Recommendation: keep the seam, wait for the standard
 
-No production-grade post-quantum blinded evaluation exists in December 2026; every available option
-either keeps an elliptic curve or replaces research with guesswork. The right move is to keep the
-current protocol and make the eventual swap cheap and safe:
+No production-grade post-quantum blinded evaluation exists in December 2026. Every available option
+either keeps an elliptic curve or swaps an audited construction for a research one. So the current
+protocol stays, and the eventual swap is made cheap and safe:
 
-1. **Version the evaluator.** Extend `MessagingProperties`/`PinEvaluator` with an algorithm label
-   (e.g. `pin-evaluator-version: v1`) and mix it into the blinding DST and the key derivation
-   label, so a future `v2` evaluator can run side by side and a recorded evaluation cannot be
-   replayed against another algorithm. Replacing the evaluator invalidates every PIN either way —
-   the version is what makes that a *detectable, coordinated* invalidation.
-2. **Define the re-set flow now.** When the evaluator algorithm changes, every account must set the
-   PIN again before messaging unlocks (`PinStatusDto` already models configured vs. set); the
-   recovery key is unaffected, so recovery keeps working throughout.
-3. **Watch for the standard.** The `hybrid-mls-watch.yml` watcher covers ts-mls only. Add an
-   equivalent daily watcher for a standardized post-quantum OPRF/VOPRF (NIST/IRTF work) that
-   comments on #816 when one is published, mirroring #829.
-4. **Say so in the setup screen.** The messaging setup already states that the server operator can
-   brute-force the PIN; add that a quantum attacker who recorded pre-hybrid TLS can too, once
-   Shor-scale machines exist.
+1. **The evaluator is versioned.** `PinEvaluator.VERSION` is `v1`, and v1 means exactly the bytes
+   used before the version existed: the `KanbanProject-PIN-V1-P256_…` DST, the `KanbanProject PIN v1`
+   HKDF salt and the `KanbanProject PIN key v1` scalar label. No PIN set before this change is
+   invalidated. Every `identity_pins` row records the version it was set under
+   (`evaluator_version`, V38). Clients send `PIN_EVALUATOR_VERSION` with every evaluation and every
+   new PIN, and the server answers any other version with `PIN_VERSION_MISMATCH` (409: reload the
+   page). A client from before the change sends no version and is treated as v1. A v2 evaluator
+   brings its own DST and labels, so a recorded v1 evaluation means nothing to it.
+2. **The re-set flow exists before it is needed.** A PIN stored under another version reports
+   `set: false, resetRequired: true`. Unlocking with it answers `PIN_NOT_SET`, and evaluating it
+   costs no attempt, because the evaluation is part of setting it again. An unlocked browser
+   shows "set your PIN again" next to the Set PIN button. A browser that is not unlocked falls back
+   to the recovery key or a device link, neither of which depends on the evaluator.
+3. **Standardization is watched.** The daily `pq-oprf-watch.yml` searches the IETF datatracker for
+   OPRF drafts and RFCs whose title or abstract names a post-quantum construction (lattice, LWE,
+   isogeny, ML-KEM, …). It comments on #816 once per document and stage: individual draft,
+   adopted by a group, RFC. It mirrors #829's ts-mls watcher.
+4. **The setup screen says so.** Below the existing operator warning, setup now states that someone
+   who records traffic today and later has a large quantum computer could work out the PIN, and
+   that a recovery key is safe from that.
+
+Moving to v2 is then: implement the new evaluator and client hashing under a new version, bump
+`PinEvaluator.VERSION` and `PIN_EVALUATOR_VERSION` together, and ship. Each account sets its PIN
+once more.
 
 The residual anchor stays the same as today: the evaluator secret must remain secret. A
 post-quantum OPRF removes the traffic-derived attack; it does not raise the six-digit entropy, so
