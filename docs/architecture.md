@@ -1560,6 +1560,11 @@ retain their original protection. Device identity signatures (Ed25519) and PIN e
 still need protocol migrations.
 [ts-mls 1.6.4 suite IDs](https://github.com/LukaJCB/ts-mls/blob/v1.6.4/src/crypto/ciphersuite.ts) · [ts-mls 2.0.0 suite IDs](https://github.com/LukaJCB/ts-mls/blob/v2.0.0/src/crypto/ciphersuite.ts) · [IETF MLS draft](https://datatracker.ietf.org/doc/draft-ietf-mls-pq-ciphersuites/)
 
+**Device identity.** The Ed25519 identity key's migration is planned in
+[docs/post-quantum/device-identity-migration.md](post-quantum/device-identity-migration.md):
+versioned labels that bind the algorithm, an ML-DSA-65 key next to the Ed25519 one, an in-place
+upgrade that does not revoke devices, and a cutoff once every client verifies ML-DSA.
+
 **Other keys.** Terraform generates 64 random alphanumeric characters for JWT signing, then
 Base64-encodes them. `JwtService` decodes the value before JJWT enforces its 32-byte HMAC
 minimum. Each messenger attachment gets 32 fresh random bytes for AES-256-GCM. Its key travels
