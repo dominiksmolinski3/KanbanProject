@@ -1,9 +1,10 @@
-import { decodeMlsMessage, type ClientState } from 'ts-mls';
+import { decode, mlsMessageDecoder, wireformats, type ClientState } from 'ts-mls';
 import type { Archive, ArchiveRecord } from './archive';
 import { buffer, fromBase64, toBase64, utf8 } from './bytes';
 import { openKeyPackage, openStoredDevice, keyPackageKey, type OpenedDevice } from './deviceVault';
 import {
   commitChanges,
+  basicIdentity,
   decodeKeyPackage,
   decodeState,
   encodeState,
@@ -287,12 +288,12 @@ export function createMessagingEngine(store: KeyStore, archive: Archive, lock: L
 
   const permissive: CredentialCheck = () => true;
 
-  async function loadGroup(opened: OpenedDevice, conversationId: number, check: CredentialCheck):
+  async function loadGroup(opened: OpenedDevice, conversationId: number):
     Promise<{ state: ClientState; cursor: number; groupId: Uint8Array } | null> {
     const stored = await store.get<StoredGroup | null>(groupKey(conversationId));
     if (!stored) return null;
     const bytes = await open(opened.stored.storageKey, stored.sealed, label('group', conversationId));
-    return { state: decodeState(bytes, check), cursor: stored.cursor, groupId: stored.groupId };
+    return { state: await decodeState(bytes), cursor: stored.cursor, groupId: stored.groupId };
   }
 
   async function saveGroup(opened: OpenedDevice, conversationId: number, state: ClientState, cursor: number) {
@@ -416,19 +417,19 @@ export function createMessagingEngine(store: KeyStore, archive: Archive, lock: L
     return [target];
   }
 
-  async function openPending(opened: OpenedDevice, conversationId: number, check: CredentialCheck):
+  async function openPending(opened: OpenedDevice, conversationId: number):
     Promise<{ pending: PendingCommit; state: ClientState } | null> {
     const pending = await store.get<PendingCommit | null>(pendingKey(conversationId));
     if (!pending) return null;
     const bytes = await open(opened.stored.storageKey, pending.sealed, label('pending', conversationId));
-    return { pending, state: decodeState(bytes, check) };
+    return { pending, state: await decodeState(bytes) };
   }
 
   return {
     async groupStatus(conversationId: number): Promise<GroupStatus> {
       return lock(async () => {
         const opened = await openStoredDevice(store);
-        const group = await loadGroup(opened, conversationId, permissive);
+        const group = await loadGroup(opened, conversationId);
         if (!group) return { hasGroup: false, epoch: -1, cursor: 0, name: null, roster: [] };
         return {
           hasGroup: true,
@@ -444,7 +445,7 @@ export function createMessagingEngine(store: KeyStore, archive: Archive, lock: L
       return lock(async () => {
         const opened = await openStoredDevice(store);
         const trusted = await trust(directory);
-        const group = await loadGroup(opened, conversationId, checkFor(trusted));
+        const group = await loadGroup(opened, conversationId);
         if (!group) throw new NoGroupError();
         const own = ownCredential(opened);
         const present = new Set(roster(group.state).map((leaf) => text(leaf.credential)));
@@ -474,7 +475,7 @@ export function createMessagingEngine(store: KeyStore, archive: Archive, lock: L
         const opened = await openStoredDevice(store);
         const trusted = await trust(directory);
         const check = checkFor(trusted);
-        const group = await loadGroup(opened, conversationId, check);
+        const group = await loadGroup(opened, conversationId);
         let state: ClientState;
         if (group) {
           state = group.state;
@@ -489,8 +490,8 @@ export function createMessagingEngine(store: KeyStore, archive: Archive, lock: L
         const welcomeDeviceIds: number[] = [];
         for (const claimed of request.keyPackages) {
           const keyPackage = decodeKeyPackage(fromBase64(claimed.keyPackage));
-          const credential = keyPackage.leafNode.credential.credentialType === 'basic'
-            ? text(keyPackage.leafNode.credential.identity) : '';
+          const identity = basicIdentity(keyPackage.leafNode.credential);
+          const credential = identity ? text(identity) : '';
           const device = trusted.byCredential.get(credential);
           if (!device || !device.live || device.deviceId !== claimed.deviceId || present.has(credential)
             || !same(device.signatureKey, keyPackage.leafNode.signaturePublicKey)) {
@@ -508,7 +509,7 @@ export function createMessagingEngine(store: KeyStore, archive: Archive, lock: L
           .map((leaf) => leaf.leafIndex);
         const rename = group && request.name != null && request.name !== groupName(state) ? request.name : undefined;
         const epoch = groupEpoch(state);
-        const prepared = await commitChanges(state, { add: adds, remove: removals, name: rename });
+        const prepared = await commitChanges(state, { add: adds, remove: removals, name: rename }, check);
         await store.put(pendingKey(conversationId), {
           epoch,
           commit: prepared.commit,
@@ -527,9 +528,9 @@ export function createMessagingEngine(store: KeyStore, archive: Archive, lock: L
     async confirmCommit(conversationId: number, seq: number, sentAt: string): Promise<ArchivedMessage[]> {
       return lock(async () => {
         const opened = await openStoredDevice(store);
-        const adopted = await openPending(opened, conversationId, permissive);
+        const adopted = await openPending(opened, conversationId);
         if (!adopted) return [];
-        const group = await loadGroup(opened, conversationId, permissive);
+        const group = await loadGroup(opened, conversationId);
         if (group && group.cursor !== seq - 1) return [];
         await saveGroup(opened, conversationId, adopted.state, seq);
         await store.put(pendingKey(conversationId), null);
@@ -545,8 +546,8 @@ export function createMessagingEngine(store: KeyStore, archive: Archive, lock: L
       await lock(async () => {
         const opened = await openStoredDevice(store);
         const bytes = fromBase64(body);
-        const decoded = decodeMlsMessage(bytes, 0)?.[0];
-        if (decoded?.wireformat !== 'mls_welcome') throw new NoKeyPackageError();
+        const decoded = decode(mlsMessageDecoder, bytes);
+        if (decoded?.wireformat !== wireformats.mls_welcome) throw new NoKeyPackageError();
         for (const secret of decoded.welcome.secrets) {
           const keyPackage = await openKeyPackage(store, opened.stored.storageKey, secret.newMember);
           if (!keyPackage) continue;
@@ -570,7 +571,7 @@ export function createMessagingEngine(store: KeyStore, archive: Archive, lock: L
         const opened = await openStoredDevice(store);
         const trusted = await trust(directory);
         const check = checkFor(trusted);
-        const group = await loadGroup(opened, conversationId, check);
+        const group = await loadGroup(opened, conversationId);
         if (!group) throw new NoGroupError();
         const impl = await ciphersuite();
         const own = ownCredential(opened);
@@ -586,12 +587,12 @@ export function createMessagingEngine(store: KeyStore, archive: Archive, lock: L
               continue;
             }
             let next: ClientState;
-            const adopted = await openPending(opened, conversationId, check);
+            const adopted = await openPending(opened, conversationId);
             if (adopted && adopted.pending.epoch === message.epoch && same(adopted.pending.commit, body)) {
               next = adopted.state;
             } else {
               try {
-                next = (await receive(state, body)).state;
+                next = (await receive(state, body, check)).state;
               } catch {
                 items.push(await notice(opened, conversationId, message.seq, 'undecryptable', message.senderId,
                   message.createdAt));
@@ -612,7 +613,7 @@ export function createMessagingEngine(store: KeyStore, archive: Archive, lock: L
           cursor = message.seq;
           if (message.senderDeviceId === ownDeviceId) continue;
           try {
-            const received = await receive(state, body);
+            const received = await receive(state, body, check);
             state = received.state;
             if (received.kind !== 'application') continue;
             const envelope = decodeEnvelope(received.plaintext);
@@ -640,13 +641,13 @@ export function createMessagingEngine(store: KeyStore, archive: Archive, lock: L
     async encryptPayload(conversationId: number, payload: Payload): Promise<{ epoch: number; body: string }> {
       return lock(async () => {
         const opened = await openStoredDevice(store);
-        const group = await loadGroup(opened, conversationId, permissive);
+        const group = await loadGroup(opened, conversationId);
         if (!group) throw new NoGroupError();
         const impl = await ciphersuite();
         const signature = await impl.signature.sign(opened.secrets.signKey,
           signedBytes(group.state.groupContext.groupId, payload));
         const encrypted = await encrypt(group.state,
-          encodeEnvelope({ payload, credential: ownCredential(opened), signature }));
+          encodeEnvelope({ payload, credential: ownCredential(opened), signature }), permissive);
         await saveGroup(opened, conversationId, encrypted.state, group.cursor);
         return { epoch: groupEpoch(group.state), body: toBase64(encrypted.body) };
       });

@@ -43,7 +43,7 @@
     "react-router-dom": "^7.18.7",
     "react-toastify": "^11.2.0",
     "react-xarrows": "^2.2.1",
-    "ts-mls": "^1.6.4"
+    "ts-mls": "^2.0.0"
   },
   "overrides": {
     "js-yaml@^3.0.0": "^4.3.2",

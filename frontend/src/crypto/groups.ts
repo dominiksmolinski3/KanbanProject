@@ -1,25 +1,37 @@
 import {
+  clientStateDecoder,
+  clientStateEncoder,
   createApplicationMessage,
   createCommit,
   createGroup,
-  decodeGroupState,
-  decodeMlsMessage,
+  decode,
+  decodeClientStateV1,
   defaultKeyPackageEqualityConfig,
   defaultKeyRetentionConfig,
   defaultLifetimeConfig,
   defaultPaddingConfig,
-  emptyPskIndex,
-  encodeGroupState,
-  encodeMlsMessage,
+  isDefaultCredential,
+  defaultCredentialTypes,
+  defaultProposalTypes,
+  encode,
   generateKeyPackageWithKey,
   joinGroup,
+  makeCustomExtension,
+  mlsMessageDecoder,
+  mlsMessageEncoder,
+  nodeTypes,
   processMessage,
+  wireformats,
   zeroOutUint8Array,
-  type ClientConfig,
+  type AuthenticationService,
   type ClientState,
+  type ClientConfig,
   type Credential,
-  type Extension,
+  type CustomExtension,
+  type GroupContextExtension,
   type KeyPackage,
+  type MlsContext,
+  type MlsMessage,
   type PrivateKeyPackage,
   type Proposal,
 } from 'ts-mls';
@@ -56,29 +68,47 @@ export class MlsFormatError extends Error {
   }
 }
 
-export const clientConfig = (check: CredentialCheck): ClientConfig => ({
+const clientConfig: ClientConfig = {
   keyRetentionConfig: defaultKeyRetentionConfig,
   lifetimeConfig: defaultLifetimeConfig,
   keyPackageEqualityConfig: defaultKeyPackageEqualityConfig,
   paddingConfig: defaultPaddingConfig,
-  authService: {
-    validateCredential: async (credential: Credential, signatureKey: Uint8Array) =>
-      credential.credentialType === 'basic' && check(credential.identity, signatureKey),
+};
+
+export const basicIdentity = (credential: Credential): Uint8Array | null =>
+  isDefaultCredential(credential) && credential.credentialType === defaultCredentialTypes.basic
+    ? credential.identity
+    : null;
+
+const authService = (check: CredentialCheck): AuthenticationService => ({
+  batchSize: 100,
+  validateCredentialBatch: async (batches) => {
+    const valid = batches.every((batch) => batch.every(({ credential, signaturePublicKey }) => {
+      const identity = basicIdentity(credential);
+      return identity !== null && check(identity, signaturePublicKey);
+    }));
+    return valid ? { kind: 'ok' } : { kind: 'error', error: 'Credential is not in the directory' };
   },
 });
 
-const nameExtension = (name: string): Extension => ({
-  extensionType: GROUP_NAME_EXTENSION,
-  extensionData: new TextEncoder().encode(name),
+export const mlsContext = async (check: CredentialCheck): Promise<MlsContext> => ({
+  cipherSuite: await ciphersuite(),
+  authService: authService(check),
+  clientConfig,
 });
 
-const isNameExtension = (extension: Extension) => extension.extensionType === GROUP_NAME_EXTENSION;
+const nameExtension = (name: string): CustomExtension =>
+  makeCustomExtension({ extensionType: GROUP_NAME_EXTENSION, extensionData: new TextEncoder().encode(name) });
+
+const isNameExtension = (extension: GroupContextExtension) => extension.extensionType === GROUP_NAME_EXTENSION;
+
+const encodeMessage = (message: MlsMessage): Uint8Array => encode(mlsMessageEncoder, message);
 
 const consume = (keys: Uint8Array[]) => keys.forEach(zeroOutUint8Array);
 
 export function groupName(state: ClientState): string | null {
   const extension = state.groupContext.extensions.find(isNameExtension);
-  return extension ? new TextDecoder().decode(extension.extensionData) : null;
+  return extension ? new TextDecoder().decode(extension.extensionData as Uint8Array) : null;
 }
 
 export const groupEpoch = (state: ClientState): number => Number(state.groupContext.epoch);
@@ -86,10 +116,11 @@ export const groupEpoch = (state: ClientState): number => Number(state.groupCont
 export function roster(state: ClientState): RosterLeaf[] {
   const leaves: RosterLeaf[] = [];
   state.ratchetTree.forEach((node, index) => {
-    if (index % 2 === 0 && node?.nodeType === 'leaf' && node.leaf.credential.credentialType === 'basic') {
+    const identity = index % 2 === 0 && node?.nodeType === nodeTypes.leaf ? basicIdentity(node.leaf.credential) : null;
+    if (node?.nodeType === nodeTypes.leaf && identity) {
       leaves.push({
         leafIndex: index / 2,
-        credential: node.leaf.credential.identity,
+        credential: identity,
         signatureKey: node.leaf.signaturePublicKey,
       });
     }
@@ -98,8 +129,8 @@ export function roster(state: ClientState): RosterLeaf[] {
 }
 
 export function decodeKeyPackage(data: Uint8Array): KeyPackage {
-  const decoded = decodeMlsMessage(data, 0)?.[0];
-  if (decoded?.wireformat !== 'mls_key_package') {
+  const decoded = decode(mlsMessageDecoder, data);
+  if (decoded?.wireformat !== wireformats.mls_key_package) {
     throw new MlsFormatError('Not a key package');
   }
   return decoded.keyPackage;
@@ -107,21 +138,25 @@ export function decodeKeyPackage(data: Uint8Array): KeyPackage {
 
 async function ownKeyPackage(signer: GroupSigner): Promise<{ publicPackage: KeyPackage; privatePackage: PrivateKeyPackage }> {
   const seconds = Math.floor(Date.now() / 1000);
-  return generateKeyPackageWithKey(
-    { credentialType: 'basic', identity: signer.credential },
-    messagingCapabilities(),
-    { notBefore: BigInt(seconds - 3600), notAfter: BigInt(seconds + OWN_PACKAGE_LIFETIME_SECONDS) },
-    [],
-    { signKey: signer.signKey, publicKey: signer.signatureKey },
-    await ciphersuite(),
-  );
+  return generateKeyPackageWithKey({
+    credential: { credentialType: defaultCredentialTypes.basic, identity: signer.credential },
+    capabilities: messagingCapabilities(),
+    lifetime: { notBefore: BigInt(seconds - 3600), notAfter: BigInt(seconds + OWN_PACKAGE_LIFETIME_SECONDS) },
+    signatureKeyPair: { signKey: signer.signKey, publicKey: signer.signatureKey },
+    cipherSuite: await ciphersuite(),
+  });
 }
 
 export async function foundGroup(groupId: Uint8Array, signer: GroupSigner, name: string | null,
   check: CredentialCheck): Promise<ClientState> {
   const own = await ownKeyPackage(signer);
-  return createGroup(groupId, own.publicPackage, own.privatePackage, name ? [nameExtension(name)] : [],
-    await ciphersuite(), clientConfig(check));
+  return createGroup({
+    context: await mlsContext(check),
+    groupId,
+    keyPackage: own.publicPackage,
+    privateKeyPackage: own.privatePackage,
+    extensions: name ? [nameExtension(name)] : [],
+  });
 }
 
 export interface Changes {
@@ -130,52 +165,56 @@ export interface Changes {
   name?: string;
 }
 
-export async function commitChanges(state: ClientState, changes: Changes): Promise<PreparedCommit> {
+export async function commitChanges(state: ClientState, changes: Changes, check: CredentialCheck): Promise<PreparedCommit> {
   const proposals: Proposal[] = [
-    ...(changes.remove ?? []).map((removed): Proposal => ({ proposalType: 'remove', remove: { removed } })),
-    ...(changes.add ?? []).map((keyPackage): Proposal => ({ proposalType: 'add', add: { keyPackage } })),
+    ...(changes.remove ?? []).map((removed): Proposal => ({ proposalType: defaultProposalTypes.remove, remove: { removed } })),
+    ...(changes.add ?? []).map((keyPackage): Proposal => ({ proposalType: defaultProposalTypes.add, add: { keyPackage } })),
   ];
   if (changes.name !== undefined) {
     proposals.push({
-      proposalType: 'group_context_extensions',
+      proposalType: defaultProposalTypes.group_context_extensions,
       groupContextExtensions: {
         extensions: [...state.groupContext.extensions.filter((extension) => !isNameExtension(extension)),
           nameExtension(changes.name)],
       },
     });
   }
-  const result = await createCommit({ state, cipherSuite: await ciphersuite() },
-    { extraProposals: proposals, ratchetTreeExtension: true });
+  const result = await createCommit({
+    context: await mlsContext(check), state, extraProposals: proposals, ratchetTreeExtension: true,
+  });
   consume(result.consumed);
   return {
     state: result.newState,
-    commit: encodeMlsMessage(result.commit),
+    commit: encodeMessage(result.commit),
     welcome: result.welcome
-      ? encodeMlsMessage({ welcome: result.welcome, wireformat: 'mls_welcome', version: 'mls10' })
+      ? encodeMessage(result.welcome)
       : null,
   };
 }
 
 export async function joinFromWelcome(welcome: Uint8Array, keyPackage: KeyPackage, privatePackage: PrivateKeyPackage,
   check: CredentialCheck): Promise<ClientState> {
-  const decoded = decodeMlsMessage(welcome, 0)?.[0];
-  if (decoded?.wireformat !== 'mls_welcome') {
+  const decoded = decode(mlsMessageDecoder, welcome);
+  if (decoded?.wireformat !== wireformats.mls_welcome) {
     throw new MlsFormatError('Not a welcome');
   }
-  return joinGroup(decoded.welcome, keyPackage, privatePackage, emptyPskIndex, await ciphersuite(), undefined,
-    undefined, clientConfig(check));
+  return joinGroup({
+    context: await mlsContext(check), welcome: decoded.welcome, keyPackage, privateKeys: privatePackage,
+  });
 }
 
 export type Received =
   | { kind: 'commit'; state: ClientState }
   | { kind: 'application'; state: ClientState; plaintext: Uint8Array };
 
-export async function receive(state: ClientState, body: Uint8Array): Promise<Received> {
-  const decoded = decodeMlsMessage(body, 0)?.[0];
-  if (decoded?.wireformat !== 'mls_private_message' && decoded?.wireformat !== 'mls_public_message') {
+export async function receive(state: ClientState, body: Uint8Array, check: CredentialCheck): Promise<Received> {
+  const decoded = decode(mlsMessageDecoder, body);
+  if (decoded?.wireformat !== wireformats.mls_private_message && decoded?.wireformat !== wireformats.mls_public_message) {
     throw new MlsFormatError('Not a group message');
   }
-  const result = await processMessage(decoded, state, emptyPskIndex, () => 'accept', await ciphersuite());
+  const result = await processMessage({
+    context: await mlsContext(check), state, message: decoded, callback: () => 'accept',
+  });
   consume(result.consumed);
   if (result.kind === 'applicationMessage') {
     return { kind: 'application', state: result.newState, plaintext: result.message };
@@ -183,21 +222,31 @@ export async function receive(state: ClientState, body: Uint8Array): Promise<Rec
   return { kind: 'commit', state: result.newState };
 }
 
-export async function encrypt(state: ClientState, plaintext: Uint8Array): Promise<{ state: ClientState; body: Uint8Array }> {
-  const result = await createApplicationMessage(state, plaintext, await ciphersuite());
+export async function encrypt(state: ClientState, plaintext: Uint8Array, check: CredentialCheck):
+  Promise<{ state: ClientState; body: Uint8Array }> {
+  const result = await createApplicationMessage({ context: await mlsContext(check), state, message: plaintext });
   consume(result.consumed);
-  return {
-    state: result.newState,
-    body: encodeMlsMessage({ privateMessage: result.privateMessage, wireformat: 'mls_private_message', version: 'mls10' }),
-  };
+  return { state: result.newState, body: encodeMessage(result.message) };
 }
 
-export const encodeState = (state: ClientState): Uint8Array => encodeGroupState(state);
+const STATE_MAGIC = new TextEncoder().encode('KMLS2');
 
-export function decodeState(bytes: Uint8Array, check: CredentialCheck): ClientState {
-  const decoded = decodeGroupState(bytes, 0)?.[0];
+const hasStateMagic = (bytes: Uint8Array) => STATE_MAGIC.every((byte, i) => bytes[i] === byte);
+
+export const encodeState = (state: ClientState): Uint8Array => {
+  const encoded = encode(clientStateEncoder, state);
+  const out = new Uint8Array(STATE_MAGIC.length + encoded.length);
+  out.set(STATE_MAGIC);
+  out.set(encoded, STATE_MAGIC.length);
+  return out;
+};
+
+export async function decodeState(bytes: Uint8Array): Promise<ClientState> {
+  const decoded = hasStateMagic(bytes)
+    ? decode(clientStateDecoder, bytes.subarray(STATE_MAGIC.length))
+    : await decodeClientStateV1({ encodedState: bytes, cipherSuite: await ciphersuite() });
   if (!decoded) {
     throw new MlsFormatError('Unreadable group state');
   }
-  return { ...decoded, clientConfig: clientConfig(check) };
+  return decoded;
 }

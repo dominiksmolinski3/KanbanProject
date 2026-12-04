@@ -1,8 +1,7 @@
 /**
  * @jest-environment node
  */
-import { decodeMlsMessage } from 'ts-mls';
-import { makeKeyPackageRef } from 'ts-mls/keyPackage.js';
+import { ciphersuites, decode, defaultCredentialTypes, makeKeyPackageRef, mlsMessageDecoder, wireformats } from 'ts-mls';
 import {
   BINDING_LABEL,
   BINDING_LABEL_ML_DSA,
@@ -193,11 +192,11 @@ describe('key packages', () => {
     const now = Date.UTC(2026, 10, 19);
     const [generated] = await createKeyPackages(secrets, 1, false, now);
 
-    const decoded = decodeMlsMessage(generated.upload.data, 0)?.[0];
-    if (!decoded || decoded.wireformat !== 'mls_key_package') throw new Error('not a key package');
-    expect(decoded.keyPackage.cipherSuite).toBe('MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519');
+    const decoded = decode(mlsMessageDecoder, generated.upload.data);
+    if (!decoded || decoded.wireformat !== wireformats.mls_key_package) throw new Error('not a key package');
+    expect(decoded.keyPackage.cipherSuite).toBe(ciphersuites.MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519);
     expect(Array.from(decoded.keyPackage.leafNode.signaturePublicKey)).toEqual(Array.from(secrets.signatureKey));
-    expect(decoded.keyPackage.leafNode.credential).toEqual({ credentialType: 'basic', identity: secrets.credential });
+    expect(decoded.keyPackage.leafNode.credential).toEqual({ credentialType: defaultCredentialTypes.basic, identity: secrets.credential });
     expect(decoded.keyPackage.leafNode.lifetime.notAfter - decoded.keyPackage.leafNode.lifetime.notBefore)
       .toBe(BigInt(90 * 24 * 3600 + 3600));
     const impl = await ciphersuite();
