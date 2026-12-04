@@ -1,6 +1,6 @@
 # Blinded PIN evaluation: replacement options
 
-This is the evaluation for the fourth task left in #816: the recovery protocol still blinds PINs
+This is the evaluation for one of the tasks left in #816: the recovery protocol still blinds PINs
 with P-256, and P-256 falls to Shor. It records the candidates, why each does or does not work, and
 the recommended course. The protocol itself is in `PinEvaluator`/`PinService` (backend) and
 `frontend/src/crypto/pin.ts` (client).
