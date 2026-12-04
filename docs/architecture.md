@@ -1545,6 +1545,8 @@ hybrid suite. The pinned 1.6.4 implements ML-KEM and X-Wing through optional pro
 Its X-Wing/AES-256-GCM/SHA-512/Ed25519 suite uses wire ID `0x0053`. Release 2.0.0 encodes that
 same name as `0xf00d`. The current IETF draft specifies different hybrid combinations.
 Before rollout, verify key packages, Welcomes and commits against a second implementation.
+The daily `hybrid-mls-watch.yml` workflow comments on #816 when a stable ts-mls release
+adds or renumbers a PQ suite or mentions PQ or interoperability in its release notes.
 Publish and claim packages by suite during coexistence, start a new MLS group for the new suite,
 and resume each existing group with the suite in its persisted state. Previously recorded epochs
 retain their original protection. Device identity signatures (Ed25519) and PIN evaluation (P-256)
