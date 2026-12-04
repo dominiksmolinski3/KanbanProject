@@ -200,9 +200,9 @@ attrs==26.1.0 \
     #   aiohttp
     #   jsonschema
     #   referencing
-bc-detect-secrets==1.5.54 \
-    --hash=sha256:25163b28aaab9a8083191f714d1a349eb3514cced10e94dc164f672ba7c426bd \
-    --hash=sha256:e62cc8be5f9aa1c5c9d0d4c697fe2a8a72df202e0e17a41c95d335b5b51f1d11
+bc-detect-secrets==1.5.55 \
+    --hash=sha256:49fde122463c6ee330d82a696d88d158a782811f18be6da5359095af4bc652b7 \
+    --hash=sha256:67fee7aa5d5c35767a4a81ba5dd11c68f3a0714721f588fe6d9734456b0b806d
     # via checkov
 bc-jsonpath-ng==1.6.1 \
     --hash=sha256:2c85bb1d194376808fe1fc49558dd484e39024b15c719995e22de811e6ba4dc8 \
@@ -527,9 +527,9 @@ charset-normalizer==3.5.2 \
     # via
     #   checkov
     #   requests
-checkov==3.4.10 \
-    --hash=sha256:5626d5115d91b23a5de2ad898efb13c64d00d8fb81176697ab3c64c89e16635a \
-    --hash=sha256:f58750c5d861749a95ee8e8c676a2118550ee38b920612f4961a11a5123d611e
+checkov==3.4.14 \
+    --hash=sha256:6d4c8b0608a465c8b97c88b3211c82d70c3ca9972614db300c8305d449cf8398 \
+    --hash=sha256:8d3f647d24efd27552aed22084067afef080e767be91dc7c4c24d5f77fb021cc
     # via -r requirements.in
 click==8.5.0 \
     --hash=sha256:255bc9599cf7748b4b1a446ccc735421bd08a2ae529a8b88597d3de5664ee360 \
