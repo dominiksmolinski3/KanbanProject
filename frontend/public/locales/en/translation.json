@@ -526,12 +526,12 @@
       },
       "recover": {
         "title": "Use your recovery key",
-        "body": "Enter the 48-character recovery key you saved when you set up encrypted messages. Spaces and dashes do not matter.",
+        "body": "Enter the recovery key you saved when you set up encrypted messages. Spaces and dashes do not matter.",
         "label": "Recovery key",
         "submit": "Set up this browser"
       },
       "errors": {
-        "malformedKey": "A recovery key has 48 letters and digits. Check what you typed.",
+        "malformedKey": "A recovery key has 48 or 52 letters and digits. Check what you typed.",
         "wrongKey": "That recovery key does not match this account.",
         "noSession": "This session could not be identified. Sign out and sign in again.",
         "generic": "Encrypted messages could not be set up. Try again.",

@@ -526,12 +526,12 @@
       },
       "recover": {
         "title": "Wiederherstellungsschlüssel verwenden",
-        "body": "Gib den 48-stelligen Wiederherstellungsschlüssel ein, den du beim Einrichten der verschlüsselten Nachrichten gesichert hast. Leerzeichen und Bindestriche spielen keine Rolle.",
+        "body": "Gib den Wiederherstellungsschlüssel ein, den du beim Einrichten der verschlüsselten Nachrichten gesichert hast. Leerzeichen und Bindestriche spielen keine Rolle.",
         "label": "Wiederherstellungsschlüssel",
         "submit": "Diesen Browser einrichten"
       },
       "errors": {
-        "malformedKey": "Ein Wiederherstellungsschlüssel hat 48 Buchstaben und Ziffern. Prüfe deine Eingabe.",
+        "malformedKey": "Ein Wiederherstellungsschlüssel hat 48 oder 52 Buchstaben und Ziffern. Prüfe deine Eingabe.",
         "wrongKey": "Dieser Wiederherstellungsschlüssel passt nicht zu diesem Konto.",
         "noSession": "Diese Sitzung konnte nicht erkannt werden. Melde dich ab und wieder an.",
         "generic": "Verschlüsselte Nachrichten konnten nicht eingerichtet werden. Versuche es erneut.",

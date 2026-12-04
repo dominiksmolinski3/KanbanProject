@@ -526,12 +526,12 @@
         },
         "recover": {
           "title": "Usa la tua chiave di recupero",
-          "body": "Inserisci la chiave di recupero di 48 caratteri salvata quando hai configurato i messaggi cifrati. Spazi e trattini non contano.",
+          "body": "Inserisci la chiave di recupero salvata quando hai configurato i messaggi cifrati. Spazi e trattini non contano.",
           "label": "Chiave di recupero",
           "submit": "Configura questo browser"
         },
         "errors": {
-          "malformedKey": "Una chiave di recupero ha 48 lettere e cifre. Controlla cosa hai digitato.",
+          "malformedKey": "Una chiave di recupero ha 48 o 52 lettere e cifre. Controlla cosa hai digitato.",
           "wrongKey": "Questa chiave di recupero non corrisponde a questo account.",
           "noSession": "Non è stato possibile identificare questa sessione. Esci e accedi di nuovo.",
           "generic": "Non è stato possibile configurare i messaggi cifrati. Riprova.",

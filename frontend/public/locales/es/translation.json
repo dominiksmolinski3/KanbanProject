@@ -526,12 +526,12 @@
         },
         "recover": {
           "title": "Usa tu clave de recuperación",
-          "body": "Introduce la clave de recuperación de 48 caracteres que guardaste al configurar los mensajes cifrados. Los espacios y guiones no importan.",
+          "body": "Introduce la clave de recuperación que guardaste al configurar los mensajes cifrados. Los espacios y guiones no importan.",
           "label": "Clave de recuperación",
           "submit": "Configurar este navegador"
         },
         "errors": {
-          "malformedKey": "Una clave de recuperación tiene 48 letras y cifras. Revisa lo que has escrito.",
+          "malformedKey": "Una clave de recuperación tiene 48 o 52 letras y cifras. Revisa lo que has escrito.",
           "wrongKey": "Esa clave de recuperación no corresponde a esta cuenta.",
           "noSession": "No se pudo identificar esta sesión. Cierra sesión y vuelve a iniciarla.",
           "generic": "No se pudieron configurar los mensajes cifrados. Inténtalo de nuevo.",

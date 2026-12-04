@@ -30,13 +30,23 @@ const verifyWith = async (publicKey: Uint8Array, signature: Uint8Array, payload:
 };
 
 describe('recovery keys', () => {
-  test('are 48 symbols from an alphabet without look-alike characters, in 12 groups of 4', () => {
+  test('are 52 symbols from an alphabet without look-alike characters, in 13 groups of 4', () => {
     const key = generateRecoveryKey();
 
     expect(key).toHaveLength(RECOVERY_KEY_LENGTH);
-    expect(key).toMatch(/^[A-HJ-NP-Z2-9]{48}$/);
-    expect(recoveryKeyGroups(key)).toHaveLength(12);
+    expect(key).toMatch(/^[A-HJ-NP-Z2-9]{52}$/);
+    expect(recoveryKeyGroups(key)).toHaveLength(13);
     expect(recoveryKeyGroups(key).join('')).toBe(key);
+  });
+
+  test('recovers an identity wrapped with a legacy 48-symbol key', async () => {
+    const key = normalizeRecoveryKey(Array(12).fill('abcd').join(' - '));
+    if (key === null) throw new Error('Legacy recovery key rejected');
+    const publicKey = fromBase64('f9s/oMF9wbVPhjTZ8vhDvtRL9kFPeKJbu+2WagDTJM8=');
+    const wrappedPrivate = fromBase64('Edxwgp/U5JAaYT5KqedZ0Szx7pkNJZFGjQcNJCRfm96SNaO6J7CVQ+vWKPxpA7CYbN7qGCLyGmEwONg5hNx1K+zxsvaeg++ZRbvI+w==');
+    const identity = await openIdentity(await recoveryWrappingKey(key), { publicKey, wrappedPrivate });
+    const payload = utf8('recovered');
+    expect(await verifyWith(publicKey, await signWithIdentity(identity, payload), payload)).toBe(true);
   });
 
   test('are not the same twice', () => {
