@@ -42,8 +42,8 @@
     group: "101"
     mode: "0640"
   loop:
-    - {file: push, user: "{{ monitoring_push_user }}", password: "{{ tls_material_push_password }}"}
-    - {file: read, user: "{{ monitoring_read_user }}", password: "{{ tls_material_read_password }}"}
+    - {file: htpasswd.push, user: "{{ monitoring_push_user }}", password: "{{ tls_material_push_password }}"}
+    - {file: htpasswd.read, user: "{{ monitoring_read_user }}", password: "{{ tls_material_read_password }}"}
   loop_control:
     label: "{{ item.file }}"
   no_log: true
