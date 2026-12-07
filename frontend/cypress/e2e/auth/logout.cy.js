@@ -2,6 +2,8 @@ beforeEach(() => {
   cy.loginAsTestUser();
 });
 
+after(() => Cypress.session.clearAllSavedSessions());
+
 describe('Logout Functionality', () => {
   it('logs out successfully', () => {
     cy.get('[data-testid="header-menu-toggle"]').click();
