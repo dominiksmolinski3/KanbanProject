@@ -29,10 +29,11 @@ describe('Flow metrics', () => {
   it('keeps the tiles when the window is narrowed', () => {
     openFlow({ columns: COLUMNS, tasks: ['Still open'] });
 
-    cy.get('.flow-filters select').first().select(1);
+    cy.get('.flow-filters select').first().select('Last 14 days');
 
+    cy.get('.flow-filters select').first().find('option:selected').should('have.text', 'Last 14 days');
     cy.get('.flow-tile').should('have.length', 4);
-    cy.get('.flow-empty').should('not.exist');
+    cy.get('.flow-card').should('have.length.at.least', 2);
   });
 
   it('lets the owner save the finish line as a board definition and reset it', () => {
