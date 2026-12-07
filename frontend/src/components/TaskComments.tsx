@@ -34,7 +34,7 @@ function TaskComments({ taskId }: { taskId: Id }) {
 
   return (
     <div className="task-comments-section">
-      <h4>{t('taskComments.heading')}</h4>
+      <h3>{t('taskComments.heading')}</h3>
 
       {!readOnly && <CommentComposer posting={posting} onPost={post} />}
 

@@ -3,7 +3,7 @@
   gap: var(--space-16);
 }
 
-.task-comments-section > h4 {
+.task-comments-section > h3 {
   position: absolute;
   width: 1px;
   height: 1px;
