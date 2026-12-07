@@ -1723,6 +1723,22 @@ a post-quantum OPRF appears in the IETF datatracker.
   The web worker is `public/push-sw.js`, a plain file so it needs no build step and no CSP change; it
   gets its translated notice through its own URL and shows nothing while a window of the app is in front.
 
+### The web bundle is attested (phase 5)
+
+The keys never leave the browser, so the trust a user places in the messenger is the JavaScript the
+server hands them. Kanban CD therefore hashes every file of the `kanbanproject-web` image
+(`/usr/share/nginx/html`) and attaches the list to the image's digest as a cosign attestation of type
+`https://kanbanproject.pl/attestations/web-bundle/v1`, signed keyless from `kanban-cd.yml` on `main`
+like the image itself. `release-images.yml` refuses to tag a release whose web image has no such
+attestation. `.github/scripts/verify-web-bundle.sh SITE_URL IMAGE@sha256:...` checks the attestation
+against that identity and compares each file the site serves with the signed hash.
+
+What it covers and what it does not: it proves a site serves what CI built, to someone who runs the
+check. It does not stop a server from serving other code to someone who never does, and a browser does
+not run it for them; Subresource Integrity on the entry scripts was left out because the hashed chunk
+names make the hash of `index.html` the only fixed reference, and that file is itself in the list.
+Closing that gap means a client that verifies itself, which a web app cannot do alone.
+
 ## Live board sync
 
 A board is the same board for everybody on it, so a change one person makes appears on the others'

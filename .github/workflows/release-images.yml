@@ -91,6 +91,10 @@ jobs:
             echo "::error::ghcr.io/$owner/$image@$built carries no signature from Kanban CD on main"
             exit 1
           fi
+          if [ "$image" = kanbanproject-web ]               && ! cosign verify-attestation --type https://kanbanproject.pl/attestations/web-bundle/v1                 --certificate-oidc-issuer https://token.actions.githubusercontent.com                 --certificate-identity "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/.github/workflows/kanban-cd.yml@refs/heads/main"                 "ghcr.io/$owner/$image@$built" > /dev/null; then
+            echo "::error::ghcr.io/$owner/$image@$built carries no attestation of its bundle hashes from Kanban CD on main"
+            exit 1
+          fi
           if existing=$(docker buildx imagetools inspect "ghcr.io/$owner/$image:$version" --format '{{.Manifest.Digest}}' 2>/dev/null) \
               && [ "$existing" != "$built" ]; then
             echo "::error::$image:$version already exists and is a different image ($existing, not $built); a released version is never moved"
