@@ -4,7 +4,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
-import org.springframework.data.domain.Pageable;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.support.TransactionOperations;
@@ -27,6 +26,7 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -253,7 +253,7 @@ class MessageBlobServiceTest {
     void prune() {
         MessageBlob first = new MessageBlob(group, ania, "messages/5/a", 1, NOW, NOW);
         MessageBlob second = new MessageBlob(group, ania, "messages/5/b", 1, NOW, NOW);
-        when(blobs.findExpired(any(), any(Pageable.class))).thenReturn(List.of(first, second)).thenReturn(List.of());
+        when(blobs.lockExpired(any(), anyInt())).thenReturn(List.of(first, second)).thenReturn(List.of());
         MessageBlobPrune prune = new MessageBlobPrune(blobs, service, Clock.fixed(NOW, ZoneOffset.UTC));
 
         prune.prune();
@@ -266,7 +266,7 @@ class MessageBlobServiceTest {
     @Test
     @DisplayName("pruning with nothing expired touches nothing")
     void pruneNothing() {
-        when(blobs.findExpired(any(), any(Pageable.class))).thenReturn(List.of());
+        when(blobs.lockExpired(any(), anyInt())).thenReturn(List.of());
 
         new MessageBlobPrune(blobs, service, Clock.fixed(NOW, ZoneOffset.UTC)).prune();
 

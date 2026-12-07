@@ -40,8 +40,8 @@ public class CryptoDeviceSweep {
     @Transactional
     public void sweep() {
         Instant now = clock.instant();
-        List<CryptoDevice> unused = devices.findUnusedSince(now.minus(UNUSED));
-        int revoked = devices.revokeUnusedSince(now.minus(UNUSED), now);
+        List<CryptoDevice> unused = devices.lockUnusedSince(now.minus(UNUSED));
+        int revoked = unused.isEmpty() ? 0 : devices.revokeAll(unused, now);
         keyDirectory.devicesRevoked(unused, now);
         int deleted = keyPackages.deleteOfRevokedDevices();
         if (revoked > 0 || deleted > 0) {
