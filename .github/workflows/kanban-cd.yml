@@ -145,6 +145,21 @@ jobs:
         DIGEST: ${{ steps.build.outputs.digest }}
       run: cosign attest --yes --predicate sbom.cdx.json --type cyclonedx "ghcr.io/$GITHUB_REPOSITORY_OWNER/$IMAGE@$DIGEST"
 
+    - name: Attest the hashes of the web bundle
+      if: matrix.image == 'kanbanproject-web'
+      env:
+        DIGEST: ${{ steps.build.outputs.digest }}
+      run: |
+        ref="ghcr.io/$GITHUB_REPOSITORY_OWNER/kanbanproject-web@$DIGEST"
+        container=$(docker create "$ref")
+        docker cp "$container:/usr/share/nginx/html" bundle
+        docker rm "$container" > /dev/null
+        (cd bundle && find . -type f -print0 | sort -z | xargs -0 sha256sum) \
+          | jq -R -n '{files: ([inputs | capture("^(?<hash>[0-9a-f]{64})  \\./(?<path>.*)$") | {key: .path, value: .hash}] | from_entries)}' \
+          > bundle-hashes.json
+        test "$(jq '.files | length' bundle-hashes.json)" -gt 0
+        cosign attest --yes --predicate bundle-hashes.json --type https://kanbanproject.pl/attestations/web-bundle/v1 "$ref"
+
   promote:
     needs: build-and-push
     runs-on: ubuntu-latest
