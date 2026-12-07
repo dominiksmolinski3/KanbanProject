@@ -1,6 +1,5 @@
 package pl.myproject.kanbanproject2.messaging;
 
-import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -23,6 +22,12 @@ public interface MessageBlobRepository extends JpaRepository<MessageBlob, Long> 
     @Query("SELECT b.blobName FROM MessageBlob b WHERE b.blobName IN :names")
     List<String> findBlobNamesIn(@Param("names") Collection<String> names);
 
-    @Query("SELECT b FROM MessageBlob b WHERE b.expiresAt <= :now ORDER BY b.expiresAt")
-    List<MessageBlob> findExpired(@Param("now") Instant now, Pageable page);
+    @Query(value = """
+            SELECT * FROM message_blobs
+            WHERE expires_at <= :now
+            ORDER BY expires_at, id
+            LIMIT :limit
+            FOR UPDATE SKIP LOCKED
+            """, nativeQuery = true)
+    List<MessageBlob> lockExpired(@Param("now") Instant now, @Param("limit") int limit);
 }

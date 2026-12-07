@@ -36,15 +36,19 @@ public interface CryptoDeviceRepository extends JpaRepository<CryptoDevice, Long
 
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("UPDATE CryptoDevice device SET device.revokedAt = :when "
-            + "WHERE device.revokedAt IS NULL AND device.lastSeenAt < :cutoff")
-    int revokeUnusedSince(@Param("cutoff") Instant cutoff, @Param("when") Instant when);
+            + "WHERE device IN :devices AND device.revokedAt IS NULL")
+    int revokeAll(@Param("devices") Collection<CryptoDevice> devices, @Param("when") Instant when);
 
     @Query("SELECT device FROM CryptoDevice device WHERE device.sessionChain = :chain AND device.revokedAt IS NULL")
     List<CryptoDevice> findLiveOnChain(@Param("chain") UUID chain);
 
-    @Query("SELECT device FROM CryptoDevice device JOIN FETCH device.user "
-            + "WHERE device.revokedAt IS NULL AND device.lastSeenAt < :cutoff")
-    List<CryptoDevice> findUnusedSince(@Param("cutoff") Instant cutoff);
+    @Query(value = """
+            SELECT * FROM crypto_devices
+            WHERE revoked_at IS NULL AND last_seen_at < :cutoff
+            ORDER BY id
+            FOR UPDATE SKIP LOCKED
+            """, nativeQuery = true)
+    List<CryptoDevice> lockUnusedSince(@Param("cutoff") Instant cutoff);
 
     @Query("SELECT device FROM CryptoDevice device WHERE device.user IN :users ORDER BY device.id")
     List<CryptoDevice> findAllOf(@Param("users") Collection<User> users);

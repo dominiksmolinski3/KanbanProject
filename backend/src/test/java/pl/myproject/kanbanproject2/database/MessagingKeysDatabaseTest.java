@@ -53,6 +53,10 @@ import pl.myproject.kanbanproject2.user.auth.RefreshTokenRepository;
 
 import java.security.MessageDigest;
 import java.security.SecureRandom;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HexFormat;
@@ -160,6 +164,9 @@ class MessagingKeysDatabaseTest {
     private CryptoDeviceSweep sweep;
 
     @Autowired
+    private CryptoDeviceRepository devices;
+
+    @Autowired
     private UserRepository users;
 
     @Autowired
@@ -212,6 +219,11 @@ class MessagingKeysDatabaseTest {
         byte[] wrapped = {1, 2, 3};
         byte[] verifier = MessageDigest.getInstance("SHA-256").digest(new byte[]{9});
         pins.setPin(account.user(), new PinRequest(wrapped, verifier, account.identity().signPin(wrapped, verifier)));
+    }
+
+    private int removalsLogged(Account account) {
+        return jdbc.queryForObject("select count(*) from key_log where user_id = ? and change = 'DEVICE_REMOVED'",
+                Integer.class, account.user().getId());
     }
 
     private int keyPackagesOf(Long deviceId) {
@@ -297,6 +309,48 @@ class MessagingKeysDatabaseTest {
         assertThat(keyPackagesOf(old.id())).isZero();
         assertThat(revokedInTheTable(recent.id())).isFalse();
         assertThat(keyPackagesOf(recent.id())).isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("a second sweep that starts while the first holds the unused devices skips them and logs no second removal")
+    void overlappingSweepsRemoveEachDeviceOnce() throws Exception {
+        var account = withIdentity();
+        var old = register(account, sessions.issue(account.user(), new DeviceContext("203.0.113.1", "a")).sessionId(),
+                packages(1, false));
+        transactions.executeWithoutResult(status -> jdbc.update(
+                "update crypto_devices set last_seen_at = now() - interval '181 days' where id = ?", old.id()));
+        var holding = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            Future<?> first = pool.submit(() -> transactions.executeWithoutResult(status -> {
+                devices.lockUnusedSince(Instant.now().minus(Duration.ofDays(180)));
+                holding.countDown();
+                try {
+                    release.await(30, TimeUnit.SECONDS);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+            }));
+            assertThat(holding.await(30, TimeUnit.SECONDS)).isTrue();
+
+            pool.submit(sweep::sweep).get(30, TimeUnit.SECONDS);
+
+            assertThat(revokedInTheTable(old.id())).as("the other sweep owns this device").isFalse();
+            assertThat(removalsLogged(account)).isZero();
+
+            release.countDown();
+            first.get(30, TimeUnit.SECONDS);
+            sweep.sweep();
+
+            assertThat(revokedInTheTable(old.id())).isTrue();
+            assertThat(removalsLogged(account)).isEqualTo(1);
+            sweep.sweep();
+            assertThat(removalsLogged(account)).isEqualTo(1);
+        } finally {
+            release.countDown();
+            pool.shutdownNow();
+        }
     }
 
     @Test

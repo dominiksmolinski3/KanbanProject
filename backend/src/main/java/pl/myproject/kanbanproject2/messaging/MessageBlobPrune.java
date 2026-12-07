@@ -3,7 +3,6 @@ package pl.myproject.kanbanproject2.messaging;
 import jakarta.transaction.Transactional;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -35,13 +34,13 @@ public class MessageBlobPrune {
     @Transactional
     public void prune() {
         int removed = 0;
-        List<MessageBlob> batch = blobs.findExpired(clock.instant(), PageRequest.of(0, BATCH));
+        List<MessageBlob> batch = blobs.lockExpired(clock.instant(), BATCH);
         while (!batch.isEmpty()) {
             batch.forEach(blob -> service.removeQuietly(blob.getBlobName()));
             blobs.deleteAll(batch);
             blobs.flush();
             removed += batch.size();
-            batch = blobs.findExpired(clock.instant(), PageRequest.of(0, BATCH));
+            batch = blobs.lockExpired(clock.instant(), BATCH);
         }
         if (removed > 0) {
             log.info("Pruned {} expired message attachment(s)", removed);
