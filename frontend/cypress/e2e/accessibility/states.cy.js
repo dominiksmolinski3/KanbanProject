@@ -93,6 +93,15 @@ describe('Accessibility of what opens on the board, in a real browser', () => {
           cy.get('body').type('{esc}');
           cy.get('[role="dialog"]').should('not.exist');
         });
+
+        ['comments', 'history'].forEach((tab) => {
+          it(`the task panel's ${tab} tab has no axe violations`, () => {
+            cy.contains('.task', 'Accessibility card').click();
+            cy.get(`#sheet-tab-${tab}`).click();
+            cy.get('#sheet-body').should('be.visible');
+            cy.expectNoAxeViolations();
+          });
+        });
       });
     });
   });
