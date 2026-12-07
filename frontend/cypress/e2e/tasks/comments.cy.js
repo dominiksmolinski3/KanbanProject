@@ -5,6 +5,7 @@ afterEach(() => {
 const openComments = (title) => {
   cy.openBoard({ columns: ['Backlog'], rows: ['Default Row'], tasks: [title] });
   cy.contains('.task', title).click();
+  cy.get('#sheet-tab-comments').click();
   cy.get('.task-comments-section').should('be.visible');
 };
 
@@ -61,6 +62,7 @@ describe('Task comments', () => {
 
     cy.get('.close-panel-btn').click();
     cy.contains('.task', 'Reopened Task').click();
+    cy.get('#sheet-tab-comments').click();
 
     cy.contains('.comment-item .comment-body', 'Still here').should('be.visible');
   });
