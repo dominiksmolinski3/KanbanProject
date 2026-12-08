@@ -50,6 +50,9 @@ public class RefreshToken {
     @Column(name = "revoked_at")
     private Instant revokedAt;
 
+    @Column(name = "rotated", nullable = false)
+    private boolean rotated;
+
     @Column(name = "chain_id", nullable = false)
     private UUID chainId;
 
@@ -115,6 +118,15 @@ public class RefreshToken {
 
     public void revokeAt(Instant when) {
         this.revokedAt = when;
+    }
+
+    public void rotateAt(Instant when) {
+        this.revokedAt = when;
+        this.rotated = true;
+    }
+
+    public boolean isRotated() {
+        return rotated;
     }
 
     public boolean isRevoked() {

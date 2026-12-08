@@ -135,18 +135,18 @@ public class RefreshTokenService {
         RefreshToken stored = refreshTokens.findByTokenHash(hash(presented))
                 .orElseThrow(() -> new GlobalException(ExceptionIdentifier.INVALID_CREDENTIALS));
 
-        if (stored.isRevoked()) {
+        if (stored.isRotated()) {
             stored.getUser().setSessionsRevokedAt(now);
             int withdrawn = refreshTokens.revokeAllForUser(stored.getUser(), now);
             log.warn("Refresh token reuse detected for user {}; withdrew {} live session(s)",
                     stored.getUser().getId(), withdrawn);
             throw new GlobalException(ExceptionIdentifier.INVALID_CREDENTIALS);
         }
-        if (stored.isExpiredAt(now)) {
+        if (stored.isRevoked() || stored.isExpiredAt(now)) {
             throw new GlobalException(ExceptionIdentifier.INVALID_CREDENTIALS);
         }
 
-        stored.revokeAt(now);
+        stored.rotateAt(now);
         refreshTokens.save(stored);
 
         User user = stored.getUser();

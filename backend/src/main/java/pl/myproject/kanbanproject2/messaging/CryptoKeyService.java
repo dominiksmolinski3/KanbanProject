@@ -84,7 +84,7 @@ public class CryptoKeyService {
         requirePublicKey(request.publicKey());
         if (identities.existsById(caller.getId())) {
             throw new GlobalException(ExceptionIdentifier.IDENTITY_KEY_EXISTS,
-                    "To konto ma już klucz tożsamości do wiadomości");
+                    "This account already has a messaging identity key");
         }
         Instant now = clock.instant();
         IdentityKey identity = new IdentityKey(caller, request.publicKey(), request.wrappedPrivate(), now);
@@ -121,7 +121,7 @@ public class CryptoKeyService {
         IdentityKey identity = requireIdentity(caller);
         if (!identity.hasRecoveryKey()) {
             throw new GlobalException(ExceptionIdentifier.IDENTITY_KEY_NOT_FOUND,
-                    "To konto nie ma klucza odzyskiwania");
+                    "This account has no recovery key");
         }
         return backupMapper.apply(identity);
     }
@@ -133,7 +133,7 @@ public class CryptoKeyService {
         if (!IdentitySignatures.verify(identity, IdentitySignatures.Artifact.RECOVERY_WRAP, request.signature(),
                 request.signatureMlDsa(), request.wrappedPrivate())) {
             throw new GlobalException(ExceptionIdentifier.INVALID_CRYPTO_KEY,
-                    "Klucz odzyskiwania nie został podpisany kluczem tożsamości");
+                    "The recovery key is not signed by the identity key");
         }
         identity.wrapForRecovery(request.wrappedPrivate());
         return identityMapper.apply(identities.save(identity));
@@ -150,7 +150,7 @@ public class CryptoKeyService {
                 request.identitySignature(), request.identitySignatureMlDsa(), request.signatureKey(),
                 request.credential())) {
             throw new GlobalException(ExceptionIdentifier.INVALID_CRYPTO_KEY,
-                    "Podpis urządzenia nie zgadza się z kluczem tożsamości");
+                    "The device signature does not match the identity key");
         }
         requireDistinct(request.keyPackages());
         requireAtMostOneLastResort(request.keyPackages());
@@ -174,15 +174,15 @@ public class CryptoKeyService {
         requireEnabled();
         IdentityKey identity = identities.findForUpdate(caller.getId())
                 .orElseThrow(() -> new GlobalException(ExceptionIdentifier.IDENTITY_KEY_NOT_FOUND,
-                        "To konto nie ma jeszcze klucza tożsamości do wiadomości"));
+                        "This account has no messaging identity key yet"));
         if (identity.isHybrid()) {
             throw new GlobalException(ExceptionIdentifier.IDENTITY_KEY_EXISTS,
-                    "Klucz tożsamości ma już klucz ML-DSA");
+                    "The identity key already has an ML-DSA key");
         }
         if (!IdentitySignatures.bindingHolds(identity.getPublicKey(), request.publicKeyMlDsa(),
                 request.bindingSignature(), request.bindingSignatureMlDsa())) {
             throw new GlobalException(ExceptionIdentifier.INVALID_CRYPTO_KEY,
-                    "Klucz ML-DSA nie został powiązany z kluczem tożsamości");
+                    "The ML-DSA key is not bound to the identity key");
         }
         Map<Long, byte[]> signatures = new HashMap<>();
         request.devices().forEach(device -> signatures.put(device.id(), device.identitySignatureMlDsa()));
@@ -191,7 +191,7 @@ public class CryptoKeyService {
             if (!IdentitySignatures.verifyMlDsa(request.publicKeyMlDsa(), signatures.get(device.getId()),
                     IdentitySignatures.DEVICE_ML_DSA, device.getSignatureKey(), device.getCredential())) {
                 throw new GlobalException(ExceptionIdentifier.INVALID_CRYPTO_KEY,
-                        "Każde urządzenie musi zostać podpisane kluczem ML-DSA");
+                        "Every device must be signed with the ML-DSA key");
             }
         }
         live.forEach(device -> device.signWithMlDsa(signatures.get(device.getId())));
@@ -247,7 +247,7 @@ public class CryptoKeyService {
         long oneTime = request.keyPackages().stream().filter(upload -> !upload.lastResort()).count();
         if (keyPackages.countByDeviceAndLastResortFalse(device) + oneTime > MAX_ONE_TIME_PACKAGES) {
             throw new GlobalException(ExceptionIdentifier.INVALID_KEY_PACKAGES,
-                    "Urządzenie może mieć najwyżej " + MAX_ONE_TIME_PACKAGES + " pakietów kluczy");
+                    "A device can have at most " + MAX_ONE_TIME_PACKAGES + " key packages");
         }
         Instant now = clock.instant();
         store(device, request.keyPackages(), now);
@@ -283,9 +283,9 @@ public class CryptoKeyService {
                 .filter(token -> token.getUser().getId().equals(caller.getId()))
                 .map(RefreshToken::getChainId)
                 .orElseThrow(() -> new GlobalException(ExceptionIdentifier.SESSION_NOT_FOUND,
-                        "Nie znaleziono sesji"));
+                        "Session not found"));
         if (!sessions.existsByChainIdAndRevokedAtIsNullAndExpiresAtAfter(chain, now)) {
-            throw new GlobalException(ExceptionIdentifier.SESSION_NOT_FOUND, "Ta sesja już się zakończyła");
+            throw new GlobalException(ExceptionIdentifier.SESSION_NOT_FOUND, "That session has already ended");
         }
         return chain;
     }
@@ -293,7 +293,7 @@ public class CryptoKeyService {
     private CryptoDevice requireLiveDevice(User caller, Long deviceId) {
         return devices.findLive(caller, deviceId)
                 .orElseThrow(() -> new GlobalException(ExceptionIdentifier.CRYPTO_DEVICE_NOT_FOUND,
-                        "Nie znaleziono urządzenia do wiadomości"));
+                        "Messaging device not found"));
     }
 
     private void store(CryptoDevice device, List<KeyPackageUpload> uploads, Instant now) {
@@ -308,13 +308,13 @@ public class CryptoKeyService {
     private IdentityKey requireIdentity(User caller) {
         return identities.findById(caller.getId())
                 .orElseThrow(() -> new GlobalException(ExceptionIdentifier.IDENTITY_KEY_NOT_FOUND,
-                        "To konto nie ma jeszcze klucza tożsamości do wiadomości"));
+                        "This account has no messaging identity key yet"));
     }
 
     private void requireEnabled() {
         if (!properties.enabled()) {
             throw new GlobalException(ExceptionIdentifier.MESSAGING_UNAVAILABLE,
-                    "Szyfrowane wiadomości nie są dostępne");
+                    "Encrypted messages are not available");
         }
     }
 
@@ -336,14 +336,14 @@ public class CryptoKeyService {
         if (!IdentitySignatures.bindingHolds(request.publicKey(), request.publicKeyMlDsa(), request.bindingSignature(),
                 request.bindingSignatureMlDsa())) {
             throw new GlobalException(ExceptionIdentifier.INVALID_CRYPTO_KEY,
-                    "Klucz ML-DSA nie został powiązany z kluczem tożsamości");
+                    "The ML-DSA key is not bound to the identity key");
         }
     }
 
     private static void requirePublicKey(byte[] publicKey) {
         if (!IdentitySignatures.isPublicKey(publicKey)) {
             throw new GlobalException(ExceptionIdentifier.INVALID_CRYPTO_KEY,
-                    "Klucz tożsamości nie jest poprawnym kluczem Ed25519");
+                    "The identity key is not a valid Ed25519 key");
         }
     }
 
@@ -352,7 +352,7 @@ public class CryptoKeyService {
         for (KeyPackageUpload upload : uploads) {
             if (!refs.add(ByteBuffer.wrap(upload.ref()))) {
                 throw new GlobalException(ExceptionIdentifier.INVALID_KEY_PACKAGES,
-                        "Ten sam pakiet kluczy wysłano dwa razy");
+                        "The same key package was sent twice");
             }
         }
     }
@@ -360,7 +360,7 @@ public class CryptoKeyService {
     private static void requireAtMostOneLastResort(List<KeyPackageUpload> uploads) {
         if (uploads.stream().filter(KeyPackageUpload::lastResort).count() > 1) {
             throw new GlobalException(ExceptionIdentifier.INVALID_KEY_PACKAGES,
-                    "Urządzenie może mieć tylko jeden zapasowy pakiet kluczy");
+                    "A device can have only one last-resort key package");
         }
     }
 }
