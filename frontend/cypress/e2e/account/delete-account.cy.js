@@ -1,6 +1,6 @@
 const signIn = (account) => {
-  cy.get('input[type="email"]').first().should('be.visible').and('not.be.disabled').clear().type(account.email);
-  cy.get('input[type="password"]').first().clear().type(account.password);
+  cy.get('#login-email', { timeout: 15000 }).should('be.visible').and('not.be.disabled').clear().type(account.email);
+  cy.get('#login-password').clear().type(account.password);
   cy.contains('button', 'Sign In').click();
 };
 
@@ -27,7 +27,7 @@ describe('Deleting an account', () => {
       cy.get('#delete-account-password').clear().type(leaver.password);
       cy.get('[role="dialog"]').contains('button', 'Delete user').click();
 
-      cy.get('input[type="email"]', { timeout: 15000 }).should('be.visible');
+      cy.get('#login-email', { timeout: 15000 }).should('be.visible');
       cy.window().its('localStorage').invoke('getItem', 'token').should('be.null');
 
       signIn(leaver);

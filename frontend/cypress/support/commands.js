@@ -12,7 +12,14 @@ Cypress.Commands.add('signIn', (email, password) => {
       cacheAcrossSpecs: true,
       validate: () => {
         cy.window().then((win) => {
-          expect(win.localStorage.getItem('token')).to.exist;
+          const token = win.localStorage.getItem('token');
+          expect(token).to.exist;
+          cy.request({
+            url: '/api/users/me',
+            headers: { Authorization: `Bearer ${token}` },
+            failOnStatusCode: false,
+            log: false,
+          }).its('status').should('eq', 200);
         });
       },
     }
