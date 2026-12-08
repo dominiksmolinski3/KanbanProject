@@ -473,6 +473,13 @@
       "title": "Appareils connectés",
       "intro": "Toutes les sessions encore renouvelables sur ce compte. En terminer une déconnecte ce navigateur ; cela ne change pas le mot de passe.",
       "demoNotice": "Ceci est un compte de démonstration partagé : l'origine de connexion de chaque session est donc masquée.",
+      "blocked": {
+        "title": "Personnes bloquées",
+        "intro": "Vous et les personnes bloquées ne pouvez pas vous écrire ni vous trouver dans Messages. Débloquer ne restaure pas une conversation supprimée.",
+        "since": "Bloquée le {{date}}",
+        "unblock": "Débloquer",
+        "error": "Impossible de débloquer. Réessayez."
+      },
       "messaging": {
         "title": "Messages chiffrés",
         "loading": "Vérification de la clé de messagerie de ce navigateur…",

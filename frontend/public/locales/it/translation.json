@@ -473,6 +473,13 @@
       "title": "Dispositivi connessi",
       "intro": "Tutte le sessioni ancora rinnovabili su questo account. Chiuderne una disconnette quel browser; non cambia la password.",
       "demoNotice": "Questo è un account demo condiviso, quindi la provenienza di ogni sessione è nascosta.",
+      "blocked": {
+        "title": "Persone bloccate",
+        "intro": "Tu e le persone bloccate non potete scrivervi né trovarvi in Messaggi. Sbloccare non ripristina una conversazione eliminata.",
+        "since": "Bloccata il {{date}}",
+        "unblock": "Sblocca",
+        "error": "Impossibile sbloccare. Riprova."
+      },
       "messaging": {
         "title": "Messaggi cifrati",
         "loading": "Controllo della chiave dei messaggi di questo browser…",

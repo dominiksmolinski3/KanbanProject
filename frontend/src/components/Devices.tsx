@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import Icon from './Icon';
 import DeviceItem from './devices/DeviceItem';
+import BlockedPeople from './devices/BlockedPeople';
 import MessagingPanel from './devices/MessagingPanel';
 import { useDevices } from './devices/useDevices';
 import { useMessagingKeys } from './devices/useMessagingKeys';
@@ -26,6 +27,8 @@ function Devices() {
       )}
 
       <MessagingPanel messaging={messaging} />
+
+      <BlockedPeople enabled={messaging.state !== 'off' && messaging.state !== 'loading'} />
 
       <section className="page-panel devices-list" aria-label={t('devices.title')}>
         {isLoading && <div className="page-empty devices-empty">{t('devices.messages.loading')}</div>}
