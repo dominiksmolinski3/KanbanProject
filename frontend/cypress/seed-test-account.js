@@ -14,6 +14,8 @@ const primaryAccount = fixture('test-account');
 
 const memberAccount = fixture('member-account');
 
+const leaverAccount = fixture('leaver-account');
+
 const API_BASE_URL = process.env.SEED_API_BASE_URL || 'http://localhost:8080/api';
 
 const pgConfig = {
@@ -146,6 +148,7 @@ async function main() {
   try {
     await ensureVerified(client, primaryAccount);
     await ensureVerified(client, memberAccount);
+    await ensureVerified(client, leaverAccount);
     await ensureBoardMembership();
   } finally {
     await client.end();
