@@ -184,7 +184,7 @@ public class MessageDeliveryService {
         CryptoDevice sender = access.requireOwnDevice(caller, request.deviceId());
         if (request.body().length > MAX_MESSAGE_BYTES) {
             throw new GlobalException(ExceptionIdentifier.MESSAGE_TOO_LARGE,
-                    "Wiadomość może mieć najwyżej " + MAX_MESSAGE_BYTES / 1024 + " KB");
+                    "A message can be at most " + MAX_MESSAGE_BYTES / 1024 + " KB");
         }
         Conversation conversation = locks.lock(conversationId);
         if (conversation.isNeedsCommit() || conversation.getEpoch() != request.epoch()) {
@@ -213,7 +213,7 @@ public class MessageDeliveryService {
         int pageSize = size == null ? DEFAULT_PAGE : size;
         if (pageSize < 1 || pageSize > MAX_PAGE || (after != null && after < 0)) {
             throw new GlobalException(ExceptionIdentifier.INVALID_CONVERSATION_REQUEST,
-                    "Można pobrać od 1 do " + MAX_PAGE + " wiadomości naraz");
+                    "Between 1 and " + MAX_PAGE + " messages can be read at once");
         }
         long from = Math.max(after == null ? 0 : after, me.getJoinedSeq() - 1);
         return messages.findAfter(me.getConversation(), from, PageRequest.of(0, pageSize)).stream()
@@ -241,7 +241,7 @@ public class MessageDeliveryService {
                 || members.shareAConversation(caller.getId(), userId)
                 || boards.shareABoard(caller, userId);
         if (!visible) {
-            throw new GlobalException(ExceptionIdentifier.USER_NOT_FOUND, "Nie znaleziono użytkownika");
+            throw new GlobalException(ExceptionIdentifier.USER_NOT_FOUND, "User not found");
         }
         return keyLog.findAfter(userId, after == null ? 0 : after, PageRequest.of(0, MAX_PAGE)).stream()
                 .map(keyLogMapper)
@@ -255,7 +255,7 @@ public class MessageDeliveryService {
         }
         if (request.welcome() == null || request.welcome().length == 0) {
             throw new GlobalException(ExceptionIdentifier.INVALID_CONVERSATION_REQUEST,
-                    "Brakuje zaproszenia dla nowych urządzeń");
+                    "The welcome for the new devices is missing");
         }
         Set<Integer> memberIds = memberIds(conversation);
         Map<Long, CryptoDevice> live = devices.findLiveByIds(new LinkedHashSet<>(ids)).stream()
@@ -263,7 +263,7 @@ public class MessageDeliveryService {
                 .collect(Collectors.toMap(CryptoDevice::getId, Function.identity()));
         if (live.size() != new LinkedHashSet<>(ids).size()) {
             throw new GlobalException(ExceptionIdentifier.CRYPTO_DEVICE_NOT_FOUND,
-                    "Jedno z urządzeń nie należy już do tej rozmowy");
+                    "One of the devices is no longer in this conversation");
         }
         return List.copyOf(live.values());
     }
@@ -290,6 +290,6 @@ public class MessageDeliveryService {
 
     private static GlobalException staleEpoch() {
         return new GlobalException(ExceptionIdentifier.STALE_EPOCH,
-                "Rozmowa zmieniła się w międzyczasie, pobierz nowe wiadomości");
+                "The conversation changed meanwhile; fetch the new messages");
     }
 }

@@ -61,7 +61,7 @@ public class PinService {
         }
         byte[] evaluated = evaluator.evaluate(request.blinded())
                 .orElseThrow(() -> new GlobalException(ExceptionIdentifier.INVALID_CRYPTO_KEY,
-                        "Zaślepiony PIN nie jest punktem krzywej P-256"));
+                        "The blinded PIN is not a point on P-256"));
         return new PinEvaluationDto(evaluated);
     }
 
@@ -71,11 +71,11 @@ public class PinService {
         requireCurrentVersion(request.version());
         IdentityKey identity = identities.findById(caller.getId())
                 .orElseThrow(() -> new GlobalException(ExceptionIdentifier.IDENTITY_KEY_NOT_FOUND,
-                        "To konto nie ma jeszcze klucza tożsamości do wiadomości"));
+                        "This account has no messaging identity key yet"));
         if (!IdentitySignatures.verify(identity, IdentitySignatures.Artifact.PIN_WRAP, request.signature(),
                 request.signatureMlDsa(), request.wrappedPrivate(), request.verifier())) {
             throw new GlobalException(ExceptionIdentifier.INVALID_CRYPTO_KEY,
-                    "PIN nie został podpisany kluczem tożsamości");
+                    "The PIN is not signed by the identity key");
         }
         IdentityPin pin = pins.findById(caller.getId())
                 .map(existing -> {
@@ -94,26 +94,26 @@ public class PinService {
         IdentityPin pin = pins.findById(caller.getId())
                 .filter(IdentityPin::isCurrent)
                 .orElseThrow(() -> new GlobalException(ExceptionIdentifier.PIN_NOT_SET,
-                        "To konto nie ma ustawionego PIN-u"));
+                        "This account has no PIN set"));
         if (!MessageDigest.isEqual(pin.getVerifier(), sha256(request.proof()))) {
             int left = MAX_ATTEMPTS - pin.getFailedAttempts();
             if (left <= 0) {
                 throw locked();
             }
             throw new GlobalException(ExceptionIdentifier.PIN_INCORRECT,
-                    "Nieprawidłowy PIN, pozostało prób: " + left);
+                    "Wrong PIN, attempts left: " + left);
         }
         pin.unlocked();
         pins.save(pin);
         IdentityKey identity = identities.findById(caller.getId())
                 .orElseThrow(() -> new GlobalException(ExceptionIdentifier.IDENTITY_KEY_NOT_FOUND,
-                        "To konto nie ma jeszcze klucza tożsamości do wiadomości"));
+                        "This account has no messaging identity key yet"));
         return new IdentityBackupDto(identity.getPublicKey(), pin.getWrappedPrivate());
     }
 
     private void requireAvailable() {
         if (!properties.enabled() || !evaluator.isConfigured()) {
-            throw new GlobalException(ExceptionIdentifier.MESSAGING_UNAVAILABLE, "PIN do wiadomości nie jest dostępny");
+            throw new GlobalException(ExceptionIdentifier.MESSAGING_UNAVAILABLE, "The messaging PIN is not available");
         }
     }
 
@@ -121,14 +121,14 @@ public class PinService {
         String version = requested == null ? PinEvaluator.UNVERSIONED : requested;
         if (!PinEvaluator.VERSION.equals(version)) {
             throw new GlobalException(ExceptionIdentifier.PIN_VERSION_MISMATCH,
-                    "Ta strona sprawdza PIN w wersji " + version + ", a serwer w " + PinEvaluator.VERSION
-                            + "; odśwież stronę");
+                    "This page checks the PIN with version " + version + ", the server with " + PinEvaluator.VERSION
+                            + "; reload the page");
         }
     }
 
     private static GlobalException locked() {
         return new GlobalException(ExceptionIdentifier.PIN_LOCKED,
-                "PIN jest zablokowany po zbyt wielu próbach; użyj klucza odzyskiwania");
+                "The PIN is locked after too many attempts; use the recovery key");
     }
 
     private static byte[] sha256(byte[] value) {

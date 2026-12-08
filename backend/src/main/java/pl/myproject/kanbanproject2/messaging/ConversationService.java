@@ -131,17 +131,17 @@ public class ConversationService {
         access.requireEnabled();
         requireSetUp(caller);
         if (request.kind() == ConversationKind.BOARD) {
-            throw invalid("Kanał tablicy powstaje razem z tablicą");
+            throw invalid("A board channel is created together with its board");
         }
         Set<Integer> others = new LinkedHashSet<>(request.userIds());
         others.remove(caller.getId());
         if (others.isEmpty()) {
-            throw invalid("Rozmowa potrzebuje co najmniej jednej innej osoby");
+            throw invalid("A conversation needs at least one other person");
         }
         Instant now = clock.instant();
         if (request.kind() == ConversationKind.DIRECT) {
             if (others.size() != 1) {
-                throw invalid("Rozmowa prywatna łączy dokładnie dwie osoby");
+                throw invalid("A direct conversation is between exactly two people");
             }
             Reachable other = reachable(caller, others.iterator().next());
             String key = directKey(caller.getId(), other.user().getId());
@@ -190,7 +190,7 @@ public class ConversationService {
             requireSettingsAdmin(me);
         }
         if (request.disappearAfter() != null && !DISAPPEAR_AFTER.contains(request.disappearAfter())) {
-            throw invalid("Niedozwolony czas znikania wiadomości");
+            throw invalid("That disappearing-message time is not allowed");
         }
         me.getConversation().configure(request.historyVisibility(),
                 me.getConversation().getKind() == ConversationKind.BOARD ? null : request.whoCanAdd());
@@ -205,7 +205,7 @@ public class ConversationService {
         Conversation conversation = me.getConversation();
         requireOwnRoster(conversation);
         if (conversation.getKind() != ConversationKind.GROUP) {
-            throw invalid("Do rozmowy prywatnej nie można dodać osób");
+            throw invalid("People cannot be added to a direct conversation");
         }
         boolean membersMayAdd = conversation.getWhoCanAdd() == WhoCanAdd.MEMBERS && me.getState() == MemberState.ACTIVE;
         if (!me.isAdmin() && !membersMayAdd) {
@@ -216,7 +216,7 @@ public class ConversationService {
         Set<Integer> present = current.stream().map(member -> member.getUser().getId()).collect(Collectors.toSet());
         List<Integer> joining = request.userIds().stream().distinct().filter(id -> !present.contains(id)).toList();
         if (current.size() + joining.size() > MAX_MEMBERS) {
-            throw invalid("Rozmowa może mieć najwyżej " + MAX_MEMBERS + " osób");
+            throw invalid("A conversation can have at most " + MAX_MEMBERS + " people");
         }
         Instant now = clock.instant();
         for (Integer id : joining) {
@@ -243,7 +243,7 @@ public class ConversationService {
         requireGroupAdmin(me);
         ConversationMember target = members.findMembership(conversationId, userId)
                 .orElseThrow(() -> new GlobalException(ExceptionIdentifier.USER_NOT_FOUND,
-                        "Tej osoby nie ma w rozmowie"));
+                        "That person is not in the conversation"));
         List<User> before = everyone(conversation);
         members.deleteMembership(target.getId());
         conversation.requireCommit();
@@ -260,11 +260,11 @@ public class ConversationService {
         requireGroupAdmin(me);
         ConversationMember target = members.findMembership(conversationId, userId)
                 .orElseThrow(() -> new GlobalException(ExceptionIdentifier.USER_NOT_FOUND,
-                        "Tej osoby nie ma w rozmowie"));
+                        "That person is not in the conversation"));
         if (target.isAdmin() && request.role() != MemberRole.ADMIN
                 && members.findAllIn(List.of(me.getConversation())).stream().filter(ConversationMember::isAdmin)
                 .count() == 1) {
-            throw invalid("Rozmowa musi mieć co najmniej jednego administratora");
+            throw invalid("A conversation must keep at least one admin");
         }
         target.setRole(request.role());
         members.save(target);
@@ -306,7 +306,7 @@ public class ConversationService {
     private ConversationMember requirePosition(User caller, Long conversationId, ReadRequest request) {
         ConversationMember me = access.requireMember(caller, conversationId);
         if (request.seq() > me.getConversation().getLastSeq()) {
-            throw invalid("Nie ma jeszcze takiej wiadomości");
+            throw invalid("There is no such message yet");
         }
         return me;
     }
@@ -339,7 +339,7 @@ public class ConversationService {
     public ContactDto lookup(User caller, String email) {
         access.requireEnabled();
         if (email == null || email.isBlank() || email.length() > 320) {
-            throw invalid("Podaj pełny adres e-mail");
+            throw invalid("Enter a full email address");
         }
         charge(caller);
         User found = users.findByEmail(email)
@@ -364,7 +364,7 @@ public class ConversationService {
     public void block(User caller, BlockRequest request) {
         access.requireEnabled();
         if (caller.getId().equals(request.userId())) {
-            throw invalid("Nie można zablokować samego siebie");
+            throw invalid("You cannot block yourself");
         }
         User blocked = users.findById(request.userId()).orElseThrow(ConversationService::userNotFound);
         if (!blocks.blocks(caller, blocked.getId())) {
@@ -390,7 +390,7 @@ public class ConversationService {
         List<User> before = everyone(conversation);
         if (conversation.getKind() == ConversationKind.DIRECT) {
             if (me.getState() != MemberState.REQUEST) {
-                throw invalid("Rozmowę prywatną można zarchiwizować albo zablokować tę osobę");
+                throw invalid("A direct conversation can be archived, or the person blocked");
             }
             conversations.deleteWithContents(conversation.getId());
             notifier.notify(before, event(ConversationEventType.MEMBERS, conversation, caller));
@@ -487,7 +487,7 @@ public class ConversationService {
         if (readyAmong(List.of(userId)).isEmpty()) {
             if (peer) {
                 throw new GlobalException(ExceptionIdentifier.RECIPIENT_NOT_SET_UP,
-                        "Ta osoba nie skonfigurowała jeszcze szyfrowanych wiadomości");
+                        "This person has not set up encrypted messages yet");
             }
             throw userNotFound();
         }
@@ -513,7 +513,7 @@ public class ConversationService {
     private void requireSetUp(User caller) {
         if (readyAmong(List.of(caller.getId())).isEmpty()) {
             throw new GlobalException(ExceptionIdentifier.IDENTITY_KEY_NOT_FOUND,
-                    "Najpierw skonfiguruj szyfrowane wiadomości na tym urządzeniu");
+                    "Set up encrypted messages on this device first");
         }
     }
 
@@ -540,7 +540,7 @@ public class ConversationService {
 
     private static void requireOwnRoster(Conversation conversation) {
         if (conversation.getKind() == ConversationKind.BOARD) {
-            throw invalid("Osoby w kanale tablicy zmieniają się razem z członkami tablicy");
+            throw invalid("A board channel's people change with the board's members");
         }
     }
 
@@ -556,7 +556,7 @@ public class ConversationService {
 
     private static void requireGroupAdmin(ConversationMember me) {
         if (me.getConversation().getKind() != ConversationKind.GROUP) {
-            throw invalid("Rozmowa prywatna nie ma ustawień grupy");
+            throw invalid("A direct conversation has no group settings");
         }
         if (!me.isAdmin()) {
             throw notAdmin();
@@ -573,10 +573,10 @@ public class ConversationService {
 
     private static GlobalException notAdmin() {
         return new GlobalException(ExceptionIdentifier.NOT_CONVERSATION_ADMIN,
-                "Tylko administrator rozmowy może to zrobić");
+                "Only a conversation admin can do that");
     }
 
     private static GlobalException userNotFound() {
-        return new GlobalException(ExceptionIdentifier.USER_NOT_FOUND, "Nie znaleziono użytkownika");
+        return new GlobalException(ExceptionIdentifier.USER_NOT_FOUND, "User not found");
     }
 }

@@ -17,7 +17,7 @@ public class ConversationAccess {
     public void requireEnabled() {
         if (!properties.enabled()) {
             throw new GlobalException(ExceptionIdentifier.MESSAGING_UNAVAILABLE,
-                    "Szyfrowane wiadomości nie są dostępne");
+                    "Encrypted messages are not available");
         }
     }
 
@@ -30,10 +30,10 @@ public class ConversationAccess {
     public CryptoDevice requireOwnDevice(User caller, Long deviceId) {
         return devices.findLive(caller, deviceId)
                 .orElseThrow(() -> new GlobalException(ExceptionIdentifier.CRYPTO_DEVICE_NOT_FOUND,
-                        "Nie znaleziono urządzenia do wiadomości"));
+                        "Messaging device not found"));
     }
 
     static GlobalException conversationNotFound() {
-        return new GlobalException(ExceptionIdentifier.CONVERSATION_NOT_FOUND, "Nie znaleziono rozmowy");
+        return new GlobalException(ExceptionIdentifier.CONVERSATION_NOT_FOUND, "Conversation not found");
     }
 }

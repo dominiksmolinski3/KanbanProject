@@ -18,11 +18,11 @@ public final class TaskLabels {
             return;
         }
         if (labels.size() > MAX_COUNT) {
-            throw invalid("Zadanie może mieć najwyżej " + MAX_COUNT + " etykiet");
+            throw invalid("A task can have at most " + MAX_COUNT + " labels");
         }
         for (String label : labels) {
             if (label == null || label.isBlank() || label.length() > MAX_LENGTH) {
-                throw invalid("Etykieta musi mieć od 1 do " + MAX_LENGTH + " znaków");
+                throw invalid("A label must be 1 to " + MAX_LENGTH + " characters");
             }
         }
     }

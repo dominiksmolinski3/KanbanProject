@@ -172,7 +172,7 @@ public class BoardInvitationService {
                 inviter, Instant.now(clock).minus(Duration.ofHours(24)));
         if (sent >= dailyLimit) {
             throw new GlobalException(ExceptionIdentifier.TOO_MANY_REQUESTS,
-                    "Wysłano już " + dailyLimit + " zaproszeń w ciągu ostatniej doby");
+                    "Already sent " + dailyLimit + " invitations in the last 24 hours");
         }
     }
 
