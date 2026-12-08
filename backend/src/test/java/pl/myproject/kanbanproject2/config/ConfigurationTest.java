@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.yaml.snakeyaml.Yaml;
 import pl.myproject.kanbanproject2.config.security.captcha.CaptchaProperties;
+import pl.myproject.kanbanproject2.config.security.ratelimit.ApiRateLimitProperties;
 import pl.myproject.kanbanproject2.config.security.ratelimit.AuthRateLimitProperties;
 import pl.myproject.kanbanproject2.config.websocket.StompRelayProperties;
 
@@ -47,6 +48,7 @@ class ConfigurationTest {
     private static final List<Class<?>> BOUND_PROPERTIES = List.of(
             AcsMailProperties.class,
             AllowedOriginsProperties.class,
+            ApiRateLimitProperties.class,
             CaptchaProperties.class,
             AuthRateLimitProperties.class,
             StompRelayProperties.class);
