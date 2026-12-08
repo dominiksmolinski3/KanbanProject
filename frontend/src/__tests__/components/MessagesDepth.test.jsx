@@ -21,7 +21,6 @@ jest.mock('../../context/messages/files', () => ({ uploadFiles: jest.fn(), downl
 jest.mock('../../services/messagesApi', () => ({
   messagesApi: {
     list: jest.fn(), update: jest.fn(), markRead: jest.fn(), typing: jest.fn(), markDelivered: jest.fn(),
-    earlierInBoard: jest.fn(), earlierWith: jest.fn(),
   },
 }));
 
@@ -84,7 +83,6 @@ beforeEach(() => {
   messagesApi.markRead.mockResolvedValue();
   messagesApi.typing.mockResolvedValue();
   messagesApi.markDelivered.mockResolvedValue();
-  messagesApi.earlierInBoard.mockResolvedValue({ messages: [], page: 0, size: 25, totalPages: 1, totalEntries: 0 });
   window.HTMLElement.prototype.scrollIntoView = jest.fn();
 });
 

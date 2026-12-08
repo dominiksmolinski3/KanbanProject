@@ -844,7 +844,6 @@
       "INVALID_ACTIVITY_REQUEST": "The activity feed could not be loaded that way.",
       "INVALID_ATTACHMENT": "That file cannot be attached.",
       "INVALID_AVATAR_FILE_TYPE": "An avatar must be a PNG, JPEG, WebP or GIF image.",
-      "INVALID_CHAT_REQUEST": "The chat history could not be loaded that way.",
       "INVALID_COMMENT_REQUEST": "The comments could not be loaded that way.",
       "INVALID_CREDENTIALS": "Incorrect email or password.",
       "INVALID_FLOW_REQUEST": "The flow metrics could not be worked out for that choice.",
@@ -1065,11 +1064,6 @@
     },
     "board": {
       "untitled": "Board channel"
-    },
-    "earlier": {
-      "title": "Earlier messages (not encrypted)",
-      "hint": "Sent before this chat was encrypted. They are deleted automatically after a while.",
-      "older": "Show older"
     },
     "dock": {
       "open": "Open messages",

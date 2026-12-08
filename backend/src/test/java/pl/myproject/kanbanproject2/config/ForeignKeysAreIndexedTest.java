@@ -41,7 +41,7 @@ class ForeignKeysAreIndexedTest {
         assertThat(schema.foreignKeys())
                 .contains(new Column("task", "column_id"),
                           new Column("task_activity", "actor_id"),
-                          new Column("chat_messages", "board_id"))
+                          new Column("task_comments", "task_id"))
                 .hasSizeGreaterThan(15);
 
         assertThat(schema.indexedLeadingColumns())

@@ -4,7 +4,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import pl.myproject.kanbanproject2.board.TenancyFixtures;
-import pl.myproject.kanbanproject2.chat.ChatRepository;
 import pl.myproject.kanbanproject2.exception.ExceptionIdentifier;
 import pl.myproject.kanbanproject2.exception.GlobalException;
 import pl.myproject.kanbanproject2.task.TaskRepository;
@@ -32,7 +31,7 @@ class UserServiceWipStatusTest {
         caller.setId(USER_ID);
         taskRepository = mock(TaskRepository.class);
         userService = new UserService(userRepository, new UserMapper(), taskRepository,
-                tenant.boardService(), mock(ChatRepository.class), event -> { });
+                tenant.boardService(), event -> { });
     }
 
     @Test

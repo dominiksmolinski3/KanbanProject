@@ -32,8 +32,6 @@ public enum ExceptionIdentifier {
 
     INVALID_ACTIVITY_REQUEST(BAD_REQUEST, "The activity feed cannot be paged as asked"),
 
-    INVALID_CHAT_REQUEST(BAD_REQUEST, "The chat history cannot be paged as asked"),
-
     INVALID_COMMENT_REQUEST(BAD_REQUEST, "The comment thread cannot be paged as asked"),
 
     COMMENT_NOT_FOUND(NOT_FOUND, "Comment not found"),

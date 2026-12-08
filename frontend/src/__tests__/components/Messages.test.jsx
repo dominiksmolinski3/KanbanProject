@@ -24,7 +24,7 @@ jest.mock('../../services/messagesApi', () => ({
   messagesApi: {
     list: jest.fn(), create: jest.fn(), contacts: jest.fn(), lookup: jest.fn(), update: jest.fn(),
     addMembers: jest.fn(), setRole: jest.fn(), removeMember: jest.fn(), accept: jest.fn(), markRead: jest.fn(),
-    typing: jest.fn(), block: jest.fn(), markDelivered: jest.fn(), earlierInBoard: jest.fn(), earlierWith: jest.fn(),
+    typing: jest.fn(), block: jest.fn(), markDelivered: jest.fn(),
   },
 }));
 
@@ -51,8 +51,6 @@ const channel = conversation(10, 'BOARD', [ania, bartek, member(11, 'Viola', { r
   { boardId: 4, boardName: 'Website relaunch', unread: 4 });
 const viewing = conversation(12, 'BOARD', [member(13, 'Olga', { role: 'ADMIN' }), ania],
   { boardId: 5, boardName: 'Read only board', me: me({ role: 'VIEWER' }) });
-const earlier = (entries, extra = {}) => ({ messages: entries, page: 0, size: 25, totalPages: 1,
-  totalEntries: entries.length, ...extra });
 
 const text = (seq, id, senderId, value, extra = {}) => ({
   conversationId: 5, seq, id, senderId, sentAt: '2026-11-19T10:00:00Z', kind: 'text', text: value, replyTo: null,
@@ -99,8 +97,6 @@ beforeEach(() => {
   messagesApi.markRead.mockResolvedValue();
   messagesApi.typing.mockResolvedValue();
   messagesApi.markDelivered.mockResolvedValue();
-  messagesApi.earlierInBoard.mockResolvedValue(earlier([]));
-  messagesApi.earlierWith.mockResolvedValue(earlier([]));
   window.HTMLElement.prototype.scrollIntoView = jest.fn();
 });
 
@@ -575,72 +571,6 @@ describe('board channels', () => {
 
     expect(within(panel).queryByLabelText('messages.settings.history')).not.toBeInTheDocument();
     expect(within(panel).getByLabelText('messages.details.muted')).toBeInTheDocument();
-  });
-});
-
-describe('earlier messages', () => {
-  const old = (id, content, sender = 'ann@example.com') => ({ id, type: 'CHAT', content, sender, boardId: 4,
-    recipientId: null, timestamp: '2026-10-01T12:00:00Z' });
-
-  test('a board channel offers its plaintext history, newest last, and pages back through it', async () => {
-    messagesApi.list.mockResolvedValue([channel]);
-    messagesApi.earlierInBoard.mockImplementation(async (boardId, page) => (page === 0
-      ? earlier([old(2, 'second'), old(1, 'first')], { totalPages: 2, totalEntries: 3 })
-      : earlier([old(0, 'zeroth')], { page: 1, totalPages: 2, totalEntries: 3 })));
-    renderMessages(fakeMessenger(), 10);
-
-    const toggle = await screen.findByRole('button', { name: 'messages.earlier.title' });
-    expect(screen.queryByText('second')).not.toBeInTheDocument();
-    fireEvent.click(toggle);
-
-    expect(await screen.findByText('second')).toBeInTheDocument();
-    const rows = screen.getAllByText(/first|second/);
-    expect(rows.map((row) => row.textContent)).toEqual(['first', 'second']);
-    expect(screen.getByText('messages.earlier.hint')).toBeInTheDocument();
-    expect(messagesApi.earlierInBoard).toHaveBeenCalledWith(4, 0);
-
-    fireEvent.click(screen.getByRole('button', { name: 'messages.earlier.older' }));
-    expect(await screen.findByText('zeroth')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'messages.earlier.older' })).not.toBeInTheDocument();
-  });
-
-  test('a direct conversation reads the old thread with that person by id', async () => {
-    messagesApi.earlierWith.mockResolvedValue(earlier([old(5, 'psst', 'bob@example.com')]));
-    renderMessages(fakeMessenger(), 5);
-
-    fireEvent.click(await screen.findByRole('button', { name: 'messages.earlier.title' }));
-
-    expect(await screen.findByText('psst')).toBeInTheDocument();
-    expect(messagesApi.earlierWith).toHaveBeenCalledWith(2, 0);
-  });
-
-  test('says nothing when there is nothing from before', async () => {
-    messagesApi.list.mockResolvedValue([channel]);
-    renderMessages(fakeMessenger(), 10);
-
-    await screen.findByLabelText('messages.composer.label');
-    await waitFor(() => expect(messagesApi.earlierInBoard).toHaveBeenCalled());
-    expect(screen.queryByRole('button', { name: 'messages.earlier.title' })).not.toBeInTheDocument();
-  });
-
-  test('says nothing once the old history has been dropped from the server', async () => {
-    messagesApi.list.mockResolvedValue([channel]);
-    messagesApi.earlierInBoard.mockRejectedValue(new Error('gone'));
-    renderMessages(fakeMessenger(), 10);
-
-    await screen.findByLabelText('messages.composer.label');
-    await waitFor(() => expect(messagesApi.earlierInBoard).toHaveBeenCalled());
-    expect(screen.queryByRole('button', { name: 'messages.earlier.title' })).not.toBeInTheDocument();
-  });
-
-  test('groups have no old history to offer', async () => {
-    messagesApi.list.mockResolvedValue([group]);
-    renderMessages(fakeMessenger(), 6);
-
-    await screen.findByLabelText('messages.composer.label');
-    expect(messagesApi.earlierInBoard).not.toHaveBeenCalled();
-    expect(messagesApi.earlierWith).not.toHaveBeenCalled();
-    expect(screen.queryByRole('button', { name: 'messages.earlier.title' })).not.toBeInTheDocument();
   });
 });
 

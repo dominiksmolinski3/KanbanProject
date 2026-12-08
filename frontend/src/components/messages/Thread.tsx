@@ -6,7 +6,6 @@ import type { ArchivedMessage } from '../../crypto/engine';
 import Icon from '../Icon';
 import Composer, { type Draft, type Outgoing } from './Composer';
 import ConversationDetails from './ConversationDetails';
-import EarlierMessages from './EarlierMessages';
 import MessageRow, { type DeliveryStatus } from './MessageRow';
 import ThreadPanel from './ThreadPanel';
 import { conversationTitle, others } from './conversationTitle';
@@ -162,7 +161,6 @@ export default function Thread({ variant = 'page' }: { variant?: 'page' | 'dock'
         {threadState === 'removed' && <p className="thread-state">{t('messages.thread.removed')}</p>}
         {threadState === 'failed' && <p className="thread-state messages-error">{t('messages.thread.failed')}</p>}
 
-        <EarlierMessages conversation={conversation} userId={userId} />
         <ol className="message-list" role="log" aria-live="polite" aria-label={t('messages.thread.log')}>
           {threadState === 'loading' && !messages.length && <li className="message-notice">{t('app.loading')}</li>}
           {threadState !== 'loading' && !messages.length && <li className="message-notice">{t('messages.thread.none')}</li>}

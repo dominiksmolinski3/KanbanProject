@@ -844,7 +844,6 @@
       "INVALID_ACTIVITY_REQUEST": "Nie można wczytać historii aktywności w ten sposób.",
       "INVALID_ATTACHMENT": "Tego pliku nie można załączyć.",
       "INVALID_AVATAR_FILE_TYPE": "Awatar musi być obrazem PNG, JPEG, WebP lub GIF.",
-      "INVALID_CHAT_REQUEST": "Nie można wczytać historii czatu w ten sposób.",
       "INVALID_COMMENT_REQUEST": "Nie można wczytać komentarzy w ten sposób.",
       "INVALID_CREDENTIALS": "Nieprawidłowy e-mail lub hasło.",
       "INVALID_FLOW_REQUEST": "Nie można obliczyć metryk przepływu dla tego wyboru.",
@@ -1065,11 +1064,6 @@
     },
     "board": {
       "untitled": "Kanał tablicy"
-    },
-    "earlier": {
-      "title": "Wcześniejsze wiadomości (niezaszyfrowane)",
-      "hint": "Wysłane, zanim ten czat został zaszyfrowany. Po pewnym czasie są usuwane automatycznie.",
-      "older": "Pokaż starsze"
     },
     "dock": {
       "open": "Otwórz wiadomości",

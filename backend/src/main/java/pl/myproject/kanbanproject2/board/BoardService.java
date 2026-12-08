@@ -6,7 +6,6 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import pl.myproject.kanbanproject2.board.event.BoardsChanged;
 import pl.myproject.kanbanproject2.board.invitation.BoardInvitationRepository;
-import pl.myproject.kanbanproject2.chat.ChatRepository;
 import pl.myproject.kanbanproject2.exception.ExceptionIdentifier;
 import pl.myproject.kanbanproject2.exception.GlobalException;
 import pl.myproject.kanbanproject2.layout.column.BoardColumn;
@@ -56,7 +55,6 @@ public class BoardService {
     private final UserRepository userRepository;
     private final BoardInvitationRepository invitationRepository;
     private final TaskActivityRepository activityRepository;
-    private final ChatRepository chatRepository;
     private final BoardMapper boardMapper;
     private final ApplicationEventPublisher events;
 
@@ -220,7 +218,6 @@ public class BoardService {
         }
         // One statement per table, and before the tasks go: these rows can number in the thousands and some point at a task.
         activityRepository.deleteAllOn(board);
-        chatRepository.deleteAllOn(board);
         invitationRepository.deleteAllOn(board);
         taskRepository.deleteAll(tasks);
 

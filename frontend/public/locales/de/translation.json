@@ -844,7 +844,6 @@
       "INVALID_ACTIVITY_REQUEST": "Der Aktivitätsverlauf kann so nicht geladen werden.",
       "INVALID_ATTACHMENT": "Diese Datei kann nicht angehängt werden.",
       "INVALID_AVATAR_FILE_TYPE": "Ein Avatar muss ein PNG-, JPEG-, WebP- oder GIF-Bild sein.",
-      "INVALID_CHAT_REQUEST": "Der Chatverlauf kann so nicht geladen werden.",
       "INVALID_COMMENT_REQUEST": "Die Kommentare können so nicht geladen werden.",
       "INVALID_CREDENTIALS": "E-Mail-Adresse oder Passwort ist falsch.",
       "INVALID_FLOW_REQUEST": "Die Flussmetriken können für diese Auswahl nicht berechnet werden.",
@@ -1065,11 +1064,6 @@
     },
     "board": {
       "untitled": "Board-Kanal"
-    },
-    "earlier": {
-      "title": "Frühere Nachrichten (nicht verschlüsselt)",
-      "hint": "Gesendet, bevor dieser Chat verschlüsselt wurde. Sie werden nach einiger Zeit automatisch gelöscht.",
-      "older": "Ältere anzeigen"
     },
     "dock": {
       "open": "Nachrichten öffnen",

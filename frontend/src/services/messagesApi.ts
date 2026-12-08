@@ -2,7 +2,6 @@ import { deleteChecked, getJson, patchJson, postJson, postVoid, putJson, querySt
 import { apiError } from './apiError';
 import type { DirectoryMember, ServerMessage } from '../crypto/engine';
 import type { KeyLogEntry } from '../crypto/keyLog';
-import type { ChatMessageResults } from '../types/api';
 
 const API_BASE_URL = '/api';
 const CONVERSATIONS = `${API_BASE_URL}/conversations`;
@@ -111,8 +110,6 @@ export interface NewConversation {
 
 export const MESSAGE_PAGE = 100;
 
-export const EARLIER_PAGE = 25;
-
 const conversation = (id: number) => `${CONVERSATIONS}/${id}`;
 
 export const messagesApi = {
@@ -165,12 +162,6 @@ export const messagesApi = {
 
   keyLog: (userId: number, after: number) =>
     getJson<KeyLogEntry[]>(`${API_BASE_URL}/crypto/users/${userId}/key-log?${queryString({ after })}`),
-
-  earlierInBoard: (boardId: number, page = 0) =>
-    getJson<ChatMessageResults>(`${API_BASE_URL}/chat?${queryString({ boardId, page, size: EARLIER_PAGE })}`),
-
-  earlierWith: (userId: number, page = 0) =>
-    getJson<ChatMessageResults>(`${API_BASE_URL}/chat/direct/${userId}?${queryString({ page, size: EARLIER_PAGE })}`),
 
   uploadBlob: async (id: number, bytes: Uint8Array) => {
     const form = new FormData();

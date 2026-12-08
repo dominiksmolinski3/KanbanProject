@@ -850,7 +850,6 @@
             "INVALID_ACTIVITY_REQUEST": "Impossibile caricare le attività in questo modo.",
             "INVALID_ATTACHMENT": "Questo file non può essere allegato.",
             "INVALID_AVATAR_FILE_TYPE": "L'avatar deve essere un'immagine PNG, JPEG, WebP o GIF.",
-            "INVALID_CHAT_REQUEST": "Impossibile caricare la cronologia della chat in questo modo.",
             "INVALID_COMMENT_REQUEST": "Impossibile caricare i commenti in questo modo.",
             "INVALID_CREDENTIALS": "Email o password non corretti.",
             "INVALID_FLOW_REQUEST": "Impossibile calcolare le metriche di flusso per questa scelta.",
@@ -1065,11 +1064,6 @@
         },
         "board": {
             "untitled": "Canale della bacheca"
-        },
-        "earlier": {
-            "title": "Messaggi precedenti (non crittografati)",
-            "hint": "Inviati prima che questa chat fosse crittografata. Vengono eliminati automaticamente dopo un po'.",
-            "older": "Mostra i più vecchi"
         },
         "dock": {
             "open": "Apri i messaggi",

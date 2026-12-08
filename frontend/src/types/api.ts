@@ -4,7 +4,6 @@ export type BoardRole = 'MEMBER' | 'VIEWER';
 export type InvitationStatus = 'PENDING' | 'ACCEPTED' | 'DECLINED' | 'REVOKED';
 export type TaskActivityType =
   | 'CREATED' | 'MOVED' | 'ASSIGNED' | 'UNASSIGNED' | 'COMPLETED' | 'REOPENED' | 'DELETED' | 'COMMENTED';
-export type MessageType = 'CHAT' | 'JOIN' | 'LEAVE' | 'PRIVATE' | 'NOTIFICATION';
 
 export interface Task {
   id: Id;
@@ -142,16 +141,6 @@ export interface TaskActivity {
   occurredAt: string;
 }
 
-export interface ChatMessage {
-  id: Id;
-  type: MessageType;
-  content: string;
-  sender: string;
-  boardId: Id | null;
-  recipientId: string | null;
-  timestamp: string;
-}
-
 export interface ActiveDevice {
   id: number;
   ipAddress: string | null;
@@ -214,10 +203,5 @@ export interface TaskActivityResults extends PageInfo {
 
 export interface TaskCommentResults extends PageInfo {
   comments: TaskComment[];
-  totalEntries: number;
-}
-
-export interface ChatMessageResults extends PageInfo {
-  messages: ChatMessage[];
   totalEntries: number;
 }

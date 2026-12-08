@@ -850,7 +850,6 @@
             "INVALID_ACTIVITY_REQUEST": "No se puede cargar la actividad de esa forma.",
             "INVALID_ATTACHMENT": "Ese archivo no se puede adjuntar.",
             "INVALID_AVATAR_FILE_TYPE": "El avatar debe ser una imagen PNG, JPEG, WebP o GIF.",
-            "INVALID_CHAT_REQUEST": "No se puede cargar el historial del chat de esa forma.",
             "INVALID_COMMENT_REQUEST": "No se pueden cargar los comentarios de esa forma.",
             "INVALID_CREDENTIALS": "Correo o contraseña incorrectos.",
             "INVALID_FLOW_REQUEST": "No se pueden calcular las métricas de flujo para esa selección.",
@@ -1065,11 +1064,6 @@
         },
         "board": {
             "untitled": "Canal del tablero"
-        },
-        "earlier": {
-            "title": "Mensajes anteriores (sin cifrar)",
-            "hint": "Enviados antes de que este chat se cifrara. Se eliminan automáticamente pasado un tiempo.",
-            "older": "Mostrar anteriores"
         },
         "dock": {
             "open": "Abrir mensajes",

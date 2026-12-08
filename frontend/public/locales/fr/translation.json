@@ -850,7 +850,6 @@
             "INVALID_ACTIVITY_REQUEST": "Le fil d'activité ne peut pas être chargé ainsi.",
             "INVALID_ATTACHMENT": "Ce fichier ne peut pas être joint.",
             "INVALID_AVATAR_FILE_TYPE": "Un avatar doit être une image PNG, JPEG, WebP ou GIF.",
-            "INVALID_CHAT_REQUEST": "L'historique du chat ne peut pas être chargé ainsi.",
             "INVALID_COMMENT_REQUEST": "Les commentaires ne peuvent pas être chargés ainsi.",
             "INVALID_CREDENTIALS": "E-mail ou mot de passe incorrect.",
             "INVALID_FLOW_REQUEST": "Les indicateurs de flux ne peuvent pas être calculés pour ce choix.",
@@ -1065,11 +1064,6 @@
         },
         "board": {
             "untitled": "Canal du tableau"
-        },
-        "earlier": {
-            "title": "Messages antérieurs (non chiffrés)",
-            "hint": "Envoyés avant que ce chat soit chiffré. Ils sont supprimés automatiquement au bout d'un certain temps.",
-            "older": "Afficher les plus anciens"
         },
         "dock": {
             "open": "Ouvrir les messages",
