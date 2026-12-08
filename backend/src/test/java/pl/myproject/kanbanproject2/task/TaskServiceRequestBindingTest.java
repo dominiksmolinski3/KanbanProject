@@ -51,6 +51,7 @@ class TaskServiceRequestBindingTest {
         board = tenant.board();
         taskRepository = Mockito.mock(TaskRepository.class);
         columnRepository = Mockito.mock(ColumnRepository.class);
+        when(columnRepository.lockAgainstDelete(any())).thenAnswer(call -> Optional.of(call.getArgument(0)));
         rowRepository = Mockito.mock(RowRepository.class);
         historyRepository = Mockito.mock(TaskColumnHistoryRepository.class);
 

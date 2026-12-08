@@ -61,6 +61,9 @@ public class TaskService {
         TaskLabels.requireValid(request.labels());
         var column = request.column() != null ? findColumn(caller, board, request.column().id()) : null;
         var row = request.row() != null ? findRow(caller, board, request.row().id()) : null;
+        if (column != null) {
+            requireColumnStillThere(column);
+        }
 
         var task = new Task();
         task.setBoard(board);
@@ -233,11 +236,15 @@ public class TaskService {
             return;
         }
 
-        task.setColumn(newColumn);
-        if (newColumn != null) {
-            saveTaskColumnHistory(task, newColumn);
-            activityRecorder.moved(caller, task, newColumn.getName());
+        if (newColumn == null) {
+            task.setColumn(null);
+            return;
         }
+
+        requireColumnStillThere(newColumn);
+        task.setColumn(newColumn);
+        saveTaskColumnHistory(task, newColumn);
+        activityRecorder.moved(caller, task, newColumn.getName());
     }
 
     private void applyDeadline(Task task, Instant deadline) {
@@ -502,6 +509,12 @@ public class TaskService {
             throw taskNotFound(id);
         }
         return task;
+    }
+
+    private void requireColumnStillThere(BoardColumn column) {
+        if (columnRepository.lockAgainstDelete(column.getId()).isEmpty()) {
+            throw columnNotFound(column.getId());
+        }
     }
 
     private BoardColumn findColumn(User caller, Board board, Integer id) {
