@@ -606,6 +606,15 @@
           "submit": "Collega il dispositivo",
           "notReady": "I messaggi cifrati devono funzionare in questo browser prima che possa collegare un altro dispositivo."
         },
+        "historyBackup": {
+          "title": "Backup della cronologia dei messaggi",
+          "body": "Conserva una copia cifrata dei tuoi messaggi sul server, così un browser aggiunto in seguito può mostrare ciò che è stato detto prima. La copia è chiusa con la tua chiave di messaggistica, che non lascia mai i tuoi browser. I messaggi a tempo non vengono mai inclusi. Chi gestisce questo server potrebbe provare a indovinare un PIN breve, quindi il backup resta disattivato finché non lo attivi.",
+          "enable": "Attiva il backup della cronologia",
+          "disable": "Disattiva il backup della cronologia",
+          "on": "Il backup della cronologia è attivo. Ultimo salvataggio: {{when}}.",
+          "failed": "Impossibile modificare il backup della cronologia. Riprova.",
+          "confirmOff": "Disattivare il backup della cronologia? La copia sul server verrà eliminata; i messaggi nei tuoi browser restano."
+        },
         "push": {
           "title": "Notifiche",
           "body": "Ricevi un avviso quando arriva un nuovo messaggio con questo browser chiuso. L’avviso dice solo che c’è un nuovo messaggio; il contenuto non viene mai inviato al servizio di notifica.",
@@ -906,6 +915,9 @@
             "WRONG_PASSWORD": "La password attuale non è corretta.",
             "DEVICE_LINK_NOT_FOUND": "Questo codice di collegamento è scaduto o non esiste. Ricomincia sul nuovo dispositivo.",
             "DEVICE_LINK_ANSWERED": "Questo codice di collegamento è già stato approvato.",
+            "HISTORY_BACKUP_NOT_FOUND": "Questo account non ha ancora un backup della cronologia dei messaggi.",
+            "HISTORY_BACKUP_CONFLICT": "Un altro dispositivo ha salvato il backup della cronologia nello stesso momento. Riprova.",
+            "HISTORY_BACKUP_TOO_LARGE": "Il backup della cronologia dei messaggi supera i 10 MB.",
             "PUSH_NOT_CONFIGURED": "Le notifiche non sono configurate su questo server.",
             "INVALID_PUSH_ENDPOINT": "Questo browser ha fornito un indirizzo per le notifiche che non è accettato."
         }

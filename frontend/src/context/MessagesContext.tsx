@@ -68,6 +68,7 @@ export interface MessagesValue {
   typing: number[];
   mentioned: number[];
   search: (query: string) => Promise<ArchivedMessage[]>;
+  reloadArchive: () => Promise<void>;
   download: (file: FileRef) => Promise<Blob>;
   send: (text: string, replyTo: string | null, extras?: SendExtras) => Promise<void>;
   edit: (target: string, text: string) => Promise<void>;
@@ -297,6 +298,13 @@ export function MessagesProvider({ children, messenger: given, initialConversati
     conversationsRef.current.filter((each) => each.me.state === 'ACTIVE').map((each) => each.id), SEARCH_LIMIT),
   [messenger]);
 
+  const reloadArchive = useCallback(async () => {
+    await Promise.all([...loaded.current].map(async (conversationId) => {
+      const items = await messenger.history(conversationId, Infinity, ARCHIVE_PAGE).catch(() => []);
+      dispatch({ type: 'merge', conversationId, items });
+    }));
+  }, [messenger]);
+
   const download = useCallback(async (file: FileRef) => {
     const conversation = conversationsRef.current.find((each) => each.id === selectedRef.current);
     if (!conversation) throw new Error('No conversation is open');
@@ -314,6 +322,7 @@ export function MessagesProvider({ children, messenger: given, initialConversati
     userId,
     mentioned,
     search,
+    reloadArchive,
     conversations,
     loading: enabled && list.isPending,
     unread,

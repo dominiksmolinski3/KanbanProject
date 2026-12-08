@@ -71,7 +71,8 @@ class CryptoControllerHttpTest {
     void statusCarriesKeysAsBase64() throws Exception {
         when(service.status(caller)).thenReturn(new CryptoStatusDto(true,
                 new IdentityKeyDto(new byte[]{1, 2, 3}, AT, false), new PinStatusDto(true, true, 7),
-                List.of(new CryptoDeviceDto(3L, 12L, new byte[]{4}, "Firefox", AT, AT, 100))));
+                List.of(new CryptoDeviceDto(3L, 12L, new byte[]{4}, "Firefox", AT, AT, 100)),
+                new HistoryBackupDto(2, 512, AT)));
 
         mvc.perform(get("/crypto/status"))
                 .andExpect(status().isOk())
@@ -82,7 +83,9 @@ class CryptoControllerHttpTest {
                 .andExpect(jsonPath("$.devices[0].label").value("Firefox"))
                 .andExpect(jsonPath("$.devices[0].sessionId").value(12))
                 .andExpect(jsonPath("$.devices[0].signatureKey").value("BA=="))
-                .andExpect(jsonPath("$.devices[0].keyPackages").value(100));
+                .andExpect(jsonPath("$.devices[0].keyPackages").value(100))
+                .andExpect(jsonPath("$.historyBackup.version").value(2))
+                .andExpect(jsonPath("$.historyBackup.sizeBytes").value(512));
     }
 
     @Test

@@ -606,6 +606,15 @@
           "submit": "Lier l’appareil",
           "notReady": "Les messages chiffrés doivent fonctionner dans ce navigateur avant qu’il puisse lier un autre appareil."
         },
+        "historyBackup": {
+          "title": "Sauvegarde de l’historique des messages",
+          "body": "Conservez une copie chiffrée de vos messages sur le serveur, pour qu’un navigateur ajouté plus tard puisse afficher ce qui a été dit avant. La copie est verrouillée par votre clé de messagerie, qui ne quitte jamais vos navigateurs. Les messages éphémères n’y figurent jamais. L’opérateur de ce serveur pourrait tenter de deviner un code PIN court ; la sauvegarde reste donc désactivée tant que vous ne l’activez pas.",
+          "enable": "Activer la sauvegarde de l’historique",
+          "disable": "Désactiver la sauvegarde de l’historique",
+          "on": "La sauvegarde de l’historique est activée. Dernier enregistrement : {{when}}.",
+          "failed": "Impossible de modifier la sauvegarde de l’historique. Réessayez.",
+          "confirmOff": "Désactiver la sauvegarde de l’historique ? La copie sur le serveur sera supprimée ; les messages de vos navigateurs restent."
+        },
         "push": {
           "title": "Notifications",
           "body": "Recevez un avis à l’arrivée d’un nouveau message alors que ce navigateur est fermé. L’avis indique seulement qu’il y a un nouveau message ; son contenu n’est jamais envoyé au service de notification.",
@@ -906,6 +915,9 @@
             "WRONG_PASSWORD": "Le mot de passe actuel n'est pas correct.",
             "DEVICE_LINK_NOT_FOUND": "Ce code de liaison a expiré ou n’existe pas. Recommencez sur le nouvel appareil.",
             "DEVICE_LINK_ANSWERED": "Ce code de liaison a déjà été approuvé.",
+            "HISTORY_BACKUP_NOT_FOUND": "Ce compte n’a pas encore de sauvegarde de l’historique des messages.",
+            "HISTORY_BACKUP_CONFLICT": "Un autre appareil a enregistré la sauvegarde de l’historique au même moment. Réessayez.",
+            "HISTORY_BACKUP_TOO_LARGE": "La sauvegarde de l’historique des messages dépasse 10 Mo.",
             "PUSH_NOT_CONFIGURED": "Les notifications ne sont pas configurées sur ce serveur.",
             "INVALID_PUSH_ENDPOINT": "Ce navigateur a fourni une adresse de notification qui n’est pas acceptée."
         }

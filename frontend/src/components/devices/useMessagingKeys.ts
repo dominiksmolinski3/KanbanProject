@@ -5,6 +5,8 @@ import { deviceVault } from '../../crypto/client';
 import { attachThisBrowser } from '../../crypto/attach';
 import { ONE_TIME_PACKAGES, REFILL_BELOW } from '../../crypto/constants';
 import { addMlDsaKey } from './messagingFlows';
+import { stopHistoryBackup, syncHistoryBackup } from './historyBackupSync';
+import { messagesApi } from '../../services/messagesApi';
 import { readLocalDevice, wipeLocalKeys } from '../../crypto/keyStore';
 import { cryptoApi, type MessagingDevice } from '../../services/cryptoApi';
 import { getSessionId } from '../../services/session';
@@ -141,6 +143,21 @@ export function useMessagingKeys() {
       .catch((error) => console.warn('[Messaging] Could not add the ML-DSA identity key:', (error as Error).message));
   }, [state, identityType, devices, refresh]);
 
+  const startHistoryBackup = useCallback(async () => {
+    if (!user || !thisDevice) throw new Error(t('devices.messaging.errors.generic'));
+    const conversationIds = (await messagesApi.list())
+      .filter((conversation) => conversation.me.state === 'ACTIVE')
+      .map((conversation) => conversation.id);
+    await syncHistoryBackup({ userId: user.id, deviceId: thisDevice.id, conversationIds, save: true });
+    await refresh();
+  }, [user, thisDevice, t, refresh]);
+
+  const endHistoryBackup = useCallback(async () => {
+    if (!user || !thisDevice) throw new Error(t('devices.messaging.errors.generic'));
+    await stopHistoryBackup(user.id, thisDevice.id);
+    await refresh();
+  }, [user, thisDevice, t, refresh]);
+
   const keyForSession = useCallback(
     (sessionId: number): MessagingDevice | undefined => devices.find((device) => device.sessionId === sessionId),
     [devices],
@@ -154,6 +171,9 @@ export function useMessagingKeys() {
     thisDevice,
     identity: status.data?.identity ?? null,
     pin: status.data?.pin ?? null,
+    historyBackup: status.data?.historyBackup ?? null,
+    startHistoryBackup,
+    stopHistoryBackup: endHistoryBackup,
     signedOutDevices,
     keyForSession,
     registerBrowser,

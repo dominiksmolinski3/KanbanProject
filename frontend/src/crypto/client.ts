@@ -17,7 +17,7 @@ const OPERATIONS: Record<VaultOperation, true> = {
   discardCommit: true, acceptWelcome: true, receiveMessages: true, encryptPayload: true, recordSent: true,
   readArchive: true, historyFor: true, credentialsOf: true, addNotices: true, dropConversation: true, pins: true,
   checkContacts: true, setVerified: true, wipeMessages: true, search: true, beginLink: true, sealIdentityForLink: true,
-  completeLink: true,
+  completeLink: true, exportHistory: true, importHistory: true,
 };
 
 export type WorkerClient = Remote<WorkerOperations>;

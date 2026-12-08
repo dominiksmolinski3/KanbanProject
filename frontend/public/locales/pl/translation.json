@@ -606,6 +606,15 @@
         "submit": "Połącz urządzenie",
         "notReady": "Aby połączyć inne urządzenie, szyfrowane wiadomości muszą najpierw działać w tej przeglądarce."
       },
+      "historyBackup": {
+        "title": "Kopia historii wiadomości",
+        "body": "Przechowuj zaszyfrowaną kopię wiadomości na serwerze, aby przeglądarka dodana później mogła pokazać wcześniejsze rozmowy. Kopia jest zamknięta Twoim kluczem wiadomości, który nigdy nie opuszcza Twoich przeglądarek. Znikające wiadomości nigdy nie trafiają do kopii. Administrator tego serwera mógłby próbować odgadnąć krótki PIN, dlatego kopia jest wyłączona, dopóki jej nie włączysz.",
+        "enable": "Włącz kopię historii",
+        "disable": "Wyłącz kopię historii",
+        "on": "Kopia historii jest włączona. Ostatni zapis: {{when}}.",
+        "failed": "Nie udało się zmienić kopii historii. Spróbuj ponownie.",
+        "confirmOff": "Wyłączyć kopię historii? Kopia na serwerze zostanie usunięta; wiadomości w Twoich przeglądarkach zostaną."
+      },
       "push": {
         "title": "Powiadomienia",
         "body": "Dostawaj powiadomienie o nowej wiadomości, gdy ta przeglądarka jest zamknięta. Powiadomienie mówi tylko, że jest nowa wiadomość; jej treść nigdy nie trafia do usługi powiadomień.",
@@ -906,6 +915,9 @@
       "MESSAGE_TOO_LARGE": "Wiadomość jest za długa.",
       "DEVICE_LINK_NOT_FOUND": "Ten kod połączenia wygasł lub nie istnieje. Zacznij od nowa na nowym urządzeniu.",
       "DEVICE_LINK_ANSWERED": "Ten kod połączenia został już zatwierdzony.",
+      "HISTORY_BACKUP_NOT_FOUND": "To konto nie ma jeszcze kopii historii wiadomości.",
+      "HISTORY_BACKUP_CONFLICT": "Inne urządzenie zapisało kopię historii w tej samej chwili. Spróbuj ponownie.",
+      "HISTORY_BACKUP_TOO_LARGE": "Kopia historii wiadomości jest większa niż 10 MB.",
       "PUSH_NOT_CONFIGURED": "Powiadomienia nie są skonfigurowane na tym serwerze.",
       "INVALID_PUSH_ENDPOINT": "Ta przeglądarka podała adres powiadomień, który nie jest akceptowany."
     }

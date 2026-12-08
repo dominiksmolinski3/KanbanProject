@@ -43,6 +43,7 @@ class CryptoKeyServiceTest {
     private KeyPackageRepository keyPackages;
     private RefreshTokenRepository sessions;
     private KeyDirectory keyDirectory;
+    private HistoryBackupRepository historyBackups;
     private CryptoKeyService service;
     private User caller;
     private Ed25519TestKeys identityKeys;
@@ -53,7 +54,7 @@ class CryptoKeyServiceTest {
                 Clock.fixed(NOW, ZoneOffset.UTC));
         return new CryptoKeyService(properties, identities, pins, devices, keyPackages, sessions, pinService,
                 new IdentityKeyMapper(), new IdentityBackupMapper(), new CryptoDeviceMapper(), keyDirectory,
-                Clock.fixed(NOW, ZoneOffset.UTC));
+                historyBackups, Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
     @BeforeEach
@@ -64,6 +65,7 @@ class CryptoKeyServiceTest {
         devices = mock(CryptoDeviceRepository.class);
         keyPackages = mock(KeyPackageRepository.class);
         sessions = mock(RefreshTokenRepository.class);
+        historyBackups = mock(HistoryBackupRepository.class);
         service = serviceWith(true);
         caller = new User("someone", "someone@example.test", "hashed");
         caller.setId(7);
@@ -116,8 +118,8 @@ class CryptoKeyServiceTest {
         @Test
         @DisplayName("the status says so without reading anything")
         void statusSaysOff() {
-            assertThat(service.status(caller)).isEqualTo(new CryptoStatusDto(false, null, null, List.of()));
-            verifyNoInteractions(identities, devices, keyPackages, sessions, pins);
+            assertThat(service.status(caller)).isEqualTo(new CryptoStatusDto(false, null, null, List.of(), null));
+            verifyNoInteractions(identities, devices, keyPackages, sessions, pins, historyBackups);
         }
 
         @Test
@@ -179,7 +181,19 @@ class CryptoKeyServiceTest {
 
             assertThat(status.identity()).isNull();
             assertThat(status.devices()).isEmpty();
+            assertThat(status.historyBackup()).isNull();
             verifyNoInteractions(keyPackages, sessions);
+        }
+
+        @Test
+        @DisplayName("a saved history backup shows its version, size and time")
+        void showsTheHistoryBackup() {
+            when(identities.findById(7)).thenReturn(Optional.of(storedIdentity(null)));
+            when(pins.findById(7)).thenReturn(Optional.empty());
+            when(devices.findLiveFor(caller)).thenReturn(List.of());
+            when(historyBackups.findById(7)).thenReturn(Optional.of(new HistoryBackup(7, "history-backups/7/a", 42, NOW)));
+
+            assertThat(service.status(caller).historyBackup()).isEqualTo(new HistoryBackupDto(1, 42, NOW));
         }
 
         private KeyPackageRepository.DeviceKeyPackageCount count(Long deviceId, long available) {
@@ -234,12 +248,14 @@ class CryptoKeyServiceTest {
         }
 
         @Test
-        @DisplayName("starting over replaces the key, revokes every device and drops the PIN")
+        @DisplayName("starting over replaces the key, revokes every device and drops the PIN and history backup")
         void replacingRevokesEverything() {
             IdentityKey stored = storedIdentity(new byte[]{9});
             IdentityPin pin = new IdentityPin(caller, new byte[1], new byte[32], NOW);
             when(identities.findById(7)).thenReturn(Optional.of(stored));
             when(pins.findById(7)).thenReturn(Optional.of(pin));
+            HistoryBackup backup = new HistoryBackup(7, "history-backups/7/a", 42, NOW);
+            when(historyBackups.findById(7)).thenReturn(Optional.of(backup));
             byte[] newKey = Ed25519TestKeys.generate().publicKey();
 
             IdentityKeyDto replaced = service.replaceIdentity(caller, new IdentityKeyRequest(newKey, null));
@@ -249,6 +265,7 @@ class CryptoKeyServiceTest {
             verify(keyPackages).deleteAllOf(caller);
             verify(devices).revokeAllFor(caller, NOW);
             verify(pins).delete(pin);
+            verify(historyBackups).delete(backup);
         }
 
         @Test

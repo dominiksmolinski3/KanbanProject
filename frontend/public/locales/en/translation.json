@@ -606,6 +606,15 @@
         "submit": "Link the device",
         "notReady": "Encrypted messages have to work on this browser before it can link another device."
       },
+      "historyBackup": {
+        "title": "Message history backup",
+        "body": "Keep an encrypted copy of your messages on the server, so a browser you add later can show what was said before it joined. The copy is locked with your messaging key, which never leaves your browsers. Disappearing messages are never included. Whoever runs this server could try to guess a short PIN, so the backup stays off until you turn it on.",
+        "enable": "Turn on history backup",
+        "disable": "Turn off history backup",
+        "on": "History backup is on. Last saved {{when}}.",
+        "failed": "Could not change the history backup. Try again.",
+        "confirmOff": "Turn off the history backup? The copy on the server is deleted; messages already in your browsers stay."
+      },
       "push": {
         "title": "Notifications",
         "body": "Get a notice when a new message arrives while this browser is closed. The notice says only that there is a new message; its content is never sent to the notification service.",
@@ -906,6 +915,9 @@
       "MESSAGE_TOO_LARGE": "The message is too long.",
       "DEVICE_LINK_NOT_FOUND": "This link code has expired or does not exist. Start again on the new device.",
       "DEVICE_LINK_ANSWERED": "This link code has already been approved.",
+      "HISTORY_BACKUP_NOT_FOUND": "This account has no message history backup yet.",
+      "HISTORY_BACKUP_CONFLICT": "Another device saved the history backup at the same moment. Try again.",
+      "HISTORY_BACKUP_TOO_LARGE": "The message history backup is larger than 10 MB.",
       "PUSH_NOT_CONFIGURED": "Notifications are not set up on this server.",
       "INVALID_PUSH_ENDPOINT": "This browser gave an address for notifications that is not accepted."
     }

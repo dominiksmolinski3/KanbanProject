@@ -11,6 +11,7 @@ import MessagingKeyChange from './MessagingKeyChange';
 import MessagingLink from './MessagingLink';
 import MessagingApprove from './MessagingApprove';
 import MessagingPush from './MessagingPush';
+import MessagingHistoryBackup from './MessagingHistoryBackup';
 
 type Messaging = ReturnType<typeof useMessagingKeys>;
 
@@ -129,6 +130,7 @@ export default function MessagingPanel({ messaging }: { messaging: Messaging }) 
             </p>
           )}
           <MessagingPush deviceId={thisDevice.id} />
+          <MessagingHistoryBackup messaging={messaging} />
           <div className="messaging-actions">
             {pinAvailable && (
               <button type="button" className="btn btn-secondary btn-sm" onClick={() => setDialog('changePin')}>

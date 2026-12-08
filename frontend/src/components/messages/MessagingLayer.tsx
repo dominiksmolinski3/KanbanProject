@@ -2,6 +2,7 @@ import { useEffect, type ReactNode } from 'react';
 import { MessagesProvider } from '../../context/MessagesContext';
 import { useMessagingState } from '../devices/useMessagingKeys';
 import { openFromNotification } from '../devices/push';
+import HistoryBackupKeeper from './HistoryBackupKeeper';
 
 export default function MessagingLayer({ children }: { children: ReactNode }) {
   const { state } = useMessagingState();
@@ -21,5 +22,10 @@ export default function MessagingLayer({ children }: { children: ReactNode }) {
     };
   }, [ready]);
 
-  return <MessagesProvider enabled={ready}>{children}</MessagesProvider>;
+  return (
+    <MessagesProvider enabled={ready}>
+      {ready && <HistoryBackupKeeper />}
+      {children}
+    </MessagesProvider>
+  );
 }

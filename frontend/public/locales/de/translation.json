@@ -606,6 +606,15 @@
         "submit": "Gerät verbinden",
         "notReady": "Verschlüsselte Nachrichten müssen in diesem Browser funktionieren, bevor er ein weiteres Gerät verbinden kann."
       },
+      "historyBackup": {
+        "title": "Sicherung des Nachrichtenverlaufs",
+        "body": "Bewahre eine verschlüsselte Kopie deiner Nachrichten auf dem Server auf, damit ein später hinzugefügter Browser zeigen kann, was vorher geschrieben wurde. Die Kopie ist mit deinem Nachrichtenschlüssel verschlossen, der deine Browser nie verlässt. Selbstlöschende Nachrichten werden nie gesichert. Wer diesen Server betreibt, könnte versuchen, eine kurze PIN zu erraten, daher bleibt die Sicherung aus, bis du sie einschaltest.",
+        "enable": "Verlaufssicherung einschalten",
+        "disable": "Verlaufssicherung ausschalten",
+        "on": "Die Verlaufssicherung ist an. Zuletzt gespeichert: {{when}}.",
+        "failed": "Die Verlaufssicherung konnte nicht geändert werden. Versuche es erneut.",
+        "confirmOff": "Verlaufssicherung ausschalten? Die Kopie auf dem Server wird gelöscht; Nachrichten in deinen Browsern bleiben erhalten."
+      },
       "push": {
         "title": "Benachrichtigungen",
         "body": "Erhalte einen Hinweis auf neue Nachrichten, auch wenn dieser Browser geschlossen ist. Der Hinweis sagt nur, dass es eine neue Nachricht gibt; ihr Inhalt wird nie an den Benachrichtigungsdienst gesendet.",
@@ -906,6 +915,9 @@
       "MESSAGE_TOO_LARGE": "Die Nachricht ist zu lang.",
       "DEVICE_LINK_NOT_FOUND": "Dieser Verbindungscode ist abgelaufen oder existiert nicht. Beginne auf dem neuen Gerät von vorn.",
       "DEVICE_LINK_ANSWERED": "Dieser Verbindungscode wurde bereits bestätigt.",
+      "HISTORY_BACKUP_NOT_FOUND": "Dieses Konto hat noch keine Sicherung des Nachrichtenverlaufs.",
+      "HISTORY_BACKUP_CONFLICT": "Ein anderes Gerät hat die Verlaufssicherung im selben Moment gespeichert. Versuche es erneut.",
+      "HISTORY_BACKUP_TOO_LARGE": "Die Sicherung des Nachrichtenverlaufs ist größer als 10 MB.",
       "PUSH_NOT_CONFIGURED": "Benachrichtigungen sind auf diesem Server nicht eingerichtet.",
       "INVALID_PUSH_ENDPOINT": "Dieser Browser hat eine Benachrichtigungsadresse angegeben, die nicht akzeptiert wird."
     }
