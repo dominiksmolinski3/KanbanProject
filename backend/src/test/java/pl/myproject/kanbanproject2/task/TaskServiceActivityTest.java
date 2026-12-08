@@ -193,6 +193,7 @@ class TaskServiceActivityTest {
         column.setName(name);
         column.setBoard(board);
         when(columnRepository.findById(id)).thenReturn(Optional.of(column));
+        when(columnRepository.lockAgainstDelete(id)).thenReturn(Optional.of(id));
         return column;
     }
 
@@ -223,5 +224,40 @@ class TaskServiceActivityTest {
 
         verify(activityRecorder, never()).moved(any(), any(), any());
         verify(historyRepository, never()).save(any(TaskColumnHistory.class));
+    }
+
+    @Test
+    @DisplayName("a move into a column deleted meanwhile is refused as not found and records nothing")
+    void aMoveIntoADeletedColumnIsRefused() {
+        var task = existingTask(5);
+        var backlog = column(2, "Backlog");
+        task.setColumn(backlog);
+        column(3, "In Progress");
+        when(columnRepository.lockAgainstDelete(3)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> taskService.patchTask(caller, 5, new PatchTaskRequest(
+                null, null, null, null, null,
+                JsonNullable.of(new IdRef(3)), null, null)))
+                .isInstanceOfSatisfying(GlobalException.class, e ->
+                        assertThat(e.getIdentifier()).isEqualTo(ExceptionIdentifier.COLUMN_NOT_FOUND));
+
+        assertThat(task.getColumn()).isSameAs(backlog);
+        verify(historyRepository, never()).save(any(TaskColumnHistory.class));
+        verify(activityRecorder, never()).moved(any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("creating a card in a column deleted meanwhile is refused as not found and saves nothing")
+    void creatingInADeletedColumnIsRefused() {
+        column(3, "In Progress");
+        when(columnRepository.lockAgainstDelete(3)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> taskService.addTask(caller, null,
+                new CreateTaskRequest("New card", null, null, null, null, new IdRef(3), null)))
+                .isInstanceOfSatisfying(GlobalException.class, e ->
+                        assertThat(e.getIdentifier()).isEqualTo(ExceptionIdentifier.COLUMN_NOT_FOUND));
+
+        verify(taskRepository, never()).save(any(Task.class));
+        verify(activityRecorder, never()).created(any(), any());
     }
 }

@@ -80,7 +80,7 @@ public class ColumnService {
     public void deleteColumn(User caller, Integer id) {
         var column = findColumn(caller, id);
         boardService.requireWritable(caller, column.getBoard());
-        // Locked before tasks is first read: a card moved in concurrently then waits and fails the FK, instead of pointing at a deleted column.
+        // Locked before tasks is first read: a card moved or created in it concurrently then waits and finds the column gone.
         columnRepository.lockForDelete(id);
 
         // Clear before the loop: BoardColumn.tasks cascades ALL, so a mid-loop flush would re-persist tasks already deleted.
