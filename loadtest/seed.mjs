@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
 import { createRequire } from 'node:module';
+import { generateKeyPairSync, randomBytes, sign } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
@@ -59,7 +60,50 @@ async function createUser(db, i) {
     address,
     body: { email, verificationCode: await codeFor(db, email), password: PASSWORD },
   });
-  return { email, address, token: session.token };
+  return { email, address, token: session.token, sessionId: session.sessionId };
+}
+
+const DEVICE_LABEL = Buffer.from('KanbanProject messaging device v1', 'ascii');
+const b64 = (bytes) => Buffer.from(bytes).toString('base64');
+const rawPublic = (publicKey) => publicKey.export({ format: 'der', type: 'spki' }).subarray(-32);
+
+async function setUpMessaging(user) {
+  const { id } = await call(EDGE_URL, 'GET', '/users/me', user);
+  const identity = generateKeyPairSync('ed25519');
+  await call(EDGE_URL, 'POST', '/crypto/identity', {
+    ...user,
+    body: { publicKey: b64(rawPublic(identity.publicKey)), wrappedPrivate: b64(randomBytes(64)) },
+  });
+  const signatureKey = rawPublic(generateKeyPairSync('ed25519').publicKey);
+  const credential = Buffer.from(`u${id}.${randomBytes(16).toString('hex')}`, 'ascii');
+  const device = await call(EDGE_URL, 'POST', '/crypto/devices', {
+    ...user,
+    body: {
+      sessionId: user.sessionId,
+      signatureKey: b64(signatureKey),
+      credential: b64(credential),
+      identitySignature: b64(sign(null, Buffer.concat([DEVICE_LABEL, signatureKey, credential]), identity.privateKey)),
+      keyPackages: Array.from({ length: 4 }, (_, k) => ({
+        ref: b64(randomBytes(32)), data: b64(randomBytes(512)), lastResort: k === 0,
+      })),
+    },
+  });
+  return { userId: id, deviceId: device.id };
+}
+
+async function openForPosting(creator, conversationId, devices) {
+  const conversation = await call(EDGE_URL, 'GET', `/conversations/${conversationId}`, creator);
+  const posted = await call(EDGE_URL, 'POST', `/conversations/${conversationId}/commits`, {
+    ...creator,
+    body: {
+      deviceId: creator.deviceId,
+      epoch: conversation.epoch,
+      body: b64(randomBytes(256)),
+      welcome: b64(randomBytes(1024)),
+      welcomeDeviceIds: devices.filter((device) => device !== creator.deviceId),
+    },
+  });
+  return posted.epoch;
 }
 
 const db = new pg.Pool({ ...pgConfig, max: 4 });
@@ -103,9 +147,24 @@ try {
     }
   }));
 
+  for (const user of users) Object.assign(user, await setUpMessaging(user));
+  const conversations = [];
+  const channel = (await call(EDGE_URL, 'GET', '/conversations', owner)).find((each) => each.boardId === board.id);
+  conversations.push({
+    id: channel.id,
+    epoch: await openForPosting(owner, channel.id, users.map((user) => user.deviceId)),
+    members: users.map((_, u) => u),
+  });
+  for (let u = 0; u + 1 < users.length; u += 2) {
+    const [a, b] = [users[u], users[u + 1]];
+    const direct = await call(EDGE_URL, 'POST', '/conversations', { ...a, body: { kind: 'DIRECT', userIds: [b.userId] } });
+    conversations.push({ id: direct.id, epoch: await openForPosting(a, direct.id, [a.deviceId, b.deviceId]), members: [u, u + 1] });
+  }
+  const payloads = [200, 600, 1500, 4000].map((size) => b64(randomBytes(size)));
+
   mkdirSync(path.dirname(OUT), { recursive: true });
-  writeFileSync(OUT, JSON.stringify({ boardId: board.id, seededAt: new Date().toISOString(), users }, null, 2));
-  console.log(`[load-seed] ${users.length} accounts on board ${board.id} with ${TASKS} tasks -> ${OUT}`);
+  writeFileSync(OUT, JSON.stringify({ boardId: board.id, seededAt: new Date().toISOString(), users, conversations, payloads }, null, 2));
+  console.log(`[load-seed] ${users.length} accounts on board ${board.id} with ${TASKS} tasks and ${conversations.length} conversations -> ${OUT}`);
 } finally {
   await db.end();
 }

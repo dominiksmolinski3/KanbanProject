@@ -9,6 +9,8 @@ const ACCOUNTS = __ENV.LOAD_ACCOUNTS || './.run/accounts.json';
 
 const seeded = JSON.parse(open(ACCOUNTS));
 const users = new SharedArray('users', () => seeded.users);
+const conversations = new SharedArray('conversations', () => seeded.conversations);
+const payloads = new SharedArray('payloads', () => seeded.payloads);
 const board = `?boardId=${seeded.boardId}`;
 
 const serverErrors = new Counter('server_errors');
@@ -27,7 +29,7 @@ const landed = Object.fromEntries(RACED.map((name) => [name, new Rate(landedName
 const SCRATCH = 'Load scratch ';
 
 // Rates are iterations per second per scenario; each iteration is one user action of one to three requests.
-const MIX = { churn: 4, contention: 2, browse: 2, search: 1 };
+const MIX = { churn: 4, contention: 2, browse: 2, search: 1, messaging: 2 };
 
 const PROFILES = {
   smoke: { scale: 1, stages: [{ target: 1, duration: __ENV.LOAD_DURATION || '60s' }], p95: 5000 },
@@ -71,8 +73,12 @@ const OK = http.expectedStatuses({ min: 200, max: 299 });
 const RACES = http.expectedStatuses({ min: 200, max: 299 }, 404, 409);
 const CELL_RACES = http.expectedStatuses({ min: 200, max: 299 }, 400, 404, 409);
 
+function userIndex() {
+  return (exec.vu.idInTest - 1) % users.length;
+}
+
 function user() {
-  return users[(exec.vu.idInTest - 1) % users.length];
+  return users[userIndex()];
 }
 
 // A body k6 keeps is memory per VU, and a board of 300 cards is megabytes; only keep the ones a scenario reads.
@@ -207,4 +213,23 @@ export function search() {
   if (roll < 0.5) request('GET', `/tasks/search${board}&q=Load&label=bug&size=50`, 'GET /tasks/search');
   else if (roll < 0.8) request('GET', `/activity${board}&size=50`, 'GET /activity');
   else request('GET', `/flow${board}`, 'GET /flow');
+}
+
+export function messaging() {
+  const me = userIndex();
+  const conversation = pick(conversations.filter((each) => each.members.includes(me)));
+  if (Math.random() < 0.25) {
+    request('GET', '/conversations', 'GET /conversations');
+    return;
+  }
+  const path = `/conversations/${conversation.id}`;
+  const posted = request('POST', `${path}/messages`, 'POST /conversations/{id}/messages', {
+    deviceId: users[me].deviceId,
+    epoch: conversation.epoch,
+    body: pick(payloads),
+  }, OK, 'text');
+  if (posted.status !== 200) return;
+  const { seq } = posted.json();
+  request('GET', `${path}/messages?after=${Math.max(0, seq - 20)}&size=50`, 'GET /conversations/{id}/messages');
+  request('POST', `${path}/read`, 'POST /conversations/{id}/read', { seq });
 }
