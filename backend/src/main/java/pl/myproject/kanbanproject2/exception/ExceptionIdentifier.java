@@ -95,6 +95,9 @@ public enum ExceptionIdentifier {
     MESSAGE_TOO_LARGE(PAYLOAD_TOO_LARGE, "The message is too large"),
     DEVICE_LINK_NOT_FOUND(NOT_FOUND, "That device link does not exist or has expired"),
     DEVICE_LINK_ANSWERED(CONFLICT, "That device link has already been approved"),
+    HISTORY_BACKUP_NOT_FOUND(NOT_FOUND, "This account has no message history backup"),
+    HISTORY_BACKUP_CONFLICT(CONFLICT, "Another device saved the history backup first - merge it and try again"),
+    HISTORY_BACKUP_TOO_LARGE(PAYLOAD_TOO_LARGE, "The message history backup is larger than 10 MB"),
     PUSH_NOT_CONFIGURED(SERVICE_UNAVAILABLE, "Push notifications are not configured on this server"),
     INVALID_PUSH_ENDPOINT(BAD_REQUEST, "That push address is not accepted"),
 

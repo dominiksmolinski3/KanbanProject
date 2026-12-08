@@ -72,6 +72,15 @@ jest.mock('../../crypto/keyStore', () => ({
 
 jest.mock('../../crypto/attach', () => ({ attachThisBrowser: jest.fn(() => Promise.resolve()) }));
 
+jest.mock('../../components/devices/historyBackupSync', () => ({
+  syncHistoryBackup: jest.fn(() => Promise.resolve(0)),
+  stopHistoryBackup: jest.fn(() => Promise.resolve())
+}));
+
+jest.mock('../../services/messagesApi', () => ({
+  messagesApi: { list: jest.fn() }
+}));
+
 const { authService } = require('../../services/authService');
 const { cryptoApi } = require('../../services/cryptoApi');
 const { readLocalDevice, wipeLocalKeys } = require('../../crypto/keyStore');
@@ -79,6 +88,8 @@ const { attachThisBrowser } = require('../../crypto/attach');
 const { VaultError } = require('../../crypto/client');
 const { ApiError } = require('../../services/apiError');
 const { toast } = require('react-toastify');
+const { syncHistoryBackup, stopHistoryBackup } = require('../../components/devices/historyBackupSync');
+const { messagesApi } = require('../../services/messagesApi');
 
 const KEY = btoa(String.fromCharCode(...Array.from({ length: 32 }, (_, index) => index)));
 const FINGERPRINT = '0001 0203 0405 0607 0809 0a0b 0c0d 0e0f';
@@ -470,6 +481,19 @@ describe('Devices: encrypted messaging keys', () => {
       expect(within(panel()).queryByRole('button', { name: 'devices.messaging.buttons.addRecoveryKey' })).not.toBeInTheDocument();
       expect(mockVault.prepareKeyPackages).not.toHaveBeenCalled();
       expect(attachThisBrowser).not.toHaveBeenCalled();
+    });
+
+    test('turns the history backup on for active conversations, and off again', async () => {
+      messagesApi.list.mockResolvedValue([{ id: 7, me: { state: 'ACTIVE' } }, { id: 8, me: { state: 'REQUEST' } }]);
+      await ready();
+
+      click(panel(), 'devices.messaging.historyBackup.enable');
+      cryptoApi.status.mockResolvedValue(status({ identity: identity(), pin: pin(), devices: [device()],
+        historyBackup: { version: 1, sizeBytes: 10, updatedAt: '2026-12-08T10:00:00Z' } }));
+      await waitFor(() => expect(syncHistoryBackup).toHaveBeenCalledWith({ userId: 5, deviceId: 3, conversationIds: [7], save: true }));
+
+      fireEvent.click(await within(panel()).findByRole('button', { name: 'devices.messaging.historyBackup.disable' }));
+      await waitFor(() => expect(stopHistoryBackup).toHaveBeenCalledWith(5, 3));
     });
 
     test('asks for the PIN again when it was set under an earlier evaluator', async () => {

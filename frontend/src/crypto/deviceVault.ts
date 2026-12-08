@@ -123,6 +123,9 @@ export interface StoredKeyPackage {
   lastResort: boolean;
 }
 
+export const openIdentityKey = (stored: StoredSecrets): Promise<Uint8Array> =>
+  open(stored.storageKey, stored.sealedIdentity, IDENTITY_LABEL);
+
 export const keyPackageKey = (ref: Uint8Array): string => `key-package:${toBase64(ref)}`;
 
 export async function openStoredDevice(store: KeyStore): Promise<OpenedDevice> {
@@ -190,7 +193,7 @@ export function createDeviceVault(store: KeyStore) {
     }
     identity = {
       publicKey: stored.identityPublic,
-      pkcs8: await open(stored.storageKey, stored.sealedIdentity, IDENTITY_LABEL),
+      pkcs8: await openIdentityKey(stored),
     };
     return identity;
   };

@@ -606,6 +606,15 @@
           "submit": "Vincular el dispositivo",
           "notReady": "Los mensajes cifrados deben funcionar en este navegador antes de poder vincular otro dispositivo."
         },
+        "historyBackup": {
+          "title": "Copia del historial de mensajes",
+          "body": "Guarda una copia cifrada de tus mensajes en el servidor para que un navegador que añadas más tarde pueda mostrar lo que se dijo antes. La copia está cerrada con tu clave de mensajería, que nunca sale de tus navegadores. Los mensajes temporales nunca se incluyen. Quien administra este servidor podría intentar adivinar un PIN corto, por eso la copia está desactivada hasta que la actives.",
+          "enable": "Activar la copia del historial",
+          "disable": "Desactivar la copia del historial",
+          "on": "La copia del historial está activada. Último guardado: {{when}}.",
+          "failed": "No se pudo cambiar la copia del historial. Inténtalo de nuevo.",
+          "confirmOff": "¿Desactivar la copia del historial? Se borrará la copia del servidor; los mensajes de tus navegadores se conservan."
+        },
         "push": {
           "title": "Notificaciones",
           "body": "Recibe un aviso cuando llegue un mensaje nuevo con este navegador cerrado. El aviso solo dice que hay un mensaje nuevo; su contenido nunca se envía al servicio de notificaciones.",
@@ -906,6 +915,9 @@
             "WRONG_PASSWORD": "La contraseña actual no es correcta.",
             "DEVICE_LINK_NOT_FOUND": "Este código de enlace ha caducado o no existe. Empieza de nuevo en el dispositivo nuevo.",
             "DEVICE_LINK_ANSWERED": "Este código de enlace ya ha sido aprobado.",
+            "HISTORY_BACKUP_NOT_FOUND": "Esta cuenta aún no tiene una copia del historial de mensajes.",
+            "HISTORY_BACKUP_CONFLICT": "Otro dispositivo guardó la copia del historial en el mismo momento. Inténtalo de nuevo.",
+            "HISTORY_BACKUP_TOO_LARGE": "La copia del historial de mensajes supera los 10 MB.",
             "PUSH_NOT_CONFIGURED": "Las notificaciones no están configuradas en este servidor.",
             "INVALID_PUSH_ENDPOINT": "Este navegador ha dado una dirección de notificaciones que no se acepta."
         }

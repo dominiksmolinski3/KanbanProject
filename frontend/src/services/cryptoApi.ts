@@ -1,10 +1,12 @@
-import { deleteChecked, getJson, postJson, postVoid, putJson } from './http';
+import { apiError } from './apiError';
+import { deleteChecked, getJson, postJson, postVoid, putJson, read } from './http';
 import { toBase64 } from '../crypto/bytes';
 import type { KeyPackageUpload } from '../crypto/keys';
 import type { CreatedIdentity, IdentityUpgrade, PinWrap, PreparedDevice, SignedWrap } from '../crypto/deviceVault';
 
 const API_BASE_URL = '/api';
 export const PIN_EVALUATOR_VERSION = 'v1';
+const HISTORY_BACKUP = `${API_BASE_URL}/crypto/history-backup`;
 
 export interface MessagingDevice {
   id: number;
@@ -33,11 +35,23 @@ export interface PinStatus {
   resetRequired?: boolean;
 }
 
+export interface HistoryBackupStatus {
+  version: number;
+  sizeBytes: number;
+  updatedAt: string;
+}
+
+export interface SavedHistoryBackup {
+  version: number;
+  bytes: Uint8Array;
+}
+
 export interface MessagingStatus {
   enabled: boolean;
   identity: MessagingIdentity | null;
   pin: PinStatus | null;
   devices: MessagingDevice[];
+  historyBackup?: HistoryBackupStatus | null;
 }
 
 export interface DeviceLink {
@@ -139,6 +153,28 @@ export const cryptoApi = {
     postJson<MessagingDevice>(`${API_BASE_URL}/crypto/devices/${deviceId}/session`, { sessionId }),
 
   forgetDevice: (deviceId: number) => deleteChecked(`${API_BASE_URL}/crypto/devices/${deviceId}`),
+
+  historyBackup: async (): Promise<SavedHistoryBackup | null> => {
+    const response = await fetch(HISTORY_BACKUP);
+    if (!response.ok) {
+      const error = await apiError(response);
+      if (error.code === 'HISTORY_BACKUP_NOT_FOUND') return null;
+      throw error;
+    }
+    return {
+      version: Number(response.headers.get('X-Backup-Version')),
+      bytes: new Uint8Array(await response.arrayBuffer()),
+    };
+  },
+
+  saveHistoryBackup: async (expectedVersion: number, bytes: Uint8Array) => {
+    const form = new FormData();
+    form.append('expectedVersion', String(expectedVersion));
+    form.append('file', new Blob([bytes as BlobPart]), 'history-backup');
+    return read<HistoryBackupStatus>(await fetch(HISTORY_BACKUP, { method: 'PUT', body: form }));
+  },
+
+  deleteHistoryBackup: () => deleteChecked(HISTORY_BACKUP),
 
   uploadKeyPackages: (deviceId: number, packages: KeyPackageUpload[]) =>
     postJson<{ available: number }>(`${API_BASE_URL}/crypto/devices/${deviceId}/key-packages`, {

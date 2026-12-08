@@ -33,6 +33,7 @@ import pl.myproject.kanbanproject2.messaging.IdentityKeyRepository;
 import pl.myproject.kanbanproject2.messaging.IdentityKeyRequest;
 import pl.myproject.kanbanproject2.messaging.IdentityPinRepository;
 import pl.myproject.kanbanproject2.messaging.GroupRestarts;
+import pl.myproject.kanbanproject2.messaging.HistoryBackupRepository;
 import pl.myproject.kanbanproject2.messaging.KeyDirectory;
 import pl.myproject.kanbanproject2.messaging.KeyLogRepository;
 import pl.myproject.kanbanproject2.messaging.KeyPackageRepository;
@@ -133,9 +134,11 @@ class MessagingKeysDatabaseTest {
         CryptoKeyService cryptoKeyService(MessagingProperties properties, IdentityKeyRepository identities,
                                           IdentityPinRepository pins, CryptoDeviceRepository devices,
                                           KeyPackageRepository keyPackages, RefreshTokenRepository sessions,
-                                          PinService pinService, KeyDirectory keyDirectory) {
+                                          PinService pinService, KeyDirectory keyDirectory,
+                                          HistoryBackupRepository historyBackups) {
             return new CryptoKeyService(properties, identities, pins, devices, keyPackages, sessions, pinService,
-                    new IdentityKeyMapper(), new IdentityBackupMapper(), new CryptoDeviceMapper(), keyDirectory);
+                    new IdentityKeyMapper(), new IdentityBackupMapper(), new CryptoDeviceMapper(), keyDirectory,
+                    historyBackups);
         }
 
         @Bean

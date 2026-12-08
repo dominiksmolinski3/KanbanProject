@@ -38,6 +38,7 @@ public class CryptoKeyService {
     private final IdentityBackupMapper backupMapper;
     private final CryptoDeviceMapper deviceMapper;
     private final KeyDirectory keyDirectory;
+    private final HistoryBackupRepository historyBackups;
     private final Clock clock;
 
     @Autowired
@@ -45,16 +46,17 @@ public class CryptoKeyService {
                             IdentityPinRepository pins, CryptoDeviceRepository devices,
                             KeyPackageRepository keyPackages, RefreshTokenRepository sessions, PinService pinService,
                             IdentityKeyMapper identityMapper, IdentityBackupMapper backupMapper,
-                            CryptoDeviceMapper deviceMapper, KeyDirectory keyDirectory) {
+                            CryptoDeviceMapper deviceMapper, KeyDirectory keyDirectory,
+                            HistoryBackupRepository historyBackups) {
         this(properties, identities, pins, devices, keyPackages, sessions, pinService, identityMapper, backupMapper,
-                deviceMapper, keyDirectory, Clock.systemUTC());
+                deviceMapper, keyDirectory, historyBackups, Clock.systemUTC());
     }
 
     CryptoKeyService(MessagingProperties properties, IdentityKeyRepository identities, IdentityPinRepository pins,
                      CryptoDeviceRepository devices, KeyPackageRepository keyPackages,
                      RefreshTokenRepository sessions, PinService pinService, IdentityKeyMapper identityMapper,
                      IdentityBackupMapper backupMapper, CryptoDeviceMapper deviceMapper, KeyDirectory keyDirectory,
-                     Clock clock) {
+                     HistoryBackupRepository historyBackups, Clock clock) {
         this.properties = properties;
         this.identities = identities;
         this.pins = pins;
@@ -66,16 +68,19 @@ public class CryptoKeyService {
         this.backupMapper = backupMapper;
         this.deviceMapper = deviceMapper;
         this.keyDirectory = keyDirectory;
+        this.historyBackups = historyBackups;
         this.clock = clock;
     }
 
     @Transactional
     public CryptoStatusDto status(User caller) {
         if (!properties.enabled()) {
-            return new CryptoStatusDto(false, null, null, List.of());
+            return new CryptoStatusDto(false, null, null, List.of(), null);
         }
         IdentityKeyDto identity = identities.findById(caller.getId()).map(identityMapper).orElse(null);
-        return new CryptoStatusDto(true, identity, pinService.status(caller), liveDevices(caller, clock.instant()));
+        HistoryBackupDto historyBackup = historyBackups.findById(caller.getId()).map(HistoryBackupDto::of).orElse(null);
+        return new CryptoStatusDto(true, identity, pinService.status(caller), liveDevices(caller, clock.instant()),
+                historyBackup);
     }
 
     @Transactional
@@ -107,6 +112,7 @@ public class CryptoKeyService {
         int revoked = devices.revokeAllFor(caller, now);
         keyDirectory.devicesRevoked(live, now);
         pins.findById(caller.getId()).ifPresent(pins::delete);
+        historyBackups.findById(caller.getId()).ifPresent(historyBackups::delete);
         identity.replace(request.publicKey(), request.wrappedPrivate(), now);
         addMlDsaFrom(identity, request);
         IdentityKey saved = identities.save(identity);

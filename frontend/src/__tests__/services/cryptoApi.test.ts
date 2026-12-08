@@ -99,4 +99,32 @@ describe('cryptoApi', () => {
       body: { keyPackages: [{ ref: 'BA==', data: 'BQ==', lastResort: false }] },
     });
   });
+  test('downloads the history backup with its version, and reads a missing one as none', async () => {
+    window.fetch = jest.fn()
+      .mockResolvedValueOnce({ ok: true, status: 200, headers: new Headers({ 'X-Backup-Version': '4' }),
+        arrayBuffer: () => Promise.resolve(bytes(7, 8).buffer) })
+      .mockResolvedValueOnce({ ok: false, status: 404,
+        text: () => Promise.resolve(JSON.stringify({ code: 'HISTORY_BACKUP_NOT_FOUND', message: 'none' })) })
+      .mockResolvedValueOnce({ ok: false, status: 404,
+        text: () => Promise.resolve(JSON.stringify({ code: 'MESSAGING_UNAVAILABLE', message: 'off' })) });
+
+    expect(await cryptoApi.historyBackup()).toEqual({ version: 4, bytes: bytes(7, 8) });
+    expect(await cryptoApi.historyBackup()).toBeNull();
+    await expect(cryptoApi.historyBackup()).rejects.toMatchObject({ code: 'MESSAGING_UNAVAILABLE' });
+    expect(sent(0)).toEqual({ path: '/api/crypto/history-backup', method: 'GET', body: undefined });
+  });
+
+  test('saves the history backup as a file against a version, and deletes it', async () => {
+    window.fetch = jest.fn().mockResolvedValue(ok({ version: 5, sizeBytes: 2, updatedAt: 'now' }));
+
+    expect(await cryptoApi.saveHistoryBackup(4, bytes(1, 2))).toEqual({ version: 5, sizeBytes: 2, updatedAt: 'now' });
+    await cryptoApi.deleteHistoryBackup();
+
+    const [path, init] = (window.fetch as jest.Mock).mock.calls[0];
+    expect(path).toBe('/api/crypto/history-backup');
+    expect(init.method).toBe('PUT');
+    expect(init.body.get('expectedVersion')).toBe('4');
+    expect(init.body.get('file')).toBeInstanceOf(Blob);
+    expect(sent(1)).toEqual({ path: '/api/crypto/history-backup', method: 'DELETE', body: undefined });
+  });
 });

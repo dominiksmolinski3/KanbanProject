@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '../../test-utils/rtl';
 import '@testing-library/jest-dom';
 import { MemoryRouter } from 'react-router-dom';
-import { MessagesProvider } from '../../context/MessagesContext';
+import { MessagesProvider, useMessages } from '../../context/MessagesContext';
 import { messagesApi } from '../../services/messagesApi';
 import { downloadFile, uploadFiles } from '../../context/messages/files';
 import ConversationList from '../../components/messages/ConversationList';
@@ -326,5 +326,32 @@ describe('searching messages', () => {
     fireEvent.change(await screen.findByPlaceholderText('messages.list.search'), { target: { value: 'road' } });
 
     expect(await screen.findByText('messages.list.noResults')).toBeInTheDocument();
+  });
+});
+
+describe('a restored history backup', () => {
+  test('redraws the open conversation from the archive', async () => {
+    const history = jest.fn(async () => [message(2, 'old', 2, 'before')]);
+    let reload;
+    function Reloader() {
+      reload = useMessages().reloadArchive;
+      return null;
+    }
+    messagesApi.list.mockResolvedValue([group()]);
+    render(
+      <MemoryRouter>
+        <MessagesProvider messenger={fakeMessenger({ history })} initialConversationId={6}>
+          <Reloader />
+          <Thread />
+        </MessagesProvider>
+      </MemoryRouter>,
+    );
+    expect(await screen.findByText('before')).toBeInTheDocument();
+
+    history.mockImplementation(async () => [message(1, 'restored', 2, 'from the backup'), message(2, 'old', 2, 'before')]);
+    await act(() => reload());
+
+    expect(await screen.findByText('from the backup')).toBeInTheDocument();
+    expect(history).toHaveBeenLastCalledWith(6, Infinity, 200);
   });
 });

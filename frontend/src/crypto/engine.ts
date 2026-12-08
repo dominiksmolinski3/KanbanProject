@@ -1,7 +1,7 @@
 import { decode, mlsMessageDecoder, wireformats, type ClientState } from 'ts-mls';
 import type { Archive, ArchiveRecord } from './archive';
 import { buffer, fromBase64, toBase64, utf8 } from './bytes';
-import { openKeyPackage, openStoredDevice, keyPackageKey, type OpenedDevice } from './deviceVault';
+import { openIdentityKey, openKeyPackage, openStoredDevice, keyPackageKey, type OpenedDevice } from './deviceVault';
 import {
   commitChanges,
   basicIdentity,
@@ -18,6 +18,13 @@ import {
   type CredentialCheck,
   type GroupSigner,
 } from './groups';
+import {
+  historyBackupKey,
+  mergeHistory,
+  openHistoryBackup,
+  sealHistoryBackup,
+  type HistoryBackupContents,
+} from './historyBackup';
 import { chainHolds, type KeyLogEntry } from './keyLog';
 import {
   BINDING_LABEL,
@@ -205,6 +212,12 @@ const pendingKey = (conversationId: number) => `pending:${conversationId}`;
 const pinKey = (userId: number) => `pin:${userId}`;
 const label = (...parts: (string | number)[]) => utf8(parts.join(':'));
 const isExpired = (expiresAt: string | null | undefined, now: number) => Boolean(expiresAt) && Date.parse(expiresAt as string) <= now;
+const toHistoryItem = (message: ArchivedMessage): HistoryItem => ({
+  seq: message.seq, id: message.id, senderId: message.senderId, sentAt: message.sentAt, text: message.text,
+  replyTo: message.replyTo, editedAt: message.editedAt, deleted: message.deleted, reactions: message.reactions,
+  threadId: message.threadId ?? null, mentions: message.mentions ?? [], expiresAt: message.expiresAt ?? null,
+  files: message.files ?? [],
+});
 const fold = (value: string) => value.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
 
 async function signatureHolds(identityKey: Uint8Array, signature: Uint8Array, payload: Uint8Array): Promise<boolean> {
@@ -380,19 +393,7 @@ export function createMessagingEngine(store: KeyStore, archive: Archive, lock: L
     }
     if (payload.t === 'history') {
       if (!payload.for.includes(ownCredential(opened))) return [];
-      const imported: ArchivedMessage[] = [];
-      for (const item of payload.items) {
-        if (isExpired(item.expiresAt, Date.now()) || await byId(opened, conversationId, item.id)) continue;
-        const message: ArchivedMessage = {
-          conversationId, seq: item.seq, id: item.id, senderId: item.senderId, sentAt: item.sentAt, kind: 'text',
-          text: item.deleted ? '' : item.text, replyTo: item.replyTo, editedAt: item.editedAt, deleted: item.deleted,
-          reactions: item.reactions ?? {}, notice: null, threadId: item.threadId ?? null, mentions: item.mentions ?? [],
-          expiresAt: item.expiresAt ?? null, files: item.deleted ? [] : item.files ?? [],
-        };
-        await keep(opened, message);
-        imported.push(message);
-      }
-      return imported;
+      return importItems(opened, conversationId, payload.items);
     }
     const target = await byId(opened, conversationId, payload.target);
     if (!target || target.kind !== 'text' || target.deleted) return [];
@@ -415,6 +416,34 @@ export function createMessagingEngine(store: KeyStore, archive: Archive, lock: L
     }
     await keep(opened, target);
     return [target];
+  }
+
+  async function importItems(opened: OpenedDevice, conversationId: number, items: HistoryItem[]):
+    Promise<ArchivedMessage[]> {
+    const imported: ArchivedMessage[] = [];
+    for (const item of items) {
+      if (isExpired(item.expiresAt, Date.now()) || await byId(opened, conversationId, item.id)) continue;
+      const message: ArchivedMessage = {
+        conversationId, seq: item.seq, id: item.id, senderId: item.senderId, sentAt: item.sentAt, kind: 'text',
+        text: item.deleted ? '' : item.text, replyTo: item.replyTo, editedAt: item.editedAt, deleted: item.deleted,
+        reactions: item.reactions ?? {}, notice: null, threadId: item.threadId ?? null, mentions: item.mentions ?? [],
+        expiresAt: item.expiresAt ?? null, files: item.deleted ? [] : item.files ?? [],
+      };
+      await keep(opened, message);
+      imported.push(message);
+    }
+    return imported;
+  }
+
+  async function savedHistory(opened: OpenedDevice, sealed: Uint8Array | null):
+    Promise<{ key: CryptoKey; saved: HistoryBackupContents | null }> {
+    const key = await historyBackupKey(await openIdentityKey(opened.stored));
+    if (!sealed) return { key, saved: null };
+    try {
+      return { key, saved: await openHistoryBackup(key, sealed) };
+    } catch {
+      return { key, saved: null };
+    }
   }
 
   async function openPending(opened: OpenedDevice, conversationId: number):
@@ -700,12 +729,7 @@ export function createMessagingEngine(store: KeyStore, archive: Archive, lock: L
           .map((record) => openRecord(opened, record))));
         for (const message of live) {
           if (message.kind !== 'text' || (since && message.sentAt < since)) continue;
-          items.push({
-            seq: message.seq, id: message.id, senderId: message.senderId, sentAt: message.sentAt, text: message.text,
-            replyTo: message.replyTo, editedAt: message.editedAt, deleted: message.deleted, reactions: message.reactions,
-            threadId: message.threadId ?? null, mentions: message.mentions ?? [], expiresAt: message.expiresAt ?? null,
-            files: message.files ?? [],
-          });
+          items.push(toHistoryItem(message));
         }
         const chunks: Payload[] = [];
         for (let start = 0; start < items.length; start += HISTORY_CHUNK) {
@@ -713,6 +737,36 @@ export function createMessagingEngine(store: KeyStore, archive: Archive, lock: L
             items: items.slice(start, start + HISTORY_CHUNK) });
         }
         return chunks;
+      });
+    },
+
+    async exportHistory(conversationIds: number[], previous: Uint8Array | null): Promise<Uint8Array> {
+      return lock(async () => {
+        const opened = await openStoredDevice(store);
+        const { key, saved } = await savedHistory(opened, previous);
+        const conversations: Record<string, HistoryItem[]> = {};
+        for (const conversationId of conversationIds) {
+          const records = await archive.all(conversationId);
+          const local = (await liveOnly(await Promise.all(records.map((record) => openRecord(opened, record)))))
+            .filter((message) => message.kind === 'text')
+            .map(toHistoryItem);
+          const merged = mergeHistory(local, saved?.conversations[String(conversationId)]);
+          if (merged.length) conversations[String(conversationId)] = merged;
+        }
+        return sealHistoryBackup(key, { savedAt: new Date().toISOString(), conversations });
+      });
+    },
+
+    async importHistory(sealed: Uint8Array, conversationIds: number[]): Promise<number> {
+      return lock(async () => {
+        const opened = await openStoredDevice(store);
+        const contents = await openHistoryBackup(await historyBackupKey(await openIdentityKey(opened.stored)), sealed);
+        let imported = 0;
+        for (const conversationId of conversationIds) {
+          const items = contents.conversations[String(conversationId)];
+          if (items) imported += (await importItems(opened, conversationId, items)).length;
+        }
+        return imported;
       });
     },
 

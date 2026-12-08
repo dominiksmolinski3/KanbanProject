@@ -122,7 +122,7 @@ public class SecurityConfiguration {
         configuration.setAllowedOrigins(allowedOrigins.allowedOrigins());
         configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"));
         configuration.setAllowedHeaders(List.of("Authorization", "Content-Type", "X-Requested-With", "Accept"));
-        configuration.setExposedHeaders(List.of("Authorization"));
+        configuration.setExposedHeaders(List.of("Authorization", "X-Backup-Version"));
         configuration.setAllowCredentials(true);
         configuration.setMaxAge(3600L);
 
