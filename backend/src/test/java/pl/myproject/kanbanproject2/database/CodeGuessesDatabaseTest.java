@@ -17,7 +17,6 @@ import pl.myproject.kanbanproject2.config.security.PasswordResetService;
 import pl.myproject.kanbanproject2.config.security.RefreshTokenService;
 import pl.myproject.kanbanproject2.exception.GlobalException;
 import pl.myproject.kanbanproject2.mail.EmailService;
-import pl.myproject.kanbanproject2.chat.ChatRepository;
 import pl.myproject.kanbanproject2.config.security.EmailChangeService;
 import pl.myproject.kanbanproject2.user.auth.ConfirmEmailChangeRequest;
 import pl.myproject.kanbanproject2.user.User;
@@ -67,9 +66,9 @@ class CodeGuessesDatabaseTest {
 
         @Bean
         EmailChangeService emailChangeService(UserRepository users, PasswordEncoder encoder,
-                                              AuthenticationService authentication, ChatRepository chats) {
+                                              AuthenticationService authentication) {
             return new EmailChangeService(users, encoder, mock(EmailService.class), mock(RefreshTokenService.class),
-                    authentication, chats, new DemoAccounts(List.of()));
+                    authentication, new DemoAccounts(List.of()));
         }
     }
 

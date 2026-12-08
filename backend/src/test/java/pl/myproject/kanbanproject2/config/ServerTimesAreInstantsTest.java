@@ -5,7 +5,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.AnnotatedBeanDefinition;
 import org.springframework.beans.factory.config.BeanDefinition;
 import org.springframework.context.annotation.ClassPathScanningCandidateComponentProvider;
-import pl.myproject.kanbanproject2.chat.Chat;
+import pl.myproject.kanbanproject2.task.activity.TaskActivity;
 import pl.myproject.kanbanproject2.task.flow.FlowMetricsDto;
 
 import java.time.LocalDateTime;
@@ -49,7 +49,7 @@ class ServerTimesAreInstantsTest {
     void theScanFindsTheProductionClasses() {
         assertThat(productionClasses())
                 .hasSizeGreaterThan(200)
-                .contains(Chat.class, FlowMetricsDto.CycleTimeSample.class)
+                .contains(TaskActivity.class, FlowMetricsDto.CycleTimeSample.class)
                 .noneMatch(type -> type.getSimpleName().endsWith("Test"));
     }
 

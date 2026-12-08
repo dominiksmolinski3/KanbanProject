@@ -6,7 +6,6 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import pl.myproject.kanbanproject2.board.invitation.BoardInvitationRepository;
-import pl.myproject.kanbanproject2.chat.ChatRepository;
 import pl.myproject.kanbanproject2.exception.ExceptionIdentifier;
 import pl.myproject.kanbanproject2.exception.GlobalException;
 import pl.myproject.kanbanproject2.layout.column.BoardColumn;
@@ -41,7 +40,6 @@ class BoardServiceTest {
     private UserRepository userRepository;
     private BoardInvitationRepository invitationRepository;
     private TaskActivityRepository activityRepository;
-    private ChatRepository chatRepository;
     private org.springframework.context.ApplicationEventPublisher events;
     private BoardService boardService;
 
@@ -60,12 +58,11 @@ class BoardServiceTest {
 
         invitationRepository = mock(BoardInvitationRepository.class);
         activityRepository = mock(TaskActivityRepository.class);
-        chatRepository = mock(ChatRepository.class);
         events = mock(org.springframework.context.ApplicationEventPublisher.class);
 
         boardService = new BoardService(boardRepository, columnRepository, rowRepository,
                 taskRepository, historyRepository, userRepository, invitationRepository,
-                activityRepository, chatRepository, new BoardMapper(boardRepository), events);
+                activityRepository, new BoardMapper(boardRepository), events);
 
         owner = TenancyFixtures.user(1);
         member = TenancyFixtures.user(2);

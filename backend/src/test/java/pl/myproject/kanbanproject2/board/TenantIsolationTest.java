@@ -6,7 +6,6 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.openapitools.jackson.nullable.JsonNullable;
 import pl.myproject.kanbanproject2.board.event.BoardEventPublisher;
-import pl.myproject.kanbanproject2.chat.ChatRepository;
 import pl.myproject.kanbanproject2.exception.ExceptionIdentifier;
 import pl.myproject.kanbanproject2.exception.GlobalException;
 import pl.myproject.kanbanproject2.layout.column.BoardColumn;
@@ -97,13 +96,11 @@ class TenantIsolationTest {
                 taskRepository, historyRepository, userRepository,
                 mock(pl.myproject.kanbanproject2.board.invitation.BoardInvitationRepository.class),
                 mock(pl.myproject.kanbanproject2.task.activity.TaskActivityRepository.class),
-                mock(pl.myproject.kanbanproject2.chat.ChatRepository.class),
                 boardMapper,
                 mock(org.springframework.context.ApplicationEventPublisher.class));
 
         var taskMapper = new TaskMapper();
-        userService = new UserService(userRepository, new UserMapper(), taskRepository, boardService,
-                mock(ChatRepository.class), event -> { });
+        userService = new UserService(userRepository, new UserMapper(), taskRepository, boardService, event -> { });
         taskService = new TaskService(taskRepository, userRepository, taskMapper, userService,
                 historyRepository, mock(TaskColumnHistoryMapper.class), columnRepository,
                 rowRepository, boardService, mock(pl.myproject.kanbanproject2.task.DeadlineNotifier.class),

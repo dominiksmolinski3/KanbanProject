@@ -850,7 +850,6 @@
             "INVALID_ACTIVITY_REQUEST": "その方法ではアクティビティを読み込めません。",
             "INVALID_ATTACHMENT": "そのファイルは添付できません。",
             "INVALID_AVATAR_FILE_TYPE": "アバターは PNG、JPEG、WebP、GIF 画像である必要があります。",
-            "INVALID_CHAT_REQUEST": "その方法ではチャット履歴を読み込めません。",
             "INVALID_COMMENT_REQUEST": "その方法ではコメントを読み込めません。",
             "INVALID_CREDENTIALS": "メールアドレスまたはパスワードが正しくありません。",
             "INVALID_FLOW_REQUEST": "その選択ではフロー指標を計算できません。",
@@ -1065,11 +1064,6 @@
         },
         "board": {
             "untitled": "ボードのチャンネル"
-        },
-        "earlier": {
-            "title": "以前のメッセージ（暗号化なし）",
-            "hint": "このチャットが暗号化される前に送信されたメッセージです。しばらくすると自動的に削除されます。",
-            "older": "さらに古いものを表示"
         },
         "dock": {
             "open": "メッセージを開く",

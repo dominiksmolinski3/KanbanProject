@@ -324,7 +324,7 @@ a URL fails rather than joining an unasserted set.
 
 ## Backend layering
 
-Packages are organised **by feature, not by layer**: `board/` (with `board/event/` and `board/invitation/`), `task/` (with `task/activity/`, `task/attachment/`, `task/comment/`, `task/flow/`, `task/history/` and `task/subtask/`), `user/` (with `user/auth/` and `user/avatar/`), `layout/column/`, `layout/row/`, `chat/` and `messaging/`, with cross-cutting code in `config/`, `exception/`, `mail/` and `storage/`. A feature package holds its own entity, controller, service, repository, mapper and DTOs together. There is no `controller/` package any more: `AuthenticationController` lives in `user/auth/`, and `FileController` is gone — see **Attachments**. `file/` is gone too: avatars moved to `BlobStore` the same way attachments already used it, which retired the controller, the `File` entity and the `files` table together, since nothing else read from it.
+Packages are organised **by feature, not by layer**: `board/` (with `board/event/` and `board/invitation/`), `task/` (with `task/activity/`, `task/attachment/`, `task/comment/`, `task/flow/`, `task/history/` and `task/subtask/`), `user/` (with `user/auth/` and `user/avatar/`), `layout/column/`, `layout/row/` and `messaging/`, with cross-cutting code in `config/`, `exception/`, `mail/` and `storage/`. A feature package holds its own entity, controller, service, repository, mapper and DTOs together. There is no `controller/` package any more: `AuthenticationController` lives in `user/auth/`, and `FileController` is gone — see **Attachments**. `file/` is gone too: avatars moved to `BlobStore` the same way attachments already used it, which retired the controller, the `File` entity and the `files` table together, since nothing else read from it.
 
 Within a feature the flow is controller → service → repository, with `mapper` classes converting entities to DTOs. Conventions worth matching:
 
@@ -403,7 +403,7 @@ reference `users` with no `ON DELETE`. So `DELETE /api/users/{id}` answered `409
 for every account that had ever opened a board, and the people page only said it failed. Now:
 
 - **A board nobody else uses is deleted** through `deleteBoard`, which takes its tasks, files,
-  comments, chat and invitations along.
+  comments and invitations along.
 - **A shared board passes to another member.** A member who can write comes before a viewer, and
   the oldest account comes first after that. `board_members` keeps no join date, so "longest
   there" cannot be read. A viewer who inherits a board becomes its owner and can write to it.
@@ -735,7 +735,7 @@ Four decisions carry the feature:
   the owner which names a row still holds, in batches of 500, and removes the rest. A blob younger
   than 24 hours is left alone whatever the rows say, because an upload writes its blob before its
   row commits. A prefix no `BlobOwner` claims is never touched, so **a new feature that writes
-  blobs needs an owner bean** or its blobs are simply not swept. Like the chat prune it is not
+  blobs needs an owner bean** or its blobs are simply not swept. It is not
   claimed: two replicas deleting the same blob is wasted work, not a defect. It counts what it
   removes in `kanban.storage.orphans.removed`.
 
@@ -1408,7 +1408,7 @@ the application under test runs under the real policy. `frame-ancestors` is stri
 cannot be named there, because the application under test genuinely does run in an iframe; that one
 is checked by reading the header instead.
 
-## Live socket and earlier chat
+## Live socket
 
 STOMP at `/ws` (the server registers it with SockJS; the client opens the plain WebSocket at
 `/ws/websocket` and ships no SockJS code), relayed to a real broker (RabbitMQ, via its STOMP plugin — see
@@ -1430,10 +1430,10 @@ open one, and a frame published before then never reaches it. Each subscription 
 a `receipt`, and on the `RECEIPT` the board, its open panels, the list of boards and the list of
 conversations are read once more.
 
-**What the plaintext chat left behind, and why it still has a reader.** The chat was the one feature
+**What the plaintext chat left behind.** The chat was the one feature
 the boards-with-members model never reached until `V18`: its destination was built out of a client
 supplied `roomId`, so any string named a topic and an empty one named a global room every account
-read. Three rules outlived the code:
+read. Two rules outlived the code:
 
 - **A user destination is subscribed to without a name.** `/user/queue/conversations` is the whole
   destination: Spring reads the account off the session it authenticated at CONNECT and rewrites the
@@ -1448,29 +1448,10 @@ read. Three rules outlived the code:
   lets a client open with a `STOMP` frame, which Spring and the broker relay accept as a connect.
   There is no handler today; the rule is there for the next one. Handlers never throw: an exception on
   the inbound channel is a closed session.
-- **Rows name their people by email address, so an email change renames them.**
-  `chat_messages.sender` and `recipient_id` are the account's username as text, not foreign keys.
-  `EmailChangeService.confirmChange` rewrites both columns in the transaction, and closing an
-  account deletes its direct rows, or the old address could be registered again by someone who shares a
-  board with the other party and would read the old thread.
 
-**The old rows are read-only history, shown as "Earlier messages (not encrypted)".** Nothing writes
-`chat_messages` any more. `ChatHistoryController` still serves them, because the encrypted replacement
-starts empty and a board's last 90 days of conversation would otherwise vanish on deploy:
-`GET /api/chat?boardId=` for a board and `GET /api/chat/direct/{userId}` for the thread with a peer
-(`/direct?with=` takes the address instead), both paged with the activity feed's numbers and refusal —
-25 by default, 100 at most, `400 INVALID_CHAT_REQUEST` rather than a silent clamp. A person who
-shares no board is `404`. The thread screen asks for page 0 and shows the control only when something
-comes back, so the control disappears on its own once the rows are pruned.
-
-`ChatHistoryService.pruneExpiredMessages` still runs nightly at 03:30 (off the hour the deadline sweep
-and the outbox relay use) and is deliberately **not** claimed the way those two are — a row deleted
-twice is a row deleted once. `app.chat.retention-days` (90) is a plain property with a default rather
-than an environment variable, because a variable Terraform would have to pass, docker-compose repeat
-and `ConfigurationTest` audit is a cost a window no environment wants to differ on does not earn.
-`chat_messages` is dropped by a later migration, once its newest row is older than that window and
-the history endpoints go with it; `BoardService.deleteBoard` clears a board's rows by hand until then,
-because nothing cascades and the foreign key is one the board could not be deleted around.
+**The old rows are gone (`V40`).** Nothing had written `chat_messages` since the encrypted board
+channels replaced the chat, and the read-only "Earlier messages" view, its endpoints under `/api/chat`
+and the nightly prune went with the table.
 
 ## Encrypted messaging
 
@@ -1662,8 +1643,6 @@ a post-quantum OPRF appears in the IETF datatracker.
   `ProtectedLayout` (through `MessagingLayer`), switched on by `enabled`, so delivery receipts and the
   unread count work on every page and the provider survives navigation; it must always be mounted,
   because mounting it only once keys are ready would remount the whole page under it.
-- **Earlier messages.** See **Live socket and earlier chat**: the thread offers the plaintext rows of
-  its board, or of the person, until they are pruned.
 
 ### Threads, files, notifications and linking (phase 4)
 
@@ -1834,7 +1813,7 @@ Six decisions carry it, and none of them is visible from the destination name:
   `ChatContext` connected when somebody opened the chat panel and disconnected when they closed it,
   so a board riding that connection would have stopped updating the moment anyone tidied their
   screen. `liveSocket.ts` opens with its first subscriber and closes with its last, and the board is
-  a subscriber for as long as it is on screen (see **Live socket and earlier chat**). It renews its
+  a subscriber for as long as it is on screen (see **Live socket**). It renews its
   token in `beforeConnect` rather than in the constructor, because the CONNECT frame is the only
   place the fifteen-minute token is checked and a socket that drops an hour later would otherwise
   retry with a dead token every five seconds forever.
@@ -1971,7 +1950,7 @@ as nothing at all until the lease lapses.
 The other constraints named here when this paragraph was written are addressed now too: the
 deadline sweep claims its own rows the same way, `AuthRateLimiter`'s escalation lives in Redis
 rather than each replica's own process memory (see the auth section below), `WebSocketConfig`
-relays to a real broker rather than holding one in the JVM (see **Live socket and earlier chat** and **Live board sync**),
+relays to a real broker rather than holding one in the JVM (see **Live socket** and **Live board sync**),
 and `TaskAttachmentService`'s transfer semaphore divides by a replica-count hint instead of reading
 as a per-replica limit (see **Attachments**). This — the outbox claim — went first because its
 failure mode is the one that leaves the building. With all five cleared, phase 4 of the container

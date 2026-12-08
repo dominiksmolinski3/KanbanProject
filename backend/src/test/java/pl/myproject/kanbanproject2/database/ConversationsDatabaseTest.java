@@ -14,7 +14,6 @@ import pl.myproject.kanbanproject2.board.BoardService;
 import pl.myproject.kanbanproject2.config.security.ratelimit.AuthRateLimiter;
 import pl.myproject.kanbanproject2.exception.ExceptionIdentifier;
 import pl.myproject.kanbanproject2.exception.GlobalException;
-import pl.myproject.kanbanproject2.chat.ChatRepository;
 import pl.myproject.kanbanproject2.messaging.ClaimRequest;
 import pl.myproject.kanbanproject2.messaging.ClaimedKeyPackageDto;
 import pl.myproject.kanbanproject2.messaging.CommitRequest;
@@ -146,9 +145,9 @@ class ConversationsDatabaseTest {
         }
 
         @Bean
-        UserService userService(UserRepository users, TaskRepository tasks, BoardService boards, ChatRepository chats,
+        UserService userService(UserRepository users, TaskRepository tasks, BoardService boards,
                                 ApplicationEventPublisher events) {
-            return new UserService(users, new UserMapper(), tasks, boards, chats, events);
+            return new UserService(users, new UserMapper(), tasks, boards, events);
         }
 
         @Bean

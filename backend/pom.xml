@@ -327,19 +327,6 @@
                                 <rule>
                                     <element>PACKAGE</element>
                                     <includes>
-                                        <include>pl.myproject.kanbanproject2.chat</include>
-                                    </includes>
-                                    <limits>
-                                        <limit>
-                                            <counter>LINE</counter>
-                                            <value>COVEREDRATIO</value>
-                                            <minimum>0.97</minimum>
-                                        </limit>
-                                    </limits>
-                                </rule>
-                                <rule>
-                                    <element>PACKAGE</element>
-                                    <includes>
                                         <include>pl.myproject.kanbanproject2.config</include>
                                     </includes>
                                     <limits>

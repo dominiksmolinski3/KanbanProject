@@ -16,9 +16,6 @@ import pl.myproject.kanbanproject2.board.BoardService;
 import pl.myproject.kanbanproject2.board.CreateBoardRequest;
 import pl.myproject.kanbanproject2.board.invitation.BoardInvitation;
 import pl.myproject.kanbanproject2.board.invitation.BoardInvitationRepository;
-import pl.myproject.kanbanproject2.chat.Chat;
-import pl.myproject.kanbanproject2.chat.ChatRepository;
-import pl.myproject.kanbanproject2.chat.MessageType;
 import pl.myproject.kanbanproject2.layout.column.ColumnRepository;
 import pl.myproject.kanbanproject2.task.Task;
 import pl.myproject.kanbanproject2.task.TaskRepository;
@@ -32,7 +29,6 @@ import pl.myproject.kanbanproject2.user.UserMapper;
 import pl.myproject.kanbanproject2.user.UserRepository;
 import pl.myproject.kanbanproject2.user.UserService;
 
-import java.time.Instant;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -68,9 +64,6 @@ class BoardDeletionDatabaseTest {
 
     @Autowired
     private TaskActivityRepository activities;
-
-    @Autowired
-    private ChatRepository chats;
 
     @Autowired
     private BoardInvitationRepository invitations;
@@ -144,10 +137,6 @@ class BoardDeletionDatabaseTest {
                     activities.save(new TaskActivity(board, task, null, TaskActivityType.values()[0], null));
                 }
                 activities.save(new TaskActivity(board, null, null, TaskActivityType.values()[0], "about a card long gone"));
-                for (int i = 0; i < 3; i++) {
-                    chats.save(Chat.builder().type(MessageType.CHAT).content("hello " + i).sender(owner.getEmail())
-                            .board(board).timestamp(Instant.now()).build());
-                }
                 invitations.save(new BoardInvitation(board, "pending-" + UUID.randomUUID() + "@example.test",
                         users.findById(owner.getId()).orElseThrow()));
             });
@@ -155,7 +144,7 @@ class BoardDeletionDatabaseTest {
 
         assertThatCode(() -> boardService.deleteBoard(owner, doomed)).doesNotThrowAnyException();
 
-        for (String table : new String[] {"chat_messages", "task_activity", "board_invitations", "task"}) {
+        for (String table : new String[] {"task_activity", "board_invitations", "task"}) {
             assertThat(count("select count(*) from " + table + " where board_id = ?", doomed)).as(table).isZero();
             assertThat(count("select count(*) from " + table + " where board_id = ?", kept)).as(table).isPositive();
         }
