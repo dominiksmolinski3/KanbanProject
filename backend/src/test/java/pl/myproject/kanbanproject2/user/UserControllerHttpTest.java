@@ -24,6 +24,7 @@ import java.util.List;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -220,6 +221,19 @@ class UserControllerHttpTest {
                         .content("5"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.wipLimit").value(5));
+    }
+
+    @Test
+    @DisplayName("a null WIP limit clears it, which is how the team bench removes one")
+    void nullWipLimitClearsIt() throws Exception {
+        when(userService.updateWipLimit(eq(caller), eq(CALLER_ID), isNull()))
+                .thenReturn(new UserDto(CALLER_ID, "a@example.test", "a", null, "en", false));
+
+        mvc.perform(patch("/users/" + CALLER_ID + "/wip-limit")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("null"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.wipLimit").doesNotExist());
     }
 
     @Test

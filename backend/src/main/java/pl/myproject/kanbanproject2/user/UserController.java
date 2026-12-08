@@ -77,7 +77,7 @@ public class UserController {
 
     @PatchMapping("/{id}/wip-limit")
     public ResponseEntity<UserDto> updateWipLimit(@PathVariable Integer id,
-                                                  @RequestBody @PositiveOrZero Integer wipLimit,
+                                                  @RequestBody(required = false) @PositiveOrZero Integer wipLimit,
                                                   @AuthenticationPrincipal User currentUser) {
         return ResponseEntity.ok(userService.updateWipLimit(currentUser, id, wipLimit));
     }

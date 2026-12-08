@@ -20,6 +20,7 @@ export const SECONDS = {
   'cypress/e2e/tasks/subtasks.cy.js': 7,
   'cypress/e2e/tasks/task-creation.cy.js': 6,
   'cypress/e2e/tasks/task-movement.cy.js': 4,
+  'cypress/e2e/users/bench.cy.js': 8,
   'cypress/e2e/users/user-assignment.cy.js': 4,
 };
 
