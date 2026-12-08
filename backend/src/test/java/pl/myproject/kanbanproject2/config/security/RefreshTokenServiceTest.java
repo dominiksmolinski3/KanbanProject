@@ -180,6 +180,24 @@ class RefreshTokenServiceTest {
             assertThat(rotation.refreshToken()).isNotEqualTo("presented");
             assertThat(live.isRevoked()).as("the presented token must not survive its own use").isTrue();
             assertThat(live.getRevokedAt()).isEqualTo(NOW);
+            assertThat(live.isRotated()).as("only a rotation leaves the mark that makes a replay theft").isTrue();
+        }
+
+        @Test
+        @DisplayName("a token revoked without a successor is 401 and withdraws nothing")
+        void aRevokedButNeverRotatedTokenIsOnlyRefused() {
+            RefreshToken ended = stored("ended", NOW.minusSeconds(60), NOW.plus(TTL));
+            ended.revokeAt(NOW.minusSeconds(30));
+            when(repository.findByTokenHash(digestOf("ended"))).thenReturn(Optional.of(ended));
+
+            assertThatThrownBy(() -> service.rotate("ended", DeviceContext.unknown()))
+                    .isInstanceOf(GlobalException.class)
+                    .extracting(e -> ((GlobalException) e).getIdentifier())
+                    .isEqualTo(ExceptionIdentifier.INVALID_CREDENTIALS);
+
+            verify(repository, never()).revokeAllForUser(any(), any());
+            verify(repository, never()).save(any());
+            assertThat(user.getSessionsRevokedAt()).isNull();
         }
 
         @Test
@@ -234,7 +252,7 @@ class RefreshTokenServiceTest {
         @DisplayName("replaying a spent token withdraws every session the account has")
         void reusingASpentTokenWithdrawsTheChain() {
             RefreshToken spent = stored("spent", NOW.minusSeconds(60), NOW.plus(TTL));
-            spent.revokeAt(NOW.minusSeconds(30));
+            spent.rotateAt(NOW.minusSeconds(30));
             when(repository.findByTokenHash(digestOf("spent"))).thenReturn(Optional.of(spent));
             when(repository.revokeAllForUser(user, NOW)).thenReturn(3);
 
