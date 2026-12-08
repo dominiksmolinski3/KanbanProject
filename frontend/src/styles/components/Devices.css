@@ -345,3 +345,28 @@
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
+
+.blocked-people-list {
+  display: grid;
+  gap: var(--space-8);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.blocked-person {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8) var(--space-12);
+}
+
+.blocked-person-name {
+  font-weight: 600;
+}
+
+.blocked-person-since {
+  flex: 1;
+  color: var(--kb-ink-muted);
+  font-size: 13px;
+}

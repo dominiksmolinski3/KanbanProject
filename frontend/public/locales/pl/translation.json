@@ -473,6 +473,13 @@
     "title": "Zalogowane urządzenia",
     "intro": "Każda sesja, którą można jeszcze odnowić na tym koncie. Zakończenie sesji wylogowuje tę przeglądarkę; nie zmienia hasła.",
     "demoNotice": "To wspólne konto demonstracyjne, więc miejsce logowania każdej sesji jest ukryte.",
+    "blocked": {
+      "title": "Zablokowane osoby",
+      "intro": "Ty i osoby, które zablokowano, nie możecie do siebie pisać ani znaleźć się w Wiadomościach. Odblokowanie nie przywraca usuniętej rozmowy.",
+      "since": "Zablokowano {{date}}",
+      "unblock": "Odblokuj",
+      "error": "Nie udało się odblokować. Spróbuj ponownie."
+    },
     "messaging": {
       "title": "Szyfrowane wiadomości",
       "loading": "Sprawdzanie klucza wiadomości tej przeglądarki…",

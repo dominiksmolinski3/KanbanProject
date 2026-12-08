@@ -14,6 +14,7 @@ export const SECONDS = {
   'cypress/e2e/messages/board-channel.cy.js': 12,
   'cypress/e2e/messages/conversation-depth.cy.js': 14,
   'cypress/e2e/messages/direct-messages.cy.js': 11,
+  'cypress/e2e/messages/message-actions.cy.js': 14,
   'cypress/e2e/security/csp.cy.js': 4,
   'cypress/e2e/tasks/attachments.cy.js': 4,
   'cypress/e2e/tasks/keyboard-movement.cy.js': 3,

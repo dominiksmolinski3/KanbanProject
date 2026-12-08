@@ -473,6 +473,13 @@
       "title": "Dispositivos con sesión iniciada",
       "intro": "Todas las sesiones que aún pueden renovarse en esta cuenta. Cerrar una desconecta ese navegador; no cambia la contraseña.",
       "demoNotice": "Esta es una cuenta de demostración compartida, por lo que se oculta desde dónde inicia sesión cada sesión.",
+      "blocked": {
+        "title": "Personas bloqueadas",
+        "intro": "Tú y las personas que bloqueaste no podéis enviaros mensajes ni encontraros en Mensajes. Desbloquear no recupera una conversación eliminada.",
+        "since": "Bloqueada el {{date}}",
+        "unblock": "Desbloquear",
+        "error": "No se pudo desbloquear. Inténtalo de nuevo."
+      },
       "messaging": {
         "title": "Mensajes cifrados",
         "loading": "Comprobando la clave de mensajes de este navegador…",

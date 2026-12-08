@@ -473,6 +473,13 @@
     "title": "Angemeldete Geräte",
     "intro": "Jede Sitzung, die für dieses Konto noch erneuert werden kann. Das Beenden meldet diesen Browser ab; das Passwort bleibt unverändert.",
     "demoNotice": "Dies ist ein gemeinsames Demo-Konto, daher wird verborgen, von wo aus sich jede Sitzung anmeldet.",
+    "blocked": {
+      "title": "Blockierte Personen",
+      "intro": "Du und die blockierten Personen könnt euch keine Nachrichten schreiben und euch in Nachrichten nicht finden. Das Aufheben bringt eine gelöschte Unterhaltung nicht zurück.",
+      "since": "Blockiert am {{date}}",
+      "unblock": "Blockierung aufheben",
+      "error": "Die Blockierung konnte nicht aufgehoben werden. Versuche es erneut."
+    },
     "messaging": {
       "title": "Verschlüsselte Nachrichten",
       "loading": "Der Nachrichtenschlüssel dieses Browsers wird geprüft…",

@@ -473,6 +473,13 @@
     "title": "Signed-in devices",
     "intro": "Every session that can still be renewed on this account. Ending one signs that browser out; it does not change your password.",
     "demoNotice": "This is a shared demo account, so where each session signs in from is hidden.",
+    "blocked": {
+      "title": "Blocked people",
+      "intro": "You and the people you blocked cannot message each other or find each other in Messages. Unblocking does not bring back a deleted conversation.",
+      "since": "Blocked {{date}}",
+      "unblock": "Unblock",
+      "error": "Could not unblock. Try again."
+    },
     "messaging": {
       "title": "Encrypted messages",
       "loading": "Checking this browser's messaging key…",
