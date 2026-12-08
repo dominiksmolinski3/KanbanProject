@@ -104,7 +104,7 @@ Requires a root `.env` (template: `.env.example`) supplying `SPRING_DATASOURCE_D
 
 ### Load testing
 
-k6 scenarios live in [loadtest/](../loadtest/); the README has the commands. Five things are not visible from the files:
+k6 scenarios live in [loadtest/](../loadtest/); the README has the commands. Six things are not visible from the files:
 
 - **Accounts come from `loadtest/seed.mjs`, not from k6.** Signup needs a verification code, and only
   Postgres has it, so the seed signs up straight against `127.0.0.1:8081` (one `198.18.x.y`
@@ -122,6 +122,10 @@ k6 scenarios live in [loadtest/](../loadtest/); the README has the commands. Fiv
   and gives both replicas an `api` alias so nginx spreads load across them. CI must not use it:
   `cross-replica-sync.cy.js` relies on nginx reaching `app` alone, and CI's `.env` already has mail
   and captcha off.
+- **`messaging` posts opaque bytes.** The server never reads a message, so the seed gives each account
+  a classic Ed25519 identity and one device, opens the board channel and a direct conversation per
+  pair with one commit each, and k6 posts at the epoch the seed recorded. Nothing commits during a
+  run, so a 409 there means the epoch moved under it.
 
 A run fails on any 5xx (`server_errors`), on more than 1% responses outside 2xx and the 404/409 a
 concurrent edit legitimately gets, or on p95 above the profile's limit. `contention` fires its writes
