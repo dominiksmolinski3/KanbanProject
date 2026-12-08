@@ -72,7 +72,7 @@ class MessageBlobControllerHttpTest {
     @DisplayName("a blob that is not there answers 404")
     void missing() throws Exception {
         when(blobs.content(caller, 5L, 9L))
-                .thenThrow(new GlobalException(ExceptionIdentifier.ATTACHMENT_NOT_FOUND, "Nie znaleziono załącznika"));
+                .thenThrow(new GlobalException(ExceptionIdentifier.ATTACHMENT_NOT_FOUND, "Attachment not found"));
 
         mvc.perform(get("/conversations/5/blobs/9")).andExpect(status().isNotFound());
     }

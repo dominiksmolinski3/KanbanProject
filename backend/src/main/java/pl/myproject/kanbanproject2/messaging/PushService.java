@@ -71,7 +71,7 @@ public class PushService {
                 : properties.fcmConfigured();
         if (!configured) {
             throw new GlobalException(ExceptionIdentifier.PUSH_NOT_CONFIGURED,
-                    "Powiadomienia tego rodzaju nie są skonfigurowane na serwerze");
+                    "This kind of notification is not configured on the server");
         }
         String endpoint = request.endpoint();
         if (endpoint == null || endpoint.isBlank() || endpoint.length() > MAX_TOKEN_LENGTH) {
@@ -106,6 +106,6 @@ public class PushService {
     }
 
     private static GlobalException invalid() {
-        return new GlobalException(ExceptionIdentifier.INVALID_PUSH_ENDPOINT, "Nieprawidłowy adres powiadomień");
+        return new GlobalException(ExceptionIdentifier.INVALID_PUSH_ENDPOINT, "Invalid notification address");
     }
 }

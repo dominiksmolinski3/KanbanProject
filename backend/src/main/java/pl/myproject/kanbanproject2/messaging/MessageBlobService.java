@@ -66,7 +66,7 @@ public class MessageBlobService {
             validate(file);
             if (blobs.totalSize(conversationId) + file.getSize() > maxBytesPerConversation) {
                 throw new GlobalException(ExceptionIdentifier.ATTACHMENT_QUOTA_EXCEEDED,
-                        "Ta rozmowa wykorzystała limit miejsca na załączniki");
+                        "This conversation has used up its attachment storage");
             }
             return BLOB_PREFIX + conversationId + "/" + UUID.randomUUID();
         });
@@ -93,7 +93,7 @@ public class MessageBlobService {
         MessageBlob blob = transactions.execute(status -> {
             access.requireMember(caller, conversationId);
             return blobs.findInConversation(blobId, conversationId).orElseThrow(() ->
-                    new GlobalException(ExceptionIdentifier.ATTACHMENT_NOT_FOUND, "Nie znaleziono załącznika"));
+                    new GlobalException(ExceptionIdentifier.ATTACHMENT_NOT_FOUND, "Attachment not found"));
         });
         try {
             return new MessageBlobContent(blobStore.read(blob.getBlobName()), blob.getSizeBytes());
@@ -112,7 +112,7 @@ public class MessageBlobService {
 
     private static void validate(MultipartFile file) {
         if (file == null || file.isEmpty()) {
-            throw new GlobalException(ExceptionIdentifier.INVALID_ATTACHMENT, "Plik nie może być pusty");
+            throw new GlobalException(ExceptionIdentifier.INVALID_ATTACHMENT, "The file cannot be empty");
         }
         if (file.getSize() > MAX_BLOB_BYTES) {
             throw new GlobalException(ExceptionIdentifier.ATTACHMENT_TOO_LARGE);

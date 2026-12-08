@@ -57,12 +57,12 @@ public class DeviceLinkService {
         access.requireEnabled();
         requirePublicKey(answer.linkerPublic());
         if (answer.sealed().length == 0 || answer.sealed().length > MAX_SEALED_BYTES) {
-            throw new GlobalException(ExceptionIdentifier.INVALID_CRYPTO_KEY, "Nieprawidłowa odpowiedź na połączenie");
+            throw new GlobalException(ExceptionIdentifier.INVALID_CRYPTO_KEY, "Invalid answer to the device link");
         }
         DeviceLink link = find(caller, id);
         if (link.isAnswered()) {
             throw new GlobalException(ExceptionIdentifier.DEVICE_LINK_ANSWERED,
-                    "To połączenie zostało już zatwierdzone");
+                    "This device link has already been approved");
         }
         link.answer(answer.linkerPublic(), answer.sealed());
         links.save(link);
@@ -76,12 +76,12 @@ public class DeviceLinkService {
 
     private DeviceLink find(User caller, UUID id) {
         return links.findLive(id, caller.getId(), clock.instant()).orElseThrow(() ->
-                new GlobalException(ExceptionIdentifier.DEVICE_LINK_NOT_FOUND, "Nie znaleziono połączenia urządzeń"));
+                new GlobalException(ExceptionIdentifier.DEVICE_LINK_NOT_FOUND, "Device link not found"));
     }
 
     private static void requirePublicKey(byte[] key) {
         if (key == null || key.length != PUBLIC_KEY_BYTES || key[0] != 4) {
-            throw new GlobalException(ExceptionIdentifier.INVALID_CRYPTO_KEY, "Nieprawidłowy klucz urządzenia");
+            throw new GlobalException(ExceptionIdentifier.INVALID_CRYPTO_KEY, "Invalid device key");
         }
     }
 
