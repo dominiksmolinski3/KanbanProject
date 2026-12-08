@@ -92,6 +92,51 @@ class RefreshTokenRotationDatabaseTest {
     }
 
     @Test
+    @DisplayName("a token replaced by signing in again on the same device is refused without signing anyone out")
+    void aReplacedTokenIsOnlyRefused() {
+        var user = account();
+        var laptop = new DeviceContext("203.0.113.1", "same-browser");
+        var replaced = service.issue(user, laptop);
+        service.issue(user, laptop);
+        service.issue(user, new DeviceContext("203.0.113.2", "phone"));
+
+        assertThatThrownBy(() -> service.rotate(replaced.token(), laptop))
+                .isInstanceOf(GlobalException.class);
+
+        assertThat(liveSessions(user)).as("the new sign-in and the phone stay signed in").isEqualTo(2);
+        assertThat(jdbc.queryForObject("select sessions_revoked_at is null from users where id = ?",
+                Boolean.class, user.getId())).isTrue();
+    }
+
+    @Test
+    @DisplayName("a session ended from the device list is refused there without signing out the device that ended it")
+    void anEndedSessionIsOnlyRefused() {
+        var user = account();
+        var ended = service.issue(user, new DeviceContext("203.0.113.1", "old-tablet"));
+        service.issue(user, new DeviceContext("203.0.113.2", "phone"));
+        service.revokeSession(user, ended.sessionId());
+
+        assertThatThrownBy(() -> service.rotate(ended.token(), DeviceContext.unknown()))
+                .isInstanceOf(GlobalException.class);
+
+        assertThat(liveSessions(user)).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("a signed-out token presented again is refused and changes nothing")
+    void aSignedOutTokenIsOnlyRefused() {
+        var user = account();
+        var signedOut = service.issue(user, new DeviceContext("203.0.113.1", "browser"));
+        service.issue(user, new DeviceContext("203.0.113.2", "phone"));
+        service.revoke(signedOut.token());
+
+        assertThatThrownBy(() -> service.rotate(signedOut.token(), DeviceContext.unknown()))
+                .isInstanceOf(GlobalException.class);
+
+        assertThat(liveSessions(user)).isEqualTo(1);
+    }
+
+    @Test
     @DisplayName("two rotations of one token at the same moment cannot both succeed and fork the session")
     void simultaneousRotationsAreSerialised() throws Exception {
         var user = account();
