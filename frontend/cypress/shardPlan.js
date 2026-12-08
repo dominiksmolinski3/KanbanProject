@@ -2,6 +2,7 @@ export const SECONDS = {
   'cypress/e2e/accessibility/locales.cy.js': 20,
   'cypress/e2e/accessibility/pages.cy.js': 19,
   'cypress/e2e/accessibility/states.cy.js': 33,
+  'cypress/e2e/account/delete-account.cy.js': 8,
   'cypress/e2e/auth/login.cy.js': 4,
   'cypress/e2e/auth/logout.cy.js': 4,
   'cypress/e2e/auth/messaging-keys.cy.js': 10,
