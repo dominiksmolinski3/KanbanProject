@@ -242,8 +242,10 @@ export function createMessenger(vault: WorkerClient = deviceVault(), userId?: nu
       const [keys, stored] = await Promise.all([messagesApi.logKeys(), vault.logHeadSize()]);
       const consistency = stored > 0 && stored < head.treeSize
         ? await messagesApi.logConsistency(stored, head.treeSize) : null;
+      const claims = (await vault.logClaims()).filter((claim) => claim.s < head.treeSize).slice(0, 8);
+      const claimProofs = await Promise.all(claims.map((claim) => messagesApi.logConsistency(claim.s, head.treeSize)));
       const verdict = await vault.checkLog({
-        head, keys, consistency,
+        head, keys, consistency, claimProofs,
         entries: contacts.flatMap((contact) => contact.log.map((entry) => ({ userId: contact.userId, entry }))),
       });
       return verdict === 'forked';

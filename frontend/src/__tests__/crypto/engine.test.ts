@@ -1,6 +1,9 @@
 /**
  * @jest-environment node
  */
+import { keyLogVectors as vectors } from '../../testFixtures/keyLogVectors';
+import type { LogEvidence } from '../../crypto/engine';
+import type { LogKey, SignedHead } from '../../crypto/logProof';
 import { memoryArchive } from '../../crypto/archive';
 import { toBase64 } from '../../crypto/bytes';
 import { createDeviceVault } from '../../crypto/deviceVault';
@@ -428,5 +431,87 @@ describe('the messaging engine', () => {
       expect(await alice.engine.search('e', [CONVERSATION], 1)).toHaveLength(1);
     });
   });
-});
 
+  describe('gossip about the key log head', () => {
+    const key: LogKey = { keyId: vectors.keyId, publicKey: vectors.publicKey, publicKeyMlDsa: vectors.publicKeyMlDsa, addedAt: '' };
+    const head = (index: number): SignedHead =>
+      ({ ...vectors.heads[index], signedAt: new Date(vectors.heads[index].signedAt).toISOString() });
+    const evidence = (index: number, overrides: Partial<LogEvidence> = {}): LogEvidence =>
+      ({ head: head(index), keys: [key], consistency: index === 1 ? { ...vectors.consistency } : null, entries: [], ...overrides });
+    const FAKE_ROOT = toBase64(new Uint8Array(32).fill(9));
+
+    async function pair() {
+      const server = new FakeServer();
+      const alice = await newDevice(1);
+      const bob = await newDevice(2);
+      server.members = [[alice], [bob]];
+      await reconcile(server, alice);
+      await join(server, bob);
+      return { server, alice, bob };
+    }
+
+    const noticeCodes = async (device: Device) =>
+      (await device.engine.readArchive(CONVERSATION, Infinity, 100)).filter((m) => m.kind === 'notice').map((m) => m.notice?.code);
+
+    test('a device that knows a head stamps it on what it sends, and a matching head says nothing', async () => {
+      const { server, alice, bob } = await pair();
+      await alice.engine.checkLog(evidence(0));
+      await bob.engine.checkLog(evidence(0));
+
+      await send(server, alice, { t: 'text', id: 'm1', text: 'hello' });
+      await sync(server, bob);
+
+      expect(await noticeCodes(bob)).toEqual([]);
+      expect(await bob.engine.logClaims()).toEqual([]);
+    });
+
+    test('a sender on an older head leaves a claim that must be consistent with the next head', async () => {
+      const { server, alice, bob } = await pair();
+      await alice.engine.checkLog(evidence(0));
+      await send(server, alice, { t: 'text', id: 'm1', text: 'hello' });
+      await sync(server, bob);
+      expect(await bob.engine.logClaims()).toEqual([{ s: 3, r: vectors.heads[0].rootHash }]);
+
+      const proof = { ...vectors.consistency };
+      expect(await bob.engine.checkLog(evidence(1, { consistency: null, claimProofs: [proof] }))).toBe('ok');
+      expect(await bob.engine.logClaims()).toEqual([]);
+    });
+
+    test('a claim that no proof ties to the current head is a fork', async () => {
+      const { server, alice, bob } = await pair();
+      await send(server, alice, { t: 'text', id: 'm1', text: 'hello', lh: { s: 3, r: FAKE_ROOT } });
+      await sync(server, bob);
+
+      expect(await bob.engine.checkLog(evidence(1, { consistency: null, claimProofs: [{ ...vectors.consistency }] }))).toBe('forked');
+      expect(await bob.engine.checkLog(evidence(1, { consistency: null, claimProofs: [{ ...vectors.consistency }] }))).toBe('known-fork');
+    });
+
+    test('waits for the proof of a claim without flagging it, and keeps a claim from a head not yet seen', async () => {
+      const { server, alice, bob } = await pair();
+      await send(server, alice, { t: 'text', id: 'm1', text: 'hello', lh: { s: 3, r: vectors.heads[0].rootHash } });
+      await send(server, alice, { t: 'text', id: 'm2', text: 'later', lh: { s: 9, r: FAKE_ROOT } });
+      await sync(server, bob);
+
+      expect(await bob.engine.checkLog(evidence(1, { consistency: null }))).toBe('ok');
+      expect(await bob.engine.logClaims()).toEqual([{ s: 9, r: FAKE_ROOT }]);
+    });
+
+    test('a sender on the same size with another root raises a notice once', async () => {
+      const { server, alice, bob } = await pair();
+      await bob.engine.checkLog(evidence(0));
+      await send(server, alice, { t: 'text', id: 'm1', text: 'hello', lh: { s: 3, r: FAKE_ROOT } });
+      await send(server, alice, { t: 'text', id: 'm2', text: 'again', lh: { s: 3, r: FAKE_ROOT } });
+      await sync(server, bob);
+
+      expect(await noticeCodes(bob)).toEqual(['log-forked']);
+    });
+
+    test('a message with a malformed head claim is unreadable', async () => {
+      const { server, alice, bob } = await pair();
+      await send(server, alice, { t: 'text', id: 'm1', text: 'hello', lh: { s: 0, r: 'x' } });
+      await sync(server, bob);
+
+      expect(await noticeCodes(bob)).toEqual(['undecryptable']);
+    });
+  });
+});
