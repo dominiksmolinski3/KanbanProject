@@ -1016,7 +1016,8 @@
             "left": "{{name}} è uscito.",
             "identity-changed": "Il codice di sicurezza di {{name}} è cambiato. Potrebbe aver configurato di nuovo i messaggi, oppure qualcuno sta cercando di leggerli. Verificalo prima di condividere qualcosa di riservato.",
             "device-added": "{{name}} ha aggiunto un dispositivo.",
-            "log-rewritten": "La cronologia delle chiavi che il server mostra per {{name}} non corrisponde più a quella vista prima da questo dispositivo."
+            "log-rewritten": "La cronologia delle chiavi che il server mostra per {{name}} non corrisponde più a quella vista prima da questo dispositivo.",
+            "log-forked": "L'elenco delle chiavi dei contatti del server non corrisponde più a quanto pubblicato prima, quindi qualcuno potrebbe manometterlo. Confronta i numeri di sicurezza prima di condividere qualcosa di sensibile."
         },
         "details": {
             "title": "Dettagli",

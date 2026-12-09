@@ -2,7 +2,7 @@ import { ApiError } from '../../services/apiError';
 import { messagesApi, type Conversation } from '../../services/messagesApi';
 import { deviceVault, type WorkerClient } from '../../crypto/client';
 import { readLocalDevice, type LocalDevice } from '../../crypto/keyStore';
-import type { ArchivedMessage, DirectoryMember, NoticeCode } from '../../crypto/engine';
+import type { ArchivedMessage, ContactKeys, DirectoryMember, NoticeCode } from '../../crypto/engine';
 import { newMessageId, type FileRef, type Payload } from '../../crypto/payload';
 import { safetyNumber } from '../../crypto/safetyNumber';
 
@@ -231,7 +231,28 @@ export function createMessenger(vault: WorkerClient = deviceVault(), userId?: nu
     }
   }
 
-  const noticeCodes = (codes: NoticeCode[], userIdOf: number) => codes.map((code) => ({ code, userId: userIdOf }));
+  const logForked = async (contacts: ContactKeys[]): Promise<boolean> => {
+    try {
+      let head = await messagesApi.logHead();
+      if (!head) return false;
+      const current = head;
+      if (contacts.some((contact) => contact.log.some((entry) => entry.treeSize != null && entry.treeSize !== current.treeSize))) {
+        head = await messagesApi.logHead() ?? head;
+      }
+      const [keys, stored] = await Promise.all([messagesApi.logKeys(), vault.logHeadSize()]);
+      const consistency = stored > 0 && stored < head.treeSize
+        ? await messagesApi.logConsistency(stored, head.treeSize) : null;
+      const verdict = await vault.checkLog({
+        head, keys, consistency,
+        entries: contacts.flatMap((contact) => contact.log.map((entry) => ({ userId: contact.userId, entry }))),
+      });
+      return verdict === 'forked';
+    } catch {
+      return false;
+    }
+  };
+
+  const noticeCodes = (codes: NoticeCode[], userIdOf: number | null) => codes.map((code) => ({ code, userId: userIdOf }));
 
   return {
     device,
@@ -290,7 +311,9 @@ export function createMessenger(vault: WorkerClient = deviceVault(), userId?: nu
         };
       }));
       const results = await vault.checkContacts(contacts);
-      const codes = results.flatMap((result) => noticeCodes(result.notices, result.userId));
+      const codes: { code: NoticeCode; userId: number | null }[] =
+        results.flatMap((result) => noticeCodes(result.notices, result.userId));
+      if (await logForked(contacts)) codes.push({ code: 'log-forked', userId: null });
       return codes.length ? vault.addNotices(conversation.id, codes, new Date().toISOString()) : [];
     },
 

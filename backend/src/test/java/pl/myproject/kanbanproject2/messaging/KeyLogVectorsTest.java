@@ -44,6 +44,21 @@ class KeyLogVectorsTest {
         return leaves;
     }
 
+    private static ArrayNode entries(int count) {
+        ArrayNode entries = JSON.createArrayNode();
+        byte[] prev = null;
+        for (int i = 0; i < count; i++) {
+            byte[] subject = new byte[]{(byte) (10 + i)};
+            byte[] hash = KeyDirectory.entryHash(prev, KeyChange.DEVICE_ADDED, subject);
+            ObjectNode entry = JSON.createObjectNode();
+            entry.put("userId", 100 + i % 3);
+            entry.put("entryHash", b64(hash));
+            entries.add(entry);
+            prev = hash;
+        }
+        return entries;
+    }
+
     private static ArrayNode array(List<byte[]> values) {
         ArrayNode node = JSON.createArrayNode();
         values.forEach(value -> node.add(b64(value)));
@@ -54,6 +69,7 @@ class KeyLogVectorsTest {
         byte[] root = tree.root(size);
         LogSigner.HeadSignatures signatures = signer.sign(size, root, SIGNED_AT);
         ObjectNode head = JSON.createObjectNode();
+        head.put("keyId", signer.keyId());
         head.put("treeSize", size);
         head.put("rootHash", b64(root));
         head.put("signedAt", SIGNED_AT.toEpochMilli());
@@ -67,8 +83,10 @@ class KeyLogVectorsTest {
         MerkleTree tree = new MerkleTree(index -> leaves.get((int) index));
         LogSigner signer = new LogSigner(new MessagingProperties(true, "", SECRET));
         ObjectNode root = JSON.createObjectNode();
+        root.put("keyId", signer.keyId());
         root.put("publicKey", b64(signer.publicKey()));
         root.put("publicKeyMlDsa", b64(signer.publicKeyMlDsa()));
+        root.set("entries", entries(7));
         root.set("leafHashes", array(leaves));
         root.set("heads", JSON.createArrayNode().add(head(tree, signer, 3)).add(head(tree, signer, 7)));
         ObjectNode inclusion = JSON.createObjectNode();

@@ -11,6 +11,9 @@ export interface KeyLogEntry {
   prevHash: string | null;
   entryHash: string;
   at: string;
+  leafIndex?: number | null;
+  inclusion?: string[] | null;
+  treeSize?: number | null;
 }
 
 export async function entryHash(prevHash: Uint8Array | null, change: KeyChange, subject: Uint8Array): Promise<Uint8Array> {

@@ -2,6 +2,7 @@ import { deleteChecked, getJson, patchJson, postJson, postVoid, putJson, querySt
 import { apiError } from './apiError';
 import type { DirectoryMember, ServerMessage } from '../crypto/engine';
 import type { KeyLogEntry } from '../crypto/keyLog';
+import type { ConsistencyProof, LogKey, SignedHead } from '../crypto/logProof';
 
 const API_BASE_URL = '/api';
 const CONVERSATIONS = `${API_BASE_URL}/conversations`;
@@ -162,6 +163,17 @@ export const messagesApi = {
 
   keyLog: (userId: number, after: number) =>
     getJson<KeyLogEntry[]>(`${API_BASE_URL}/crypto/users/${userId}/key-log?${queryString({ after })}`),
+
+  logHead: (): Promise<SignedHead | null> =>
+    getJson<SignedHead>(`${API_BASE_URL}/crypto/log/head`).catch((error: { status?: number }) => {
+      if (error?.status === 404) return null;
+      throw error;
+    }),
+
+  logKeys: () => getJson<LogKey[]>(`${API_BASE_URL}/crypto/log/keys`),
+
+  logConsistency: (from: number, to: number) =>
+    getJson<ConsistencyProof>(`${API_BASE_URL}/crypto/log/consistency?${queryString({ from, to })}`),
 
   uploadBlob: async (id: number, bytes: Uint8Array) => {
     const form = new FormData();

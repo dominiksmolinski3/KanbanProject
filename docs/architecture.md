@@ -1610,6 +1610,13 @@ a post-quantum OPRF appears in the IETF datatracker.
   `GET /crypto/users/{id}/key-log` adds a leaf index and an inclusion proof to each entry the newest head
   covers. A leaf is the account id and the entry hash, kept in `log_leaves`, so deleting an account never
   changes the tree. Without the secret the tree still grows but no head is signed.
+- **Clients check the tree.** Each sync, a device fetches the head and the log keys, and `checkLog` in the
+  crypto worker trusts the first head and log key it sees, then requires every later head to carry both
+  signatures from that key, to extend the stored head through a consistency proof, and every key log
+  entry it received under that head to have a valid inclusion proof. Any failure raises one `log-forked`
+  notice per distinct bad head. A head the server has not published yet, a failed fetch or a missing proof
+  is not a failure: nothing is flagged and the stored head stays where it was. The log key is pinned on
+  first use, so rotating `MESSAGING_LOG_KEY` shows up as `log-forked` on every device until it is cleared.
 - **Receipts are always on.** Each member has a delivered and a read position (`POST
   /conversations/{id}/delivered` and `/read`, both only moving forward), shared with the other
   members. A device syncs conversations with news in the background and reports what it decrypted.
