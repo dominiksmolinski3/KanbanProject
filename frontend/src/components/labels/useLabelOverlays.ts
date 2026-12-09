@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import { formPositionFor, pickerPositionFor, type Position } from './labelLayout';
-import { useOutsideMouseDown } from './useOutsideMouseDown';
+import { useOutsideClick } from '../../hooks/useOutsideClick';
 
 const READY_DELAY_MS = 50;
 
@@ -45,8 +45,8 @@ export function useLabelOverlays(buttonRef: RefObject<HTMLButtonElement | null>)
   };
 
   const ignoreButton = useCallback(() => buttonRef.current, [buttonRef]);
-  useOutsideMouseDown(showPicker, '.label-picker', closePicker, ignoreButton);
-  useOutsideMouseDown(showForm, '.custom-label-form-portal', closeForm);
+  useOutsideClick('.label-picker', showPicker, closePicker, ignoreButton);
+  useOutsideClick('.custom-label-form-portal', showForm, closeForm);
 
   return {
     picker: { visible: showPicker && pickerReady, position: pickerPosition },

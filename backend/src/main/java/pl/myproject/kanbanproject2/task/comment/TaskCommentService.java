@@ -3,11 +3,11 @@ package pl.myproject.kanbanproject2.task.comment;
 import jakarta.transaction.Transactional;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.event.EventListener;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import pl.myproject.kanbanproject2.board.BoardService;
 import pl.myproject.kanbanproject2.board.BoardTasksDeleting;
 import pl.myproject.kanbanproject2.board.event.BoardEventPublisher;
+import pl.myproject.kanbanproject2.config.Paging;
 import pl.myproject.kanbanproject2.exception.ExceptionIdentifier;
 import pl.myproject.kanbanproject2.exception.GlobalException;
 import pl.myproject.kanbanproject2.task.Task;
@@ -23,8 +23,8 @@ import java.util.Objects;
 @Service
 public class TaskCommentService {
 
-    public static final int DEFAULT_PAGE_SIZE = 25;
-    public static final int MAX_PAGE_SIZE = 100;
+    public static final int DEFAULT_PAGE_SIZE = Paging.DEFAULT_SIZE;
+    public static final int MAX_PAGE_SIZE = Paging.MAX_SIZE;
 
     private final TaskCommentRepository comments;
     private final TaskRepository tasks;
@@ -61,19 +61,14 @@ public class TaskCommentService {
     }
 
     public TaskCommentResults thread(User caller, Integer taskId, Integer page, Integer size) {
-        int wantedPage = page == null ? 0 : page;
-        int wantedSize = size == null ? DEFAULT_PAGE_SIZE : size;
-        if (wantedPage < 0 || wantedSize < 1 || wantedSize > MAX_PAGE_SIZE) {
-            throw new GlobalException(ExceptionIdentifier.INVALID_COMMENT_REQUEST,
-                    "page must be 0 or more and size must be between 1 and " + MAX_PAGE_SIZE);
-        }
+        var paging = Paging.of(page, size, ExceptionIdentifier.INVALID_COMMENT_REQUEST);
 
         var found = comments.findByTaskOrderByCreatedAtDescIdDesc(
-                findTask(caller, taskId), PageRequest.of(wantedPage, wantedSize));
+                findTask(caller, taskId), paging.request());
         return new TaskCommentResults(
                 found.getContent().stream().map(mapper).toList(),
-                wantedPage,
-                wantedSize,
+                paging.page(),
+                paging.size(),
                 found.getTotalElements(),
                 found.getTotalPages());
     }
