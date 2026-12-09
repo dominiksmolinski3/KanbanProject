@@ -342,6 +342,11 @@ jobs:
       working-directory: frontend
       env:
         CYPRESS_BASE_URL: http://localhost:8080
+        SEED_PGHOST: localhost
+        SEED_PGPORT: 5432
+        SEED_PGDATABASE: ${{ env.POSTGRES_DB }}
+        SEED_PGUSER: ${{ env.POSTGRES_USER }}
+        SEED_PGPASSWORD: ${{ env.POSTGRES_PASSWORD }}
         SPECS: ${{ steps.plan.outputs.specs }}
       run: node cypress/retry-browser-connect.js npm run cypress:run -- --spec "$SPECS"
 
