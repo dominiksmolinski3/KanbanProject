@@ -1617,6 +1617,15 @@ a post-quantum OPRF appears in the IETF datatracker.
   notice per distinct bad head. A head the server has not published yet, a failed fetch or a missing proof
   is not a failure: nothing is flagged and the stored head stays where it was. The log key is pinned on
   first use, so rotating `MESSAGING_LOG_KEY` shows up as `log-forked` on every device until it is cleared.
+- **Gossip and the witness.** Every message a device sends carries the newest log head it has verified
+  (`lh`: size and root) inside the signed, encrypted payload. A receiver that holds a head of the same
+  size with another root raises `log-forked` at once. A claim of another size is kept (one per sender,
+  at most eight) until the next verified head, then checked against it with a consistency proof from the
+  claim's size, so a server that showed two groups two histories cannot keep both. The scheduled
+  workflow `key-log-witness.yml` logs in as a dedicated account every 30 minutes, checks that each head
+  extends the last one it recorded, and appends it to `heads.jsonl` on the `key-log-heads` branch; a
+  fork fails the job and opens the sweep alarm. It does nothing until the repository variable
+  `KEY_LOG_URL` is set, and needs the secrets `KEY_LOG_WITNESS_EMAIL` and `KEY_LOG_WITNESS_PASSWORD`.
 - **Receipts are always on.** Each member has a delivered and a read position (`POST
   /conversations/{id}/delivered` and `/read`, both only moving forward), shared with the other
   members. A device syncs conversations with news in the background and reports what it decrypted.

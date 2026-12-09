@@ -1,0 +1,69 @@
+name: Key log witness
+
+on:
+  schedule:
+    - cron: '*/30 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: key-log-witness
+  cancel-in-progress: false
+
+jobs:
+  witness:
+    if: vars.KEY_LOG_URL != '' && github.repository == 'dominiksmolinski3/KanbanProject' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check out the branch the heads are recorded on
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          remote="https://x-access-token:$GH_TOKEN@github.com/$GH_REPO.git"
+          if git ls-remote --exit-code --heads "$remote" key-log-heads >/dev/null; then
+            git clone --quiet --branch key-log-heads --depth 1 "$remote" "$RUNNER_TEMP/heads"
+          else
+            git init --quiet --initial-branch key-log-heads "$RUNNER_TEMP/heads"
+          fi
+      - name: Record the head if it extends the last one
+        env:
+          KEY_LOG_URL: ${{ vars.KEY_LOG_URL }}
+          KEY_LOG_WITNESS_EMAIL: ${{ secrets.KEY_LOG_WITNESS_EMAIL }}
+          KEY_LOG_WITNESS_PASSWORD: ${{ secrets.KEY_LOG_WITNESS_PASSWORD }}
+          HEADS_FILE: ${{ runner.temp }}/heads/heads.jsonl
+        run: python3 .github/scripts/key_log_witness.py
+      - name: Push the new head
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        working-directory: ${{ runner.temp }}/heads
+        run: |
+          if [ -z "$(git status --porcelain)" ]; then
+            exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add heads.jsonl
+          git commit -q -m 'ops(witness): record the key log head'
+          git remote remove origin 2>/dev/null || true
+          git remote add origin "https://x-access-token:$GH_TOKEN@github.com/$GH_REPO.git"
+          git push origin key-log-heads
+
+  alarm:
+    if: always() && needs.witness.result != 'skipped'
+    needs: witness
+    permissions:
+      contents: read
+      issues: write
+    uses: ./.github/workflows/sweep-alarm.yml
+    with:
+      results: ${{ needs.witness.result }}
+      subject: the key log witness found a fork or could not run

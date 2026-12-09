@@ -33,13 +33,19 @@ export interface FileRef {
   size: number;
 }
 
-export type Payload =
+export interface LogClaim {
+  s: number;
+  r: string;
+}
+
+export type Payload = (
   | { t: 'text'; id: string; text: string; replyTo?: string | null; thread?: string | null; mentions?: number[];
     ttl?: number; files?: FileRef[] }
   | { t: 'edit'; id: string; target: string; text: string }
   | { t: 'delete'; id: string; target: string }
   | { t: 'react'; id: string; target: string; emoji: string; on: boolean }
-  | { t: 'history'; id: string; for: string[]; items: HistoryItem[] };
+  | { t: 'history'; id: string; for: string[]; items: HistoryItem[] }
+) & { lh?: LogClaim };
 
 export interface Envelope {
   payload: Payload;
@@ -79,10 +85,17 @@ function validFile(value: unknown): value is FileRef {
     && Number.isInteger(file.size) && (file.size as number) >= 0;
 }
 
+export function validClaim(value: unknown): value is LogClaim {
+  if (!value || typeof value !== 'object') return false;
+  const claim = value as Record<string, unknown>;
+  return Number.isSafeInteger(claim.s) && (claim.s as number) >= 1 && isString(claim.r) && claim.r.length === 44;
+}
+
 function validPayload(value: unknown): value is Payload {
   if (!value || typeof value !== 'object') return false;
   const payload = value as Record<string, unknown>;
   if (!isString(payload.id) || payload.id.length > 64) return false;
+  if (payload.lh !== undefined && !validClaim(payload.lh)) return false;
   switch (payload.t) {
     case 'text':
       return isString(payload.text) && payload.text.length <= MAX_TEXT_LENGTH

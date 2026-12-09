@@ -41,7 +41,9 @@ import {
   seal,
 } from './keys';
 import type { KeyStore } from './keyStore';
-import { decodeEnvelope, encodeEnvelope, signedBytes, type FileRef, type HistoryItem, type Payload } from './payload';
+import {
+  decodeEnvelope, encodeEnvelope, signedBytes, type FileRef, type HistoryItem, type LogClaim, type Payload,
+} from './payload';
 
 const HISTORY_LIMIT = 1000;
 const HISTORY_CHUNK = 150;
@@ -139,6 +141,7 @@ export interface LogEvidence {
   head: SignedHead | null;
   keys: LogKey[];
   consistency: ConsistencyProof | null;
+  claimProofs?: ConsistencyProof[];
   entries: { userId: number; entry: KeyLogEntry }[];
 }
 
@@ -230,6 +233,8 @@ const pinKey = (userId: number) => `pin:${userId}`;
 const LOG_HEAD_KEY = 'log:head';
 const LOG_KEY_KEY = 'log:key';
 const LOG_FORK_KEY = 'log:fork';
+const LOG_CLAIMS_KEY = 'log:claims';
+const MAX_CLAIMS = 8;
 const label = (...parts: (string | number)[]) => utf8(parts.join(':'));
 const isExpired = (expiresAt: string | null | undefined, now: number) => Boolean(expiresAt) && Date.parse(expiresAt as string) <= now;
 const toHistoryItem = (message: ArchivedMessage): HistoryItem => ({
@@ -285,6 +290,29 @@ async function logFault(
     }
   }
   return null;
+}
+
+type Claims = Record<number, LogClaim>;
+
+async function claimFault(claims: Claims, head: SignedHead, proofs: ConsistencyProof[]):
+  Promise<{ fault: string | null; kept: Claims }> {
+  const kept: Claims = {};
+  for (const [sender, claim] of Object.entries(claims)) {
+    if (claim.s > head.treeSize) {
+      kept[Number(sender)] = claim;
+    } else if (claim.s === head.treeSize) {
+      if (claim.r !== head.rootHash) return { fault: `gossip:${claim.s}:${claim.r}`, kept };
+    } else {
+      const proof = proofs.find((each) => each.from === claim.s && each.to === head.treeSize);
+      if (!proof) {
+        kept[Number(sender)] = claim;
+      } else if (!await consistencyHolds(claim.s, head.treeSize, proof.proof.map(fromBase64), fromBase64(claim.r),
+        fromBase64(head.rootHash))) {
+        return { fault: `gossip:${claim.s}:${claim.r}`, kept };
+      }
+    }
+  }
+  return { fault: null, kept };
 }
 
 export function createMessagingEngine(store: KeyStore, archive: Archive, lock: Lock = browserLock) {
@@ -424,6 +452,22 @@ export function createMessagingEngine(store: KeyStore, archive: Archive, lock: L
       if (!is.has(userId)) notices.push(await notice(opened, conversationId, seq, 'left', userId, sentAt));
     }
     return notices;
+  }
+
+  async function noteClaim(senderId: number, claim: LogClaim): Promise<boolean> {
+    const stored = (await store.get<StoredHead | null>(LOG_HEAD_KEY)) ?? null;
+    if (stored && claim.s === stored.treeSize) {
+      if (claim.r === stored.rootHash) return false;
+      const signature = `gossip:${claim.s}:${claim.r}`;
+      if (await store.get<string | null>(LOG_FORK_KEY) === signature) return false;
+      await store.put(LOG_FORK_KEY, signature);
+      return true;
+    }
+    const claims = (await store.get<Claims | null>(LOG_CLAIMS_KEY)) ?? {};
+    if ((claims[senderId]?.s ?? 0) < claim.s && (claims[senderId] || Object.keys(claims).length < MAX_CLAIMS)) {
+      await store.put(LOG_CLAIMS_KEY, { ...claims, [senderId]: claim });
+    }
+    return false;
   }
 
   async function apply(opened: OpenedDevice, conversationId: number, seq: number, payload: Payload,
@@ -701,6 +745,9 @@ export function createMessagingEngine(store: KeyStore, archive: Archive, lock: L
             }
             items.push(...await apply(opened, conversationId, message.seq, envelope.payload, sender.userId,
               message.createdAt));
+            if (envelope.payload.lh && await noteClaim(sender.userId, envelope.payload.lh)) {
+              items.push(await notice(opened, conversationId, message.seq, 'log-forked', null, message.createdAt));
+            }
           } catch {
             items.push(await notice(opened, conversationId, message.seq, 'undecryptable', message.senderId,
               message.createdAt));
@@ -721,10 +768,12 @@ export function createMessagingEngine(store: KeyStore, archive: Archive, lock: L
         const group = await loadGroup(opened, conversationId);
         if (!group) throw new NoGroupError();
         const impl = await ciphersuite();
+        const head = (await store.get<StoredHead | null>(LOG_HEAD_KEY)) ?? null;
+        const stamped: Payload = head ? { ...payload, lh: { s: head.treeSize, r: head.rootHash } } : payload;
         const signature = await impl.signature.sign(opened.secrets.signKey,
-          signedBytes(group.state.groupContext.groupId, payload));
+          signedBytes(group.state.groupContext.groupId, stamped));
         const encrypted = await encrypt(group.state,
-          encodeEnvelope({ payload, credential: ownCredential(opened), signature }), permissive);
+          encodeEnvelope({ payload: stamped, credential: ownCredential(opened), signature }), permissive);
         await saveGroup(opened, conversationId, encrypted.state, group.cursor);
         return { epoch: groupEpoch(group.state), body: toBase64(encrypted.body) };
       });
@@ -889,21 +938,30 @@ export function createMessagingEngine(store: KeyStore, archive: Archive, lock: L
       return lock(async () => (await store.get<StoredHead | null>(LOG_HEAD_KEY))?.treeSize ?? 0);
     },
 
+    async logClaims(): Promise<LogClaim[]> {
+      return lock(async () => Object.values((await store.get<Claims | null>(LOG_CLAIMS_KEY)) ?? {}));
+    },
+
     async checkLog(evidence: LogEvidence): Promise<LogVerdict> {
       return lock(async () => {
         const head = evidence.head;
         if (!head) return 'unchecked';
+        const report = async (reason: string): Promise<LogVerdict> => {
+          const signature = `${head.treeSize}:${head.rootHash}:${reason}`;
+          if (await store.get<string | null>(LOG_FORK_KEY) === signature) return 'known-fork';
+          await store.put(LOG_FORK_KEY, signature);
+          return 'forked';
+        };
         const pinnedKey = await store.get<LogKey | null>(LOG_KEY_KEY);
         const key = pinnedKey ?? evidence.keys.find((each) => each.keyId === head.keyId) ?? null;
         const stored = (await store.get<StoredHead | null>(LOG_HEAD_KEY)) ?? null;
         const reason = await logFault(evidence, head, key, stored);
         if (reason === 'unchecked') return 'unchecked';
-        if (reason) {
-          const signature = `${head.treeSize}:${head.rootHash}:${reason}`;
-          if (await store.get<string | null>(LOG_FORK_KEY) === signature) return 'known-fork';
-          await store.put(LOG_FORK_KEY, signature);
-          return 'forked';
-        }
+        if (reason) return report(reason);
+        const claims = (await store.get<Claims | null>(LOG_CLAIMS_KEY)) ?? {};
+        const gossip = await claimFault(claims, head, evidence.claimProofs ?? []);
+        if (gossip.fault) return report(gossip.fault);
+        await store.put(LOG_CLAIMS_KEY, gossip.kept);
         if (!pinnedKey && key) await store.put(LOG_KEY_KEY, key);
         if (!stored || head.treeSize > stored.treeSize) {
           await store.put(LOG_HEAD_KEY, { treeSize: head.treeSize, rootHash: head.rootHash } satisfies StoredHead);

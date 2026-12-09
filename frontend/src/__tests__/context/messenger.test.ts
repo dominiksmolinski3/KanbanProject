@@ -111,7 +111,8 @@ class FakeServer {
       return this.logHead;
     },
     logKeys: async () => this.logKeys,
-    logConsistency: async (from: number, to: number) => ({ from, to, proof: [] }),
+    logConsistency: async (from: number, to: number) =>
+      ({ from, to, proof: from === keyLogVectors.consistency.from && to === keyLogVectors.consistency.to ? keyLogVectors.consistency.proof : [] }),
   };
 }
 
@@ -382,6 +383,26 @@ describe('the messenger', () => {
     mockServer.logHead = { ...good, rootHash: good.rootHash.replace(/^./, 'A') };
     const notices = await ania.messenger.checkTrust(mockServer.conversation());
     expect(notices.map((notice) => notice.notice)).toEqual([{ code: 'log-forked', userId: null }]);
+    expect(await ania.messenger.checkTrust(mockServer.conversation())).toEqual([]);
+  });
+
+  test('a head another member sent along is checked against the next head with a consistency proof', async () => {
+    const signed = (index: number): SignedHead =>
+      ({ ...keyLogVectors.heads[index], signedAt: new Date(keyLogVectors.heads[index].signedAt).toISOString() });
+    mockServer.logKeys = [{ keyId: keyLogVectors.keyId, publicKey: keyLogVectors.publicKey,
+      publicKeyMlDsa: keyLogVectors.publicKeyMlDsa, addedAt: '' }];
+    const ania = await addDevice(1);
+    const bartek = await addDevice(2);
+    await ania.messenger.sync(mockServer.conversation());
+    await bartek.messenger.acceptWelcomes();
+
+    mockServer.logHead = signed(0);
+    await bartek.messenger.checkTrust(mockServer.conversation());
+    await bartek.messenger.send(mockServer.conversation(), textPayload('with a head', null));
+    await ania.messenger.sync(mockServer.conversation());
+
+    mockServer.logHead = signed(1);
+    expect(await ania.messenger.checkTrust(mockServer.conversation())).toEqual([]);
     expect(await ania.messenger.checkTrust(mockServer.conversation())).toEqual([]);
   });
 
