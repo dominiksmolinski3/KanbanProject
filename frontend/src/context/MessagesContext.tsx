@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useReducer,
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from './AuthContext';
 import { CONVERSATIONS_KEY } from './messages/queryKeys';
-import { createMessenger, isGone, textPayload, type Messenger, type SyncOutcome } from './messages/messenger';
+import { createMessenger, isGone, LOG_UNVERIFIED, textPayload, type Messenger, type SyncOutcome } from './messages/messenger';
 import { messagesApi, type Conversation, type ConversationSettings, type MemberRole, type NewConversation } from '../services/messagesApi';
 import { watchConversations, type ConversationEvent } from '../services/conversationEvents';
 import { newMessageId, type FileRef } from '../crypto/payload';
@@ -88,6 +88,8 @@ export interface MessagesValue {
   nameOf: (conversation: Conversation) => string | null;
   verification: Messenger['verification'];
   setVerified: Messenger['setVerified'];
+  trustPaused: boolean;
+  resumeSending: () => Promise<void>;
 }
 
 export interface SendExtras {
@@ -127,6 +129,7 @@ export function MessagesProvider({ children, messenger: given, initialConversati
   const [state, dispatch] = useReducer(threads, { messages: {}, states: {} });
   const [typingNow, setTypingNow] = useState<Record<number, Record<number, number>>>({});
   const [groupNames, setGroupNames] = useState<Record<number, string | null>>({});
+  const [trustPaused, setTrustPaused] = useState(false);
   const lastTyping = useRef(0);
   const selectedRef = useRef(selectedId);
   selectedRef.current = selectedId;
@@ -176,6 +179,8 @@ export function MessagesProvider({ children, messenger: given, initialConversati
       markRead(conversation);
       const notices = await messenger.checkTrust(conversation).catch(() => []);
       if (current && notices.length) dispatch({ type: 'merge', conversationId: conversation.id, items: notices });
+      const paused = await messenger.trustPaused().catch(() => false);
+      if (current) setTrustPaused(paused);
     });
     return () => {
       current = false;
@@ -281,7 +286,13 @@ export function MessagesProvider({ children, messenger: given, initialConversati
   const sendPayload = useCallback(async (payload: Parameters<Messenger['send']>[1]) => {
     const conversation = conversationsRef.current.find((each) => each.id === selectedRef.current);
     if (!conversation) return;
-    const items = await messenger.send(conversation, payload);
+    let items;
+    try {
+      items = await messenger.send(conversation, payload);
+    } catch (error) {
+      if ((error as { code?: string }).code === LOG_UNVERIFIED) setTrustPaused(true);
+      throw error;
+    }
     dispatch({ type: 'merge', conversationId: conversation.id, items });
     void refreshList();
   }, [messenger, refreshList]);
@@ -334,6 +345,11 @@ export function MessagesProvider({ children, messenger: given, initialConversati
     nameOf: (conversation) => groupNames[conversation.id] ?? null,
     verification: messenger.verification,
     setVerified: messenger.setVerified,
+    trustPaused,
+    resumeSending: async () => {
+      await messenger.resumeSending();
+      setTrustPaused(false);
+    },
     download,
     send: async (text, replyTo, extras = {}) => {
       const conversation = current();

@@ -1010,6 +1010,10 @@
             "replyInThread": "Rispondi nel thread",
             "disappears": "Scompare {{time}}"
         },
+        "trust": {
+            "paused": "Al momento non è possibile verificare le chiavi dei contatti, quindi l'invio è in pausa.",
+            "sendAnyway": "Invia comunque"
+        },
         "notice": {
             "undecryptable": "Un messaggio di {{name}} non è stato decifrato su questo dispositivo.",
             "joined": "{{name}} si è unito.",
@@ -1017,7 +1021,9 @@
             "identity-changed": "Il codice di sicurezza di {{name}} è cambiato. Potrebbe aver configurato di nuovo i messaggi, oppure qualcuno sta cercando di leggerli. Verificalo prima di condividere qualcosa di riservato.",
             "device-added": "{{name}} ha aggiunto un dispositivo.",
             "log-rewritten": "La cronologia delle chiavi che il server mostra per {{name}} non corrisponde più a quella vista prima da questo dispositivo.",
-            "log-forked": "L'elenco delle chiavi dei contatti del server non corrisponde più a quanto pubblicato prima, quindi qualcuno potrebbe manometterlo. Confronta i numeri di sicurezza prima di condividere qualcosa di sensibile."
+            "log-forked": "L'elenco delle chiavi dei contatti del server non corrisponde più a quanto pubblicato prima, quindi qualcuno potrebbe manometterlo. Confronta i numeri di sicurezza prima di condividere qualcosa di sensibile.",
+            "own-key-added": "È stata pubblicata per il tuo account una nuova chiave di sicurezza che questo dispositivo non ha creato. Se non sei stato tu, qualcuno potrebbe avere accesso al tuo account.",
+            "own-device-added": "È stato aggiunto un dispositivo al tuo account. Se non sei stato tu, rimuovilo in Sessioni."
         },
         "details": {
             "title": "Dettagli",

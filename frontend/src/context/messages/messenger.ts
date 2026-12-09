@@ -3,6 +3,7 @@ import { messagesApi, type Conversation } from '../../services/messagesApi';
 import { deviceVault, type WorkerClient } from '../../crypto/client';
 import { readLocalDevice, type LocalDevice } from '../../crypto/keyStore';
 import type { ArchivedMessage, ContactKeys, DirectoryMember, NoticeCode } from '../../crypto/engine';
+import type { KeyLogEntry } from '../../crypto/keyLog';
 import { newMessageId, type FileRef, type Payload } from '../../crypto/payload';
 import { safetyNumber } from '../../crypto/safetyNumber';
 
@@ -17,6 +18,8 @@ export interface SyncResult {
   cursor: number;
 }
 
+export const LOG_UNVERIFIED = 'LOG_UNVERIFIED';
+
 const isStale = (error: unknown) => error instanceof ApiError && error.code === 'STALE_EPOCH';
 
 export const isGone = (error: unknown) => error instanceof ApiError && error.status === 404;
@@ -29,6 +32,8 @@ export interface Messenger {
   send(conversation: Conversation, payload: Payload): Promise<ArchivedMessage[]>;
   rename(conversation: Conversation, name: string): Promise<void>;
   checkTrust(conversation: Conversation): Promise<ArchivedMessage[]>;
+  trustPaused(): Promise<boolean>;
+  resumeSending(): Promise<void>;
   forgetDirectory(conversationId?: number): void;
   directory(conversationId: number): Promise<DirectoryMember[]>;
   history(conversationId: number, beforeSeq: number, limit: number): Promise<ArchivedMessage[]>;
@@ -231,7 +236,7 @@ export function createMessenger(vault: WorkerClient = deviceVault(), userId?: nu
     }
   }
 
-  const logForked = async (contacts: ContactKeys[]): Promise<boolean> => {
+  const logForked = async (contacts: ContactKeys[], own: { userId: number; log: KeyLogEntry[] }): Promise<boolean> => {
     try {
       let head = await messagesApi.logHead();
       if (!head) return false;
@@ -246,7 +251,8 @@ export function createMessenger(vault: WorkerClient = deviceVault(), userId?: nu
       const claimProofs = await Promise.all(claims.map((claim) => messagesApi.logConsistency(claim.s, head.treeSize)));
       const verdict = await vault.checkLog({
         head, keys, consistency, claimProofs,
-        entries: contacts.flatMap((contact) => contact.log.map((entry) => ({ userId: contact.userId, entry }))),
+        entries: [...contacts, { userId: own.userId, log: own.log }]
+          .flatMap((contact) => contact.log.map((entry) => ({ userId: contact.userId, entry }))),
       });
       return verdict === 'forked';
     } catch {
@@ -275,6 +281,9 @@ export function createMessenger(vault: WorkerClient = deviceVault(), userId?: nu
     }),
 
     send: (conversation, payload) => exclusive(conversation.id, async () => {
+      if (await vault.logPaused()) {
+        throw new ApiError('Contact keys cannot be verified right now', { status: 409, code: LOG_UNVERIFIED });
+      }
       const local = await requireDevice();
       if ((await syncNow(conversation)).outcome === 'waiting') {
         throw new ApiError('This device has not been added to the conversation yet', { status: 409, code: 'NOT_IN_GROUP' });
@@ -312,12 +321,20 @@ export function createMessenger(vault: WorkerClient = deviceVault(), userId?: nu
           log: await messagesApi.keyLog(member.userId, pin?.logId ?? 0),
         };
       }));
+      const ownLog = await messagesApi.keyLog(local.userId, await vault.ownLogPosition(local.userId)).catch(() => []);
+      const ownNotices = await vault.checkOwnLog(local.userId, ownLog);
       const results = await vault.checkContacts(contacts);
-      const codes: { code: NoticeCode; userId: number | null }[] =
-        results.flatMap((result) => noticeCodes(result.notices, result.userId));
-      if (await logForked(contacts)) codes.push({ code: 'log-forked', userId: null });
+      const codes: { code: NoticeCode; userId: number | null }[] = [
+        ...noticeCodes(ownNotices, local.userId),
+        ...results.flatMap((result) => noticeCodes(result.notices, result.userId)),
+      ];
+      if (await logForked(contacts, { userId: local.userId, log: ownLog })) codes.push({ code: 'log-forked', userId: null });
       return codes.length ? vault.addNotices(conversation.id, codes, new Date().toISOString()) : [];
     },
+
+    trustPaused: () => vault.logPaused(),
+
+    resumeSending: () => vault.resumeAfterFork(),
 
     forgetDirectory(conversationId) {
       if (conversationId === undefined) directories.clear(); else directories.delete(conversationId);

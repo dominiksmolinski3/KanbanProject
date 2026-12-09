@@ -53,6 +53,8 @@ function fakeMessenger(overrides = {}) {
     send: jest.fn(async (_conversation, payload) => (payload.t === 'text' ? [message(10, payload.id, 1, payload.text)] : [])),
     rename: jest.fn(),
     checkTrust: jest.fn(async () => []),
+    trustPaused: jest.fn(async () => false),
+    resumeSending: jest.fn(async () => undefined),
     forgetDirectory: jest.fn(),
     directory: jest.fn(async () => []),
     history: jest.fn(async () => []),

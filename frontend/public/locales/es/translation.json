@@ -1010,6 +1010,10 @@
             "replyInThread": "Responder en el hilo",
             "disappears": "Desaparece {{time}}"
         },
+        "trust": {
+            "paused": "Ahora mismo no se pueden verificar las claves de tus contactos, así que el envío está en pausa.",
+            "sendAnyway": "Enviar de todos modos"
+        },
         "notice": {
             "undecryptable": "Un mensaje de {{name}} no se pudo descifrar en este dispositivo.",
             "joined": "{{name}} se ha unido.",
@@ -1017,7 +1021,9 @@
             "identity-changed": "El código de seguridad de {{name}} ha cambiado. Puede que haya vuelto a configurar los mensajes, o que alguien intente leer sus mensajes. Verifícalo antes de compartir nada delicado.",
             "device-added": "{{name}} ha añadido un dispositivo.",
             "log-rewritten": "El historial de claves que el servidor muestra para {{name}} ya no coincide con lo que este dispositivo vio antes.",
-            "log-forked": "La lista de claves de contactos del servidor ya no coincide con lo que publicó antes, así que alguien podría estar manipulándola. Compara los números de seguridad antes de compartir algo sensible."
+            "log-forked": "La lista de claves de contactos del servidor ya no coincide con lo que publicó antes, así que alguien podría estar manipulándola. Compara los números de seguridad antes de compartir algo sensible.",
+            "own-key-added": "Se publicó una nueva clave de seguridad para tu cuenta que este dispositivo no creó. Si no fuiste tú, alguien podría tener acceso a tu cuenta.",
+            "own-device-added": "Se añadió un dispositivo a tu cuenta. Si no fuiste tú, elimínalo en Sesiones."
         },
         "details": {
             "title": "Detalles",

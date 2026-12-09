@@ -1626,6 +1626,14 @@ a post-quantum OPRF appears in the IETF datatracker.
   extends the last one it recorded, and appends it to `heads.jsonl` on the `key-log-heads` branch; a
   fork fails the job and opens the sweep alarm. It does nothing until the repository variable
   `KEY_LOG_URL` is set, and needs the secrets `KEY_LOG_WITNESS_EMAIL` and `KEY_LOG_WITNESS_PASSWORD`.
+- **Pause and owner monitoring.** A fresh fork (a head, consistency or inclusion proof that fails, or a
+  gossiped head that contradicts the device's own) sets `log:paused` in the crypto worker; the messenger
+  then refuses every send with `LOG_UNVERIFIED` and the thread shows "Can't verify contact keys right
+  now" with a "Send anyway" button, which clears the flag until the next new fork. A failed fetch or a
+  missing proof never pauses. `checkOwnLog` follows the account's own key log from the position this
+  browser last saw: a new `IDENTITY` entry other than this browser's identity key raises `own-key-added`,
+  a new `DEVICE_ADDED` other than this browser's device raises `own-device-added`, and a broken chain
+  raises `log-rewritten`. The first check on a browser only records the position.
 - **Receipts are always on.** Each member has a delivered and a read position (`POST
   /conversations/{id}/delivered` and `/read`, both only moving forward), shared with the other
   members. A device syncs conversations with news in the background and reports what it decrypted.

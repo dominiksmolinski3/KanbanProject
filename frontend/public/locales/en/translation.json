@@ -1010,6 +1010,10 @@
       "replyInThread": "Reply in thread",
       "disappears": "Disappears {{time}}"
     },
+    "trust": {
+      "paused": "Can't verify contact keys right now, so sending is paused.",
+      "sendAnyway": "Send anyway"
+    },
     "notice": {
       "undecryptable": "A message from {{name}} could not be decrypted on this device.",
       "joined": "{{name}} joined.",
@@ -1017,7 +1021,9 @@
       "identity-changed": "The security code of {{name}} changed. They may have set up messages again, or someone may be trying to read their messages. Verify it before you share anything sensitive.",
       "device-added": "{{name}} added a device.",
       "log-rewritten": "The key history the server shows for {{name}} no longer matches what this device saw earlier.",
-      "log-forked": "The server's list of contact keys no longer fits what it published before, so someone may be tampering with it. Compare safety numbers before you share anything sensitive."
+      "log-forked": "The server's list of contact keys no longer fits what it published before, so someone may be tampering with it. Compare safety numbers before you share anything sensitive.",
+      "own-key-added": "A new security key was published for your account that this device did not create. If that was not you, someone may have access to your account.",
+      "own-device-added": "A device was added to your account. If that was not you, remove it under Sessions."
     },
     "details": {
       "title": "Details",

@@ -1010,6 +1010,10 @@
             "replyInThread": "Répondre dans le fil",
             "disappears": "Disparaît {{time}}"
         },
+        "trust": {
+            "paused": "Les clés de vos contacts ne peuvent pas être vérifiées pour le moment, l'envoi est donc suspendu.",
+            "sendAnyway": "Envoyer quand même"
+        },
         "notice": {
             "undecryptable": "Un message de {{name}} n'a pas pu être déchiffré sur cet appareil.",
             "joined": "{{name}} a rejoint la conversation.",
@@ -1017,7 +1021,9 @@
             "identity-changed": "Le code de sécurité de {{name}} a changé. Cette personne a peut-être reconfiguré ses messages, ou quelqu'un essaie de lire ses messages. Vérifiez-le avant de partager quoi que ce soit de sensible.",
             "device-added": "{{name}} a ajouté un appareil.",
             "log-rewritten": "L'historique des clés que le serveur affiche pour {{name}} ne correspond plus à ce que cet appareil avait vu.",
-            "log-forked": "La liste des clés de contacts du serveur ne correspond plus à ce qu'il avait publié auparavant : quelqu'un cherche peut-être à la falsifier. Comparez les numéros de sécurité avant de partager quoi que ce soit de sensible."
+            "log-forked": "La liste des clés de contacts du serveur ne correspond plus à ce qu'il avait publié auparavant : quelqu'un cherche peut-être à la falsifier. Comparez les numéros de sécurité avant de partager quoi que ce soit de sensible.",
+            "own-key-added": "Une nouvelle clé de sécurité a été publiée pour votre compte sans que cet appareil l'ait créée. Si ce n'est pas vous, quelqu'un a peut-être accès à votre compte.",
+            "own-device-added": "Un appareil a été ajouté à votre compte. Si ce n'est pas vous, supprimez-le dans Sessions."
         },
         "details": {
             "title": "Détails",
