@@ -1,5 +1,6 @@
 package pl.myproject.kanbanproject2.task;
 
+import pl.myproject.kanbanproject2.config.Paging;
 import pl.myproject.kanbanproject2.exception.ExceptionIdentifier;
 import pl.myproject.kanbanproject2.exception.GlobalException;
 
@@ -16,9 +17,9 @@ public record TaskSearchCriteria(String text,
                                  int page,
                                  int size) {
 
-    public static final int DEFAULT_PAGE_SIZE = 25;
+    public static final int DEFAULT_PAGE_SIZE = Paging.DEFAULT_SIZE;
 
-    public static final int MAX_PAGE_SIZE = 100;
+    public static final int MAX_PAGE_SIZE = Paging.MAX_SIZE;
 
     static final char LIKE_ESCAPE = '!';
 
@@ -30,14 +31,7 @@ public record TaskSearchCriteria(String text,
                                         Instant deadlineTo,
                                         Integer page,
                                         Integer size) {
-        int resolvedPage = page == null ? 0 : page;
-        int resolvedSize = size == null ? DEFAULT_PAGE_SIZE : size;
-        if (resolvedPage < 0) {
-            throw invalid("page must not be negative");
-        }
-        if (resolvedSize < 1 || resolvedSize > MAX_PAGE_SIZE) {
-            throw invalid("size must be between 1 and " + MAX_PAGE_SIZE);
-        }
+        var paging = Paging.of(page, size, ExceptionIdentifier.INVALID_SEARCH);
         if (deadlineFrom != null && deadlineTo != null && deadlineFrom.isAfter(deadlineTo)) {
             throw invalid("deadlineFrom must not be after deadlineTo");
         }
@@ -48,8 +42,8 @@ public record TaskSearchCriteria(String text,
                 completed,
                 deadlineFrom,
                 deadlineTo,
-                resolvedPage,
-                resolvedSize);
+                paging.page(),
+                paging.size());
     }
 
     private static String normalise(String text) {

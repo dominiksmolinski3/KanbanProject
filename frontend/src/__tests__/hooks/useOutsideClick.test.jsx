@@ -74,4 +74,37 @@ describe('useOutsideClick', () => {
 
     expect(onOutside).not.toHaveBeenCalled();
   });
+
+  describe('given a selector for the inside', () => {
+    function Selected({ onOutside, ignore }) {
+      useOutsideClick('.inside', true, onOutside, ignore);
+      return (
+        <div>
+          <div className="inside"><span>child</span></div>
+          <button type="button">elsewhere</button>
+          <button type="button">excused</button>
+        </div>
+      );
+    }
+
+    test('a press outside the selector calls back, one inside it does not', () => {
+      const onOutside = jest.fn();
+      render(<Selected onOutside={onOutside} />);
+
+      fireEvent.mouseDown(screen.getByText('child'));
+      expect(onOutside).not.toHaveBeenCalled();
+      fireEvent.mouseDown(screen.getByText('elsewhere'));
+      expect(onOutside).toHaveBeenCalledTimes(1);
+    });
+
+    test('the one element it is told to ignore does not count as outside', () => {
+      const onOutside = jest.fn();
+      render(<Selected onOutside={onOutside} ignore={() => screen.getByText('excused')} />);
+
+      fireEvent.mouseDown(screen.getByText('excused'));
+      expect(onOutside).not.toHaveBeenCalled();
+      fireEvent.mouseDown(screen.getByText('elsewhere'));
+      expect(onOutside).toHaveBeenCalledTimes(1);
+    });
+  });
 });

@@ -250,8 +250,8 @@ the test is the specification. The reasons are in [docs/architecture.md](docs/ar
   (`ConfigurationTest`).
 - A new `ExceptionIdentifier` needs `errors.codes.<CODE>` in all nine locale bundles
   (`ErrorCodesAreTranslatedTest`). Service error messages are written in Polish.
-- Paged reads default to 25, cap at 100, and answer a larger request with a 400, never a silent
-  clamp.
+- A paged read builds its page with `Paging.of(page, size, <its refusal identifier>)`: 25 by
+  default, 100 at most, a 400 for anything else, never a silent clamp (`PagingTest`).
 - Mappers are `@Component` classes implementing `Function<Entity, Dto>`; DTOs are records beside
   their feature; entities never leave the service layer.
 - Column and row WIP limits are advisory and not enforced by the API; only per-user limits are.
@@ -268,17 +268,17 @@ the test is the specification. The reasons are in [docs/architecture.md](docs/ar
   helper from `services/http.ts`, and a new helper there has to be named in the test.
 - Source-reading guards (`i18n.test.js`, `pathSegments.test.js`) parse `.ts` and `.tsx` as well as
   `.js` and `.jsx`; a new guard that lists files by extension must do the same, or it passes on nothing.
-- TypeScript is being adopted layer by layer: `allowJs` is on and `checkJs` is off, so a `.ts` file
-  imports the `.js` it has not replaced. New code is `.ts`/`.tsx` and passes `npm run typecheck`.
+- Source is TypeScript and passes `npm run typecheck`; only tests and test utilities are still
+  `.js`/`.jsx` (`allowJs` on, `checkJs` off).
 - A form that submits keeps its pending flag and error in `useAsyncAction`, not in its own
   `useState` pair; validation errors go through its `setError`.
 - Never steer a component by `jest.spyOn(React, 'useState')`. A file that imports both `React` and
   `{ useState }` gets Babel's copy of the module, which the spy does not touch, so the mocks are
   consumed by whichever other file imports only `{ useState }`.
 - A modal is `components/ui/Modal` (Radix Dialog), not a hand-built overlay: it traps focus, names
-  itself and stops Escape from reaching a layer behind it. A popup opened from inside one goes
-  through `FloatingLayer`, never `createPortal(..., document.body)`: Radix makes `body` inert. It
-  closes on `pointerdown` outside, so a test that clicks the overlay sends `fireEvent.pointerDown`.
+  itself and stops Escape from reaching a layer behind it. It closes on `pointerdown` outside, so a
+  test that clicks the overlay sends `fireEvent.pointerDown`. (A popup from inside one is a
+  `FloatingLayer`; lint refuses `createPortal` anywhere else, because Radix makes `body` inert.)
 - A test that something did *not* happen must wait out whatever could have made it happen, and be
   run against a mutant once: React Hook Form's `handleSubmit` is async, events fired inside one
   `act` are batched so the handler sees stale state, and the label picker only appears after a 50 ms
@@ -288,13 +288,12 @@ the test is the specification. The reasons are in [docs/architecture.md](docs/ar
   (`CspMatchesTheClientTest`). The test reads every file under `frontend/src`, tests included, so a
   fixture URL in a test is a host too: use `data:` or a relative path there.
   `SecurityHeaders` is the API's own policy, which allows nothing.
-- `react` and `react-dom` move together (`dependencyPairs.test.js`).
-- A menu or popover that closes on a press outside it uses `useOutsideClick`, not a document listener
-  of its own; tabs in a form are `ui/FormTabs`.
+- Tabs in a form are `ui/FormTabs`. A press outside a menu or popover is `useOutsideClick`; lint
+  refuses a document `mousedown`, `pointerdown` or `click` listener anywhere else.
 - A server read that a screen shows is a `useQuery`, with the feature name first in its key and every
-  input of the request in the key. Do not import `queryClient` from `services/session` or `App`: the
-  provider is in `ProtectedLayout` to keep the sign-in screen under its bundle budget, and the cache
-  empties through `onSessionCleared`. A test that renders such a screen wraps it in
+  input of the request in the key. Lint refuses to import the `queryClient` singleton outside
+  `ProtectedLayout`: the provider is there to keep the sign-in screen under its bundle budget, and the
+  cache empties through `onSessionCleared`. A test that renders such a screen wraps it in
   `QueryClientProvider` with `createQueryClient()` (`render` from `test-utils/rtl` does, and hands back
   the client); one that needs the board uses `KanbanProvider` from
   `test-utils/KanbanTestProvider`. Board data is only written through `useBoardData`'s setters.
