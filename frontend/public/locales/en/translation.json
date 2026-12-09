@@ -1016,7 +1016,8 @@
       "left": "{{name}} left.",
       "identity-changed": "The security code of {{name}} changed. They may have set up messages again, or someone may be trying to read their messages. Verify it before you share anything sensitive.",
       "device-added": "{{name}} added a device.",
-      "log-rewritten": "The key history the server shows for {{name}} no longer matches what this device saw earlier."
+      "log-rewritten": "The key history the server shows for {{name}} no longer matches what this device saw earlier.",
+      "log-forked": "The server's list of contact keys no longer fits what it published before, so someone may be tampering with it. Compare safety numbers before you share anything sensitive."
     },
     "details": {
       "title": "Details",

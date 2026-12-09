@@ -1016,7 +1016,8 @@
       "left": "{{name}} hat die Unterhaltung verlassen.",
       "identity-changed": "Der Sicherheitscode von {{name}} hat sich geändert. Die Person hat Nachrichten vielleicht neu eingerichtet, oder jemand versucht, ihre Nachrichten zu lesen. Überprüfe ihn, bevor du etwas Vertrauliches teilst.",
       "device-added": "{{name}} hat ein Gerät hinzugefügt.",
-      "log-rewritten": "Der Schlüsselverlauf, den der Server für {{name}} anzeigt, stimmt nicht mehr mit dem überein, was dieses Gerät früher gesehen hat."
+      "log-rewritten": "Der Schlüsselverlauf, den der Server für {{name}} anzeigt, stimmt nicht mehr mit dem überein, was dieses Gerät früher gesehen hat.",
+      "log-forked": "Die Schlüsselliste des Servers passt nicht mehr zu dem, was er zuvor veröffentlicht hat. Möglicherweise wird sie manipuliert. Vergleiche die Sicherheitsnummern, bevor du etwas Sensibles teilst."
     },
     "details": {
       "title": "Details",

@@ -1016,7 +1016,8 @@
       "left": "Opuszcza rozmowę: {{name}}.",
       "identity-changed": "Zmienił się kod bezpieczeństwa osoby {{name}}. Mogła ponownie skonfigurować wiadomości albo ktoś próbuje czytać jej wiadomości. Zweryfikuj go, zanim udostępnisz coś poufnego.",
       "device-added": "Nowe urządzenie dodaje: {{name}}.",
-      "log-rewritten": "Historia kluczy, którą serwer pokazuje dla osoby {{name}}, nie zgadza się już z tym, co to urządzenie widziało wcześniej."
+      "log-rewritten": "Historia kluczy, którą serwer pokazuje dla osoby {{name}}, nie zgadza się już z tym, co to urządzenie widziało wcześniej.",
+      "log-forked": "Lista kluczy kontaktów udostępniana przez serwer nie zgadza się z tym, co opublikował wcześniej, więc ktoś może ją fałszować. Porównaj numery bezpieczeństwa, zanim udostępnisz coś poufnego."
     },
     "details": {
       "title": "Szczegóły",

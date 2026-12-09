@@ -27,6 +27,9 @@ import {
 } from './historyBackup';
 import { chainHolds, type KeyLogEntry } from './keyLog';
 import {
+  consistencyHolds, headSignedBy, inclusionHolds, leafHash, type ConsistencyProof, type LogKey, type SignedHead,
+} from './logProof';
+import {
   BINDING_LABEL,
   BINDING_LABEL_ML_DSA,
   bindingPayload,
@@ -72,7 +75,7 @@ export interface ServerMessage {
   createdAt: string;
 }
 
-export type NoticeCode = 'undecryptable' | 'joined' | 'left' | 'identity-changed' | 'device-added' | 'log-rewritten';
+export type NoticeCode = 'undecryptable' | 'joined' | 'left' | 'identity-changed' | 'device-added' | 'log-rewritten' | 'log-forked';
 
 export interface ArchivedMessage {
   conversationId: number;
@@ -130,6 +133,20 @@ export interface ContactKeys {
   userId: number;
   identityKey: string | null;
   log: KeyLogEntry[];
+}
+
+export interface LogEvidence {
+  head: SignedHead | null;
+  keys: LogKey[];
+  consistency: ConsistencyProof | null;
+  entries: { userId: number; entry: KeyLogEntry }[];
+}
+
+export type LogVerdict = 'ok' | 'unchecked' | 'forked' | 'known-fork';
+
+interface StoredHead {
+  treeSize: number;
+  rootHash: string;
 }
 
 export interface Pin {
@@ -210,6 +227,9 @@ const same = (one: Uint8Array, other: Uint8Array) =>
 const groupKey = (conversationId: number) => `group:${conversationId}`;
 const pendingKey = (conversationId: number) => `pending:${conversationId}`;
 const pinKey = (userId: number) => `pin:${userId}`;
+const LOG_HEAD_KEY = 'log:head';
+const LOG_KEY_KEY = 'log:key';
+const LOG_FORK_KEY = 'log:fork';
 const label = (...parts: (string | number)[]) => utf8(parts.join(':'));
 const isExpired = (expiresAt: string | null | undefined, now: number) => Boolean(expiresAt) && Date.parse(expiresAt as string) <= now;
 const toHistoryItem = (message: ArchivedMessage): HistoryItem => ({
@@ -237,6 +257,34 @@ async function bindingHolds(member: DirectoryMember, identityKey: Uint8Array): P
     && mlDsaHolds(mlDsaKey, fromBase64(member.bindingSignatureMlDsa),
       bindingPayload(BINDING_LABEL_ML_DSA, identityKey, mlDsaKey));
   return holds ? mlDsaKey : null;
+}
+
+async function logFault(
+  evidence: LogEvidence, head: SignedHead, key: LogKey | null | undefined, stored: StoredHead | null,
+): Promise<string | null> {
+  if (!key || key.keyId !== head.keyId) return 'key';
+  if (!await headSignedBy(head, key)) return 'signature';
+  const root = fromBase64(head.rootHash);
+  if (stored) {
+    if (head.treeSize < stored.treeSize) return 'rollback';
+    if (head.treeSize === stored.treeSize && stored.rootHash !== head.rootHash) return 'fork';
+    if (head.treeSize > stored.treeSize) {
+      const proof = evidence.consistency;
+      if (!proof) return 'unchecked';
+      if (proof.from !== stored.treeSize || proof.to !== head.treeSize
+        || !await consistencyHolds(proof.from, proof.to, proof.proof.map(fromBase64), fromBase64(stored.rootHash), root)) {
+        return 'consistency';
+      }
+    }
+  }
+  for (const { userId, entry } of evidence.entries) {
+    if (entry.leafIndex == null || !entry.inclusion || entry.treeSize !== head.treeSize) continue;
+    if (!await inclusionHolds(await leafHash(userId, fromBase64(entry.entryHash)), entry.leafIndex, head.treeSize,
+      entry.inclusion.map(fromBase64), root)) {
+      return 'inclusion';
+    }
+  }
+  return null;
 }
 
 export function createMessagingEngine(store: KeyStore, archive: Archive, lock: Lock = browserLock) {
@@ -834,6 +882,33 @@ export function createMessagingEngine(store: KeyStore, archive: Archive, lock: L
           results.push({ userId: contact.userId, notices: [...new Set(notices)] });
         }
         return results;
+      });
+    },
+
+    async logHeadSize(): Promise<number> {
+      return lock(async () => (await store.get<StoredHead | null>(LOG_HEAD_KEY))?.treeSize ?? 0);
+    },
+
+    async checkLog(evidence: LogEvidence): Promise<LogVerdict> {
+      return lock(async () => {
+        const head = evidence.head;
+        if (!head) return 'unchecked';
+        const pinnedKey = await store.get<LogKey | null>(LOG_KEY_KEY);
+        const key = pinnedKey ?? evidence.keys.find((each) => each.keyId === head.keyId) ?? null;
+        const stored = (await store.get<StoredHead | null>(LOG_HEAD_KEY)) ?? null;
+        const reason = await logFault(evidence, head, key, stored);
+        if (reason === 'unchecked') return 'unchecked';
+        if (reason) {
+          const signature = `${head.treeSize}:${head.rootHash}:${reason}`;
+          if (await store.get<string | null>(LOG_FORK_KEY) === signature) return 'known-fork';
+          await store.put(LOG_FORK_KEY, signature);
+          return 'forked';
+        }
+        if (!pinnedKey && key) await store.put(LOG_KEY_KEY, key);
+        if (!stored || head.treeSize > stored.treeSize) {
+          await store.put(LOG_HEAD_KEY, { treeSize: head.treeSize, rootHash: head.rootHash } satisfies StoredHead);
+        }
+        return 'ok';
       });
     },
 

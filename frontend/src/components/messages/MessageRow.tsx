@@ -35,7 +35,7 @@ export default function MessageRow({ message, mine, status = null, senderName, n
   if (message.kind === 'notice' && message.notice) {
     return (
       <li className="message-notice">
-        <Icon name={message.notice.code === 'identity-changed' || message.notice.code === 'log-rewritten' ? 'warning' : 'info'} size="sm" />
+        <Icon name={message.notice.code === 'identity-changed' || message.notice.code === 'log-rewritten' || message.notice.code === 'log-forked' ? 'warning' : 'info'} size="sm" />
         <span>{t(`messages.notice.${message.notice.code}`, { name: nameOf(message.notice.userId) })}</span>
       </li>
     );

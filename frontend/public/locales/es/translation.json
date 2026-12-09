@@ -1016,7 +1016,8 @@
             "left": "{{name}} ha salido.",
             "identity-changed": "El código de seguridad de {{name}} ha cambiado. Puede que haya vuelto a configurar los mensajes, o que alguien intente leer sus mensajes. Verifícalo antes de compartir nada delicado.",
             "device-added": "{{name}} ha añadido un dispositivo.",
-            "log-rewritten": "El historial de claves que el servidor muestra para {{name}} ya no coincide con lo que este dispositivo vio antes."
+            "log-rewritten": "El historial de claves que el servidor muestra para {{name}} ya no coincide con lo que este dispositivo vio antes.",
+            "log-forked": "La lista de claves de contactos del servidor ya no coincide con lo que publicó antes, así que alguien podría estar manipulándola. Compara los números de seguridad antes de compartir algo sensible."
         },
         "details": {
             "title": "Detalles",

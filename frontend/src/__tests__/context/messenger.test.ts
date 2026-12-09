@@ -1,6 +1,7 @@
 /**
  * @jest-environment node
  */
+import { keyLogVectors } from '../../testFixtures/keyLogVectors';
 import { memoryArchive } from '../../crypto/archive';
 import { toBase64 } from '../../crypto/bytes';
 import { createDeviceVault } from '../../crypto/deviceVault';
@@ -8,6 +9,7 @@ import { createMessagingEngine, type DirectoryMember, type Lock, type ServerMess
 import { memoryKeyStore, type LocalDevice } from '../../crypto/keyStore';
 import type { WorkerClient } from '../../crypto/client';
 import type { KeyLogEntry } from '../../crypto/keyLog';
+import type { LogKey, SignedHead } from '../../crypto/logProof';
 import { ApiError } from '../../services/apiError';
 import type { Conversation, HistoryVisibility } from '../../services/messagesApi';
 import { createMessenger, isGone, textPayload, type Messenger } from '../../context/messages/messenger';
@@ -33,6 +35,9 @@ class FakeServer {
   joinedAt: Record<number, string> = {};
   historyVisibility: HistoryVisibility = 'JOINED';
   keyLogs: Record<number, KeyLogEntry[]> = {};
+  logHead: SignedHead | null = null;
+  logKeys: LogKey[] = [];
+  logDown = false;
   refuseNextPost = false;
   nextWelcome = 1;
 
@@ -101,6 +106,12 @@ class FakeServer {
       return true as const;
     },
     keyLog: async (userId: number, after: number) => (this.keyLogs[userId] ?? []).filter((entry) => entry.id > after),
+    logHead: async () => {
+      if (this.logDown) throw new Error('offline');
+      return this.logHead;
+    },
+    logKeys: async () => this.logKeys,
+    logConsistency: async (from: number, to: number) => ({ from, to, proof: [] }),
   };
 }
 
@@ -351,6 +362,27 @@ describe('the messenger', () => {
       entryHash: toBase64(await entryHash(null, 'DEVICE_ADDED', subject)), at: '2026-11-19T10:00:00Z' }];
     const notices = await ania.messenger.checkTrust(mockServer.conversation());
     expect(notices.map((notice) => notice.notice)).toEqual([{ code: 'device-added', userId: 2 }]);
+  });
+
+  test('warns once when the signed log head does not verify, and says nothing while it cannot be fetched', async () => {
+    const vectors = keyLogVectors;
+    const good: SignedHead = { ...vectors.heads[1], signedAt: new Date(vectors.heads[1].signedAt).toISOString() };
+    mockServer.logKeys = [{ keyId: vectors.keyId, publicKey: vectors.publicKey,
+      publicKeyMlDsa: vectors.publicKeyMlDsa, addedAt: '' }];
+    const ania = await addDevice(1);
+    await addDevice(2);
+    mockServer.memberIds = [1, 2];
+    await ania.messenger.sync(mockServer.conversation());
+
+    mockServer.logHead = good;
+    expect(await ania.messenger.checkTrust(mockServer.conversation())).toEqual([]);
+    mockServer.logDown = true;
+    expect(await ania.messenger.checkTrust(mockServer.conversation())).toEqual([]);
+    mockServer.logDown = false;
+    mockServer.logHead = { ...good, rootHash: good.rootHash.replace(/^./, 'A') };
+    const notices = await ania.messenger.checkTrust(mockServer.conversation());
+    expect(notices.map((notice) => notice.notice)).toEqual([{ code: 'log-forked', userId: null }]);
+    expect(await ania.messenger.checkTrust(mockServer.conversation())).toEqual([]);
   });
 
   test('a device that is not this account\'s is not used, and a missing conversation reads as gone', async () => {

@@ -70,6 +70,21 @@ describe('messagesApi', () => {
     expect(sent(7).path).toBe('/api/crypto/users/2/key-log?after=4');
   });
 
+  test('reads the signed key log head, its keys and consistency proofs, and treats a missing head as none', async () => {
+    await messagesApi.logHead();
+    await messagesApi.logKeys();
+    await messagesApi.logConsistency(3, 7);
+
+    expect(sent(0).path).toBe('/api/crypto/log/head');
+    expect(sent(1).path).toBe('/api/crypto/log/keys');
+    expect(sent(2).path).toBe('/api/crypto/log/consistency?from=3&to=7');
+
+    window.fetch = jest.fn().mockResolvedValue({ ok: false, status: 404, json: () => Promise.resolve({ code: 'LOG_HEAD_NOT_FOUND' }) });
+    expect(await messagesApi.logHead()).toBeNull();
+    window.fetch = jest.fn().mockResolvedValue({ ok: false, status: 500, json: () => Promise.resolve({}) });
+    await expect(messagesApi.logHead()).rejects.toBeDefined();
+  });
+
   test('blocks and unblocks by account id', async () => {
     await messagesApi.block(2);
     await messagesApi.unblock(2);

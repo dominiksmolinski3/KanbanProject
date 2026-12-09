@@ -1016,7 +1016,8 @@
             "left": "{{name}} a quitté la conversation.",
             "identity-changed": "Le code de sécurité de {{name}} a changé. Cette personne a peut-être reconfiguré ses messages, ou quelqu'un essaie de lire ses messages. Vérifiez-le avant de partager quoi que ce soit de sensible.",
             "device-added": "{{name}} a ajouté un appareil.",
-            "log-rewritten": "L'historique des clés que le serveur affiche pour {{name}} ne correspond plus à ce que cet appareil avait vu."
+            "log-rewritten": "L'historique des clés que le serveur affiche pour {{name}} ne correspond plus à ce que cet appareil avait vu.",
+            "log-forked": "La liste des clés de contacts du serveur ne correspond plus à ce qu'il avait publié auparavant : quelqu'un cherche peut-être à la falsifier. Comparez les numéros de sécurité avant de partager quoi que ce soit de sensible."
         },
         "details": {
             "title": "Détails",
