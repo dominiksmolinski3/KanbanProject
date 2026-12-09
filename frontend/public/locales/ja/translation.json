@@ -918,6 +918,8 @@
             "HISTORY_BACKUP_NOT_FOUND": "このアカウントにはまだメッセージ履歴のバックアップがありません。",
             "HISTORY_BACKUP_CONFLICT": "別のデバイスが同時に履歴のバックアップを保存しました。もう一度お試しください。",
             "HISTORY_BACKUP_TOO_LARGE": "メッセージ履歴のバックアップが 10 MB を超えています。",
+            "LOG_HEAD_NOT_FOUND": "鍵ログはまだヘッドに署名していません。",
+            "INVALID_LOG_RANGE": "鍵ログはその範囲を証明できません。",
             "PUSH_NOT_CONFIGURED": "このサーバーでは通知が設定されていません。",
             "INVALID_PUSH_ENDPOINT": "このブラウザが示した通知先は受け付けられません。"
         }

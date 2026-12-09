@@ -1603,6 +1603,13 @@ a post-quantum OPRF appears in the IETF datatracker.
 - **Trust.** `key_log` appends every identity and device change per account, each entry hashing the
   previous one. Clients pin the last hash they saw and turn changes into notices: a changed
   security code (60 digits, the same on both sides) is a warning, a new device a calm note.
+- **One tree over every key log.** A job (every minute) gives each new `key_log` entry a leaf in a single
+  append-only Merkle tree (RFC 6962 hashing: `0x00` for leaves, `0x01` for inner nodes) and signs the
+  head, the tree size and root, with an Ed25519 and an ML-DSA-65 key derived from `MESSAGING_LOG_KEY`.
+  `GET /crypto/log/head`, `/consistency?from=&to=` and `/keys` serve the heads and proofs, and
+  `GET /crypto/users/{id}/key-log` adds a leaf index and an inclusion proof to each entry the newest head
+  covers. A leaf is the account id and the entry hash, kept in `log_leaves`, so deleting an account never
+  changes the tree. Without the secret the tree still grows but no head is signed.
 - **Receipts are always on.** Each member has a delivered and a read position (`POST
   /conversations/{id}/delivered` and `/read`, both only moving forward), shared with the other
   members. A device syncs conversations with news in the background and reports what it decrypted.

@@ -10,6 +10,6 @@ public class KeyLogEntryMapper implements Function<KeyLogEntry, KeyLogEntryDto> 
     @Override
     public KeyLogEntryDto apply(KeyLogEntry entry) {
         return new KeyLogEntryDto(entry.getId(), entry.getChange(), entry.getSubject(), entry.getPrevHash(),
-                entry.getEntryHash(), entry.getAt());
+                entry.getEntryHash(), entry.getAt(), entry.getLeafIndex(), null, null);
     }
 }

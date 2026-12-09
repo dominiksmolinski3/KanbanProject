@@ -918,6 +918,8 @@
       "HISTORY_BACKUP_NOT_FOUND": "To konto nie ma jeszcze kopii historii wiadomości.",
       "HISTORY_BACKUP_CONFLICT": "Inne urządzenie zapisało kopię historii w tej samej chwili. Spróbuj ponownie.",
       "HISTORY_BACKUP_TOO_LARGE": "Kopia historii wiadomości jest większa niż 10 MB.",
+      "LOG_HEAD_NOT_FOUND": "Dziennik kluczy nie podpisał jeszcze nagłówka.",
+      "INVALID_LOG_RANGE": "Dziennik kluczy nie może udowodnić tego zakresu.",
       "PUSH_NOT_CONFIGURED": "Powiadomienia nie są skonfigurowane na tym serwerze.",
       "INVALID_PUSH_ENDPOINT": "Ta przeglądarka podała adres powiadomień, który nie jest akceptowany."
     }

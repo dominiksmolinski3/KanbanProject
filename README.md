@@ -200,6 +200,7 @@ cp .env.example .env
    | `STOMP_RELAY_HOST` / `_PORT` | RabbitMQ's STOMP listener. Defaults to `localhost:61613` |
    | `STOMP_RELAY_USERNAME` / `_PASSWORD` | Broker login. The default `guest`/`guest` only works from the broker's own host, so a broker in Docker needs a real user |
    | `MESSAGING_PIN_KEY` | Optional. The secret behind the messaging PIN, any long random string (`openssl rand -base64 32`). Empty leaves the PIN off, and the messenger then offers only the recovery key. Changing it invalidates every PIN |
+| `MESSAGING_LOG_KEY` | Optional. The secret that signs the messenger's key log heads, any long random string (`openssl rand -base64 32`). Empty leaves the log unsigned, and browsers then skip the head checks. Changing it publishes a new log key; old heads still verify against the key they were signed with |
    | `VAPID_PUBLIC_KEY` / `_PRIVATE_KEY` / `VAPID_SUBJECT`, `FCM_CREDENTIALS` | Optional. Web Push keys and the Firebase service-account key for notifications. Empty turns that kind off |
 
    `.env` is gitignored. Docker Compose uses a separate `.env` in the repository root (see

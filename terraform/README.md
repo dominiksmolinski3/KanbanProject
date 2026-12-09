@@ -97,6 +97,8 @@ You supply these:
 - `messaging_enabled`, `true` by default, switches encrypted messaging (board channels, direct messages and groups) on or off.
   Its PIN secret, `MESSAGING-PIN-KEY`, is generated into Key Vault once; replacing it invalidates every
   messaging PIN.
+  Its key log signing secret, `MESSAGING-LOG-KEY`, is generated the same way; replacing it publishes a new log
+  key, and heads signed earlier still verify against the key that signed them.
 - Push notifications for new messages: `push_vapid_public_key`, `push_vapid_private_key` and
   `push_vapid_subject` for browsers (Web Push), `push_fcm_credentials` (a Firebase service-account
   key as JSON) for the Android app. Each kind is off while its values are empty. The two private

@@ -44,6 +44,7 @@ jobs:
           ACS_EMAIL_SENDER_ADDRESS=
           MESSAGING_ENABLED=true
           MESSAGING_PIN_KEY=ci-only-messaging-pin-key
+          MESSAGING_LOG_KEY=ci-only-messaging-log-key
           CAPTCHA_ENABLED=false
           CAPTCHA_SECRET=
           VITE_RECAPTCHA_SITE_KEY=
