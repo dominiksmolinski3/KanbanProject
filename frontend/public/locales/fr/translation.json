@@ -918,6 +918,8 @@
             "HISTORY_BACKUP_NOT_FOUND": "Ce compte n’a pas encore de sauvegarde de l’historique des messages.",
             "HISTORY_BACKUP_CONFLICT": "Un autre appareil a enregistré la sauvegarde de l’historique au même moment. Réessayez.",
             "HISTORY_BACKUP_TOO_LARGE": "La sauvegarde de l’historique des messages dépasse 10 Mo.",
+            "LOG_HEAD_NOT_FOUND": "Le journal des clés n’a pas encore signé de tête.",
+            "INVALID_LOG_RANGE": "Le journal des clés ne peut pas prouver cette plage.",
             "PUSH_NOT_CONFIGURED": "Les notifications ne sont pas configurées sur ce serveur.",
             "INVALID_PUSH_ENDPOINT": "Ce navigateur a fourni une adresse de notification qui n’est pas acceptée."
         }

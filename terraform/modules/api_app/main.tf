@@ -36,6 +36,7 @@ resource "azurerm_container_app" "main" {
     time_sleep.wait_for_blob_contributor,
     azurerm_key_vault_secret.jwt_secret,
     azurerm_key_vault_secret.messaging_pin_key,
+    azurerm_key_vault_secret.messaging_log_key,
     azurerm_key_vault_secret.acs_email_connection_string,
     azurerm_key_vault_secret.mail_delivery_report_key,
     azurerm_key_vault_secret.captcha_secret,
@@ -52,6 +53,11 @@ resource "azurerm_container_app" "main" {
   secret {
     name                = "messaging-pin-key"
     key_vault_secret_id = format("%s/secrets/%s", trimsuffix(var.key_vault_uri, "/"), "MESSAGING-PIN-KEY")
+    identity            = azurerm_user_assigned_identity.main.id
+  }
+  secret {
+    name                = "messaging-log-key"
+    key_vault_secret_id = format("%s/secrets/%s", trimsuffix(var.key_vault_uri, "/"), "MESSAGING-LOG-KEY")
     identity            = azurerm_user_assigned_identity.main.id
   }
   dynamic "secret" {
@@ -190,6 +196,10 @@ resource "azurerm_container_app" "main" {
       env {
         name        = "MESSAGING_PIN_KEY"
         secret_name = "messaging-pin-key"
+      }
+      env {
+        name        = "MESSAGING_LOG_KEY"
+        secret_name = "messaging-log-key"
       }
       env {
         name  = "VAPID_PUBLIC_KEY"
@@ -519,6 +529,20 @@ resource "azurerm_key_vault_secret" "messaging_pin_key" {
   value_wo         = ephemeral.random_password.messaging_pin_key.result
   value_wo_version = 1
   content_type     = "messaging PIN secret; replacing it invalidates every PIN"
+  key_vault_id     = var.key_vault_id
+}
+
+ephemeral "random_password" "messaging_log_key" {
+  length  = 64
+  special = false
+}
+
+resource "azurerm_key_vault_secret" "messaging_log_key" {
+  tags             = var.tags
+  name             = "MESSAGING-LOG-KEY"
+  value_wo         = ephemeral.random_password.messaging_log_key.result
+  value_wo_version = 1
+  content_type     = "messaging key log signing secret; replacing it publishes a new log key"
   key_vault_id     = var.key_vault_id
 }
 

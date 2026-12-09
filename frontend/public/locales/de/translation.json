@@ -918,6 +918,8 @@
       "HISTORY_BACKUP_NOT_FOUND": "Dieses Konto hat noch keine Sicherung des Nachrichtenverlaufs.",
       "HISTORY_BACKUP_CONFLICT": "Ein anderes Gerät hat die Verlaufssicherung im selben Moment gespeichert. Versuche es erneut.",
       "HISTORY_BACKUP_TOO_LARGE": "Die Sicherung des Nachrichtenverlaufs ist größer als 10 MB.",
+      "LOG_HEAD_NOT_FOUND": "Das Schlüsselprotokoll hat noch keinen Kopf signiert.",
+      "INVALID_LOG_RANGE": "Das Schlüsselprotokoll kann diesen Bereich nicht belegen.",
       "PUSH_NOT_CONFIGURED": "Benachrichtigungen sind auf diesem Server nicht eingerichtet.",
       "INVALID_PUSH_ENDPOINT": "Dieser Browser hat eine Benachrichtigungsadresse angegeben, die nicht akzeptiert wird."
     }

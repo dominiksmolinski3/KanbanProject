@@ -918,6 +918,8 @@
             "HISTORY_BACKUP_NOT_FOUND": "Questo account non ha ancora un backup della cronologia dei messaggi.",
             "HISTORY_BACKUP_CONFLICT": "Un altro dispositivo ha salvato il backup della cronologia nello stesso momento. Riprova.",
             "HISTORY_BACKUP_TOO_LARGE": "Il backup della cronologia dei messaggi supera i 10 MB.",
+            "LOG_HEAD_NOT_FOUND": "Il registro delle chiavi non ha ancora firmato una testa.",
+            "INVALID_LOG_RANGE": "Il registro delle chiavi non può dimostrare quell’intervallo.",
             "PUSH_NOT_CONFIGURED": "Le notifiche non sono configurate su questo server.",
             "INVALID_PUSH_ENDPOINT": "Questo browser ha fornito un indirizzo per le notifiche che non è accettato."
         }

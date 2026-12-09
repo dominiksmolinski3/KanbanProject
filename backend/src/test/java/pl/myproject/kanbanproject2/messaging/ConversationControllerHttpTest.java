@@ -21,6 +21,7 @@ import java.util.Map;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -37,6 +38,7 @@ class ConversationControllerHttpTest {
 
     private ConversationService conversations;
     private MessageDeliveryService delivery;
+    private LogService logs;
     private CryptoKeyService keys;
     private MockMvc mvc;
     private ObjectMapper json;
@@ -52,13 +54,15 @@ class ConversationControllerHttpTest {
     void setUp() {
         conversations = mock(ConversationService.class);
         delivery = mock(MessageDeliveryService.class);
+        logs = mock(LogService.class);
+        when(logs.withProofs(anyList())).thenAnswer(call -> call.getArgument(0));
         keys = mock(CryptoKeyService.class);
         caller = new User();
         caller.setId(1);
         json = new ObjectMapper().registerModule(new JavaTimeModule())
                 .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
         mvc = MockMvcBuilders.standaloneSetup(new ConversationController(conversations, delivery),
-                        new BlockController(conversations), new CryptoController(keys, mock(PinService.class), delivery))
+                        new BlockController(conversations), new CryptoController(keys, mock(PinService.class), delivery, logs))
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .setCustomArgumentResolvers(new FixedPrincipalResolver(caller))
                 .setMessageConverters(new MappingJackson2HttpMessageConverter(json))
@@ -201,7 +205,7 @@ class ConversationControllerHttpTest {
     void cryptoReads() throws Exception {
         when(delivery.welcomes(caller, 10L)).thenReturn(List.of(new WelcomeDto(8L, 5L, 4, new byte[]{3})));
         when(delivery.keyLog(caller, 2, 6L)).thenReturn(List.of(
-                new KeyLogEntryDto(7L, KeyChange.DEVICE_ADDED, new byte[]{1}, null, new byte[]{2}, NOW)));
+                new KeyLogEntryDto(7L, KeyChange.DEVICE_ADDED, new byte[]{1}, null, new byte[]{2}, NOW, 3L, null, null)));
 
         mvc.perform(get("/crypto/devices/10/welcomes")).andExpect(jsonPath("$[0].body").value("Aw=="));
         mvc.perform(delete("/crypto/devices/10/welcomes/8")).andExpect(status().isNoContent());

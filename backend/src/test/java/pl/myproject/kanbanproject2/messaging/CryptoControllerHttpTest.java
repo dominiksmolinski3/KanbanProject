@@ -42,6 +42,7 @@ class CryptoControllerHttpTest {
     private CryptoKeyService service;
     private PinService pins;
     private MessageDeliveryService delivery;
+    private LogService logs;
     private MockMvc mvc;
     private ObjectMapper json;
     private User caller;
@@ -51,11 +52,12 @@ class CryptoControllerHttpTest {
         service = mock(CryptoKeyService.class);
         pins = mock(PinService.class);
         delivery = mock(MessageDeliveryService.class);
+        logs = mock(LogService.class);
         caller = new User();
         caller.setId(7);
         json = new ObjectMapper().registerModule(new JavaTimeModule())
                 .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
-        mvc = MockMvcBuilders.standaloneSetup(new CryptoController(service, pins, delivery))
+        mvc = MockMvcBuilders.standaloneSetup(new CryptoController(service, pins, delivery, logs))
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .setCustomArgumentResolvers(new FixedPrincipalResolver(caller))
                 .setMessageConverters(new MappingJackson2HttpMessageConverter(json))

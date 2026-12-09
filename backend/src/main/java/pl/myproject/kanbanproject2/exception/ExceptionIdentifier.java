@@ -98,6 +98,8 @@ public enum ExceptionIdentifier {
     HISTORY_BACKUP_NOT_FOUND(NOT_FOUND, "This account has no message history backup"),
     HISTORY_BACKUP_CONFLICT(CONFLICT, "Another device saved the history backup first - merge it and try again"),
     HISTORY_BACKUP_TOO_LARGE(PAYLOAD_TOO_LARGE, "The message history backup is larger than 10 MB"),
+    LOG_HEAD_NOT_FOUND(NOT_FOUND, "The key log has not signed a head yet"),
+    INVALID_LOG_RANGE(BAD_REQUEST, "The key log cannot prove that range"),
     PUSH_NOT_CONFIGURED(SERVICE_UNAVAILABLE, "Push notifications are not configured on this server"),
     INVALID_PUSH_ENDPOINT(BAD_REQUEST, "That push address is not accepted"),
 

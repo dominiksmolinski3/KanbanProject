@@ -28,6 +28,7 @@ public class CryptoController {
     private final CryptoKeyService cryptoKeyService;
     private final PinService pinService;
     private final MessageDeliveryService delivery;
+    private final LogService logs;
 
     @GetMapping("/status")
     public ResponseEntity<CryptoStatusDto> status(@AuthenticationPrincipal User currentUser) {
@@ -128,6 +129,6 @@ public class CryptoController {
     public ResponseEntity<List<KeyLogEntryDto>> keyLog(@PathVariable Integer userId,
                                                        @RequestParam(required = false) Long after,
                                                        @AuthenticationPrincipal User currentUser) {
-        return ResponseEntity.ok(delivery.keyLog(currentUser, userId, after));
+        return ResponseEntity.ok(logs.withProofs(delivery.keyLog(currentUser, userId, after)));
     }
 }

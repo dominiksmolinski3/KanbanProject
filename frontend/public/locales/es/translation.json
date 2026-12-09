@@ -918,6 +918,8 @@
             "HISTORY_BACKUP_NOT_FOUND": "Esta cuenta aún no tiene una copia del historial de mensajes.",
             "HISTORY_BACKUP_CONFLICT": "Otro dispositivo guardó la copia del historial en el mismo momento. Inténtalo de nuevo.",
             "HISTORY_BACKUP_TOO_LARGE": "La copia del historial de mensajes supera los 10 MB.",
+            "LOG_HEAD_NOT_FOUND": "El registro de claves aún no ha firmado una cabecera.",
+            "INVALID_LOG_RANGE": "El registro de claves no puede demostrar ese rango.",
             "PUSH_NOT_CONFIGURED": "Las notificaciones no están configuradas en este servidor.",
             "INVALID_PUSH_ENDPOINT": "Este navegador ha dado una dirección de notificaciones que no se acepta."
         }

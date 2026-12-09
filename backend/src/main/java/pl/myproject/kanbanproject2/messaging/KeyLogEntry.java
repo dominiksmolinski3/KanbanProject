@@ -43,6 +43,9 @@ public class KeyLogEntry {
     @Column(name = "at", nullable = false)
     private Instant at;
 
+    @Column(name = "leaf_index")
+    private Long leafIndex;
+
     protected KeyLogEntry() {
     }
 
@@ -81,5 +84,13 @@ public class KeyLogEntry {
 
     public Instant getAt() {
         return at;
+    }
+
+    public Long getLeafIndex() {
+        return leafIndex;
+    }
+
+    void assignLeaf(long index) {
+        this.leafIndex = index;
     }
 }

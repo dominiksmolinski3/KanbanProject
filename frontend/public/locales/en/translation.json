@@ -918,6 +918,8 @@
       "HISTORY_BACKUP_NOT_FOUND": "This account has no message history backup yet.",
       "HISTORY_BACKUP_CONFLICT": "Another device saved the history backup at the same moment. Try again.",
       "HISTORY_BACKUP_TOO_LARGE": "The message history backup is larger than 10 MB.",
+      "LOG_HEAD_NOT_FOUND": "The key log has not signed a head yet.",
+      "INVALID_LOG_RANGE": "The key log cannot prove that range.",
       "PUSH_NOT_CONFIGURED": "Notifications are not set up on this server.",
       "INVALID_PUSH_ENDPOINT": "This browser gave an address for notifications that is not accepted."
     }
