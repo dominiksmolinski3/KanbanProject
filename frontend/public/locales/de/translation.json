@@ -1010,6 +1010,10 @@
       "replyInThread": "Im Thread antworten",
       "disappears": "Verschwindet {{time}}"
     },
+    "trust": {
+      "paused": "Die Schlüssel deiner Kontakte lassen sich gerade nicht überprüfen, deshalb ist das Senden pausiert.",
+      "sendAnyway": "Trotzdem senden"
+    },
     "notice": {
       "undecryptable": "Eine Nachricht von {{name}} konnte auf diesem Gerät nicht entschlüsselt werden.",
       "joined": "{{name}} ist beigetreten.",
@@ -1017,7 +1021,9 @@
       "identity-changed": "Der Sicherheitscode von {{name}} hat sich geändert. Die Person hat Nachrichten vielleicht neu eingerichtet, oder jemand versucht, ihre Nachrichten zu lesen. Überprüfe ihn, bevor du etwas Vertrauliches teilst.",
       "device-added": "{{name}} hat ein Gerät hinzugefügt.",
       "log-rewritten": "Der Schlüsselverlauf, den der Server für {{name}} anzeigt, stimmt nicht mehr mit dem überein, was dieses Gerät früher gesehen hat.",
-      "log-forked": "Die Schlüsselliste des Servers passt nicht mehr zu dem, was er zuvor veröffentlicht hat. Möglicherweise wird sie manipuliert. Vergleiche die Sicherheitsnummern, bevor du etwas Sensibles teilst."
+      "log-forked": "Die Schlüsselliste des Servers passt nicht mehr zu dem, was er zuvor veröffentlicht hat. Möglicherweise wird sie manipuliert. Vergleiche die Sicherheitsnummern, bevor du etwas Sensibles teilst.",
+      "own-key-added": "Für dein Konto wurde ein neuer Sicherheitsschlüssel veröffentlicht, den dieses Gerät nicht erstellt hat. Wenn du das nicht warst, hat vielleicht jemand Zugriff auf dein Konto.",
+      "own-device-added": "Deinem Konto wurde ein Gerät hinzugefügt. Wenn du das nicht warst, entferne es unter Sitzungen."
     },
     "details": {
       "title": "Details",

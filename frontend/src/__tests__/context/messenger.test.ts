@@ -3,7 +3,7 @@
  */
 import { keyLogVectors } from '../../testFixtures/keyLogVectors';
 import { memoryArchive } from '../../crypto/archive';
-import { toBase64 } from '../../crypto/bytes';
+import { fromBase64, toBase64 } from '../../crypto/bytes';
 import { createDeviceVault } from '../../crypto/deviceVault';
 import { createMessagingEngine, type DirectoryMember, type Lock, type ServerMessage } from '../../crypto/engine';
 import { memoryKeyStore, type LocalDevice } from '../../crypto/keyStore';
@@ -404,6 +404,78 @@ describe('the messenger', () => {
     mockServer.logHead = signed(1);
     expect(await ania.messenger.checkTrust(mockServer.conversation())).toEqual([]);
     expect(await ania.messenger.checkTrust(mockServer.conversation())).toEqual([]);
+  });
+
+  test('tells a person about keys and devices added to their own account that this device did not add', async () => {
+    const { entryHash } = await import('../../crypto/keyLog');
+    const ania = await addDevice(1);
+    await ania.messenger.sync(mockServer.conversation());
+    const chain: KeyLogEntry[] = [];
+    const add = async (change: KeyLogEntry['change'], subject: Uint8Array) => {
+      const prev = chain.length ? chain[chain.length - 1].entryHash : null;
+      const hash = toBase64(await entryHash(prev ? fromBase64(prev) : null, change, subject));
+      chain.push({ id: chain.length + 1, change, subject: toBase64(subject), prevHash: prev, entryHash: hash, at: '2026-12-09T10:00:00Z' });
+    };
+
+    expect(await ania.messenger.checkTrust(mockServer.conversation())).toEqual([]);
+    await add('IDENTITY', fromBase64(ania.identityKey));
+    await add('DEVICE_ADDED', fromBase64(ania.entry.signatureKey));
+    mockServer.keyLogs[1] = [...chain];
+    expect(await ania.messenger.checkTrust(mockServer.conversation())).toEqual([]);
+
+    await add('IDENTITY', new Uint8Array(32).fill(7));
+    await add('DEVICE_ADDED', new Uint8Array(32).fill(8));
+    mockServer.keyLogs[1] = [...chain];
+    const notices = await ania.messenger.checkTrust(mockServer.conversation());
+    expect(notices.map((notice) => notice.notice)).toEqual([
+      { code: 'own-key-added', userId: 1 }, { code: 'own-device-added', userId: 1 }]);
+
+    mockServer.keyLogs[1] = [{ ...chain[3], id: 5, prevHash: toBase64(new Uint8Array(32).fill(1)) }];
+    expect((await ania.messenger.checkTrust(mockServer.conversation())).map((notice) => notice.notice?.code)).toEqual(['log-rewritten']);
+  });
+
+  test('refuses to send once the log fails verification, until the person sends anyway', async () => {
+    const signed = (index: number): SignedHead =>
+      ({ ...keyLogVectors.heads[index], signedAt: new Date(keyLogVectors.heads[index].signedAt).toISOString() });
+    mockServer.logKeys = [{ keyId: keyLogVectors.keyId, publicKey: keyLogVectors.publicKey,
+      publicKeyMlDsa: keyLogVectors.publicKeyMlDsa, addedAt: '' }];
+    const ania = await addDevice(1);
+    await ania.messenger.sync(mockServer.conversation());
+
+    mockServer.logHead = signed(0);
+    await ania.messenger.checkTrust(mockServer.conversation());
+    expect(await ania.messenger.trustPaused()).toBe(false);
+    mockServer.logHead = { ...signed(1), rootHash: signed(1).rootHash.replace(/^./, 'A') };
+    await ania.messenger.checkTrust(mockServer.conversation());
+
+    expect(await ania.messenger.trustPaused()).toBe(true);
+    await expect(ania.messenger.send(mockServer.conversation(), textPayload('hello', null)))
+      .rejects.toMatchObject({ code: 'LOG_UNVERIFIED' });
+    await ania.messenger.resumeSending();
+    await ania.messenger.send(mockServer.conversation(), textPayload('hello', null));
+    expect(await texts(ania)).toEqual(['hello']);
+  });
+
+  test('an own key log that cannot be read is skipped without a notice', async () => {
+    const ania = await addDevice(1);
+    await ania.messenger.sync(mockServer.conversation());
+    const read = mockServer.api.keyLog;
+    mockServer.api.keyLog = async (userId: number, after: number) => {
+      if (userId === 1) throw new Error('offline');
+      return read(userId, after);
+    };
+
+    expect(await ania.messenger.checkTrust(mockServer.conversation())).toEqual([]);
+  });
+
+  test('a fetch that fails never pauses sending', async () => {
+    const ania = await addDevice(1);
+    await ania.messenger.sync(mockServer.conversation());
+    mockServer.logDown = true;
+
+    await ania.messenger.checkTrust(mockServer.conversation());
+
+    expect(await ania.messenger.trustPaused()).toBe(false);
   });
 
   test('a device that is not this account\'s is not used, and a missing conversation reads as gone', async () => {

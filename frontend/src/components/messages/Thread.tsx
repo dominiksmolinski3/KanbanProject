@@ -17,7 +17,7 @@ export default function Thread({ variant = 'page' }: { variant?: 'page' | 'dock'
   const { t, i18n } = useTranslation();
   const {
     selected, select, messages, threadState, typing, userId, nameOf, send, edit, remove, react, notifyTyping,
-    accept, decline, block,
+    accept, decline, block, trustPaused, resumeSending,
   } = useMessages();
   const [draft, setDraft] = useState<Draft>(null);
   const [details, setDetails] = useState(false);
@@ -174,6 +174,14 @@ export default function Thread({ variant = 'page' }: { variant?: 'page' | 'dock'
               ? t('messages.thread.typingOne', { name: personName(typing[0]) })
               : t('messages.thread.typingMany', { count: typing.length })}
           </p>
+        )}
+        {!readOnly && trustPaused && (
+          <div className="thread-readonly" role="alert">
+            <p>{t('messages.trust.paused')}</p>
+            <button type="button" className="btn-ghost" onClick={() => void resumeSending()}>
+              {t('messages.trust.sendAnyway')}
+            </button>
+          </div>
         )}
         {readOnly ? (
           <p className="thread-readonly" role="note">{t('messages.thread.readOnly')}</p>

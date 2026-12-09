@@ -77,7 +77,8 @@ export interface ServerMessage {
   createdAt: string;
 }
 
-export type NoticeCode = 'undecryptable' | 'joined' | 'left' | 'identity-changed' | 'device-added' | 'log-rewritten' | 'log-forked';
+export type NoticeCode = 'undecryptable' | 'joined' | 'left' | 'identity-changed' | 'device-added' | 'log-rewritten' | 'log-forked'
+  | 'own-key-added' | 'own-device-added';
 
 export interface ArchivedMessage {
   conversationId: number;
@@ -150,6 +151,11 @@ export type LogVerdict = 'ok' | 'unchecked' | 'forked' | 'known-fork';
 interface StoredHead {
   treeSize: number;
   rootHash: string;
+}
+
+interface OwnPosition {
+  logId: number;
+  logHash: string | null;
 }
 
 export interface Pin {
@@ -234,6 +240,8 @@ const LOG_HEAD_KEY = 'log:head';
 const LOG_KEY_KEY = 'log:key';
 const LOG_FORK_KEY = 'log:fork';
 const LOG_CLAIMS_KEY = 'log:claims';
+const LOG_PAUSED_KEY = 'log:paused';
+const ownKey = (userId: number) => `own:${userId}`;
 const MAX_CLAIMS = 8;
 const label = (...parts: (string | number)[]) => utf8(parts.join(':'));
 const isExpired = (expiresAt: string | null | undefined, now: number) => Boolean(expiresAt) && Date.parse(expiresAt as string) <= now;
@@ -461,6 +469,7 @@ export function createMessagingEngine(store: KeyStore, archive: Archive, lock: L
       const signature = `gossip:${claim.s}:${claim.r}`;
       if (await store.get<string | null>(LOG_FORK_KEY) === signature) return false;
       await store.put(LOG_FORK_KEY, signature);
+      await store.put(LOG_PAUSED_KEY, true);
       return true;
     }
     const claims = (await store.get<Claims | null>(LOG_CLAIMS_KEY)) ?? {};
@@ -938,6 +947,46 @@ export function createMessagingEngine(store: KeyStore, archive: Archive, lock: L
       return lock(async () => (await store.get<StoredHead | null>(LOG_HEAD_KEY))?.treeSize ?? 0);
     },
 
+    async logPaused(): Promise<boolean> {
+      return lock(async () => Boolean(await store.get<boolean | null>(LOG_PAUSED_KEY)));
+    },
+
+    async resumeAfterFork(): Promise<void> {
+      await lock(() => store.put(LOG_PAUSED_KEY, false));
+    },
+
+    async ownLogPosition(userId: number): Promise<number> {
+      return lock(async () => (await store.get<OwnPosition | null>(ownKey(userId)))?.logId ?? 0);
+    },
+
+    async checkOwnLog(userId: number, log: KeyLogEntry[]): Promise<NoticeCode[]> {
+      return lock(async () => {
+        const stored = (await store.get<OwnPosition | null>(ownKey(userId))) ?? null;
+        const notices: NoticeCode[] = [];
+        if (stored) {
+          if (!await chainHolds(log, stored.logHash)) {
+            notices.push('log-rewritten');
+          } else {
+            const opened = await openStoredDevice(store);
+            const identity = toBase64(opened.stored.identityPublic);
+            const device = toBase64(opened.secrets.signatureKey);
+            if (log.some((entry) => entry.change === 'IDENTITY' && entry.subject !== identity)) {
+              notices.push('own-key-added');
+            }
+            if (log.some((entry) => entry.change === 'DEVICE_ADDED' && entry.subject !== device)) {
+              notices.push('own-device-added');
+            }
+          }
+        }
+        const last = log[log.length - 1];
+        await store.put(ownKey(userId), {
+          logId: last?.id ?? stored?.logId ?? 0,
+          logHash: last?.entryHash ?? stored?.logHash ?? null,
+        } satisfies OwnPosition);
+        return notices;
+      });
+    },
+
     async logClaims(): Promise<LogClaim[]> {
       return lock(async () => Object.values((await store.get<Claims | null>(LOG_CLAIMS_KEY)) ?? {}));
     },
@@ -950,6 +999,7 @@ export function createMessagingEngine(store: KeyStore, archive: Archive, lock: L
           const signature = `${head.treeSize}:${head.rootHash}:${reason}`;
           if (await store.get<string | null>(LOG_FORK_KEY) === signature) return 'known-fork';
           await store.put(LOG_FORK_KEY, signature);
+          await store.put(LOG_PAUSED_KEY, true);
           return 'forked';
         };
         const pinnedKey = await store.get<LogKey | null>(LOG_KEY_KEY);

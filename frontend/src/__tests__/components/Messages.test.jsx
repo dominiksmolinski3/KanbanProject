@@ -66,6 +66,8 @@ function fakeMessenger(overrides = {}) {
     send: jest.fn(async (_conversation, payload) => (payload.t === 'text' ? [text(9, payload.id, 1, payload.text)] : [])),
     rename: jest.fn(async () => {}),
     checkTrust: jest.fn(async () => []),
+    trustPaused: jest.fn(async () => false),
+    resumeSending: jest.fn(async () => undefined),
     forgetDirectory: jest.fn(),
     directory: jest.fn(async () => []),
     history: jest.fn(async () => []),
@@ -246,6 +248,42 @@ describe('a thread', () => {
     expect(messagesApi.markRead).toHaveBeenCalledWith(5, 3);
     const quote = screen.getByText('just synced').closest('.message-bubble').querySelector('blockquote');
     expect(quote).toHaveTextContent('from the archive');
+  });
+
+  test('pauses sending while contact keys cannot be verified, until the person sends anyway', async () => {
+    let paused = true;
+    const messenger = fakeMessenger({
+      trustPaused: jest.fn(async () => paused),
+      resumeSending: jest.fn(async () => { paused = false; }),
+    });
+    renderMessages(messenger, 5);
+
+    expect(await screen.findByText('messages.trust.paused')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'messages.trust.sendAnyway' }));
+
+    await waitFor(() => expect(screen.queryByText('messages.trust.paused')).not.toBeInTheDocument());
+    expect(messenger.resumeSending).toHaveBeenCalled();
+  });
+
+  test('a pause state that cannot be read leaves sending open', async () => {
+    const messenger = fakeMessenger({ trustPaused: jest.fn(async () => { throw new Error('worker gone'); }) });
+    renderMessages(messenger, 5);
+
+    expect(await screen.findByLabelText('messages.composer.label')).toBeInTheDocument();
+    await waitFor(() => expect(messenger.trustPaused).toHaveBeenCalled());
+    expect(screen.queryByText('messages.trust.paused')).not.toBeInTheDocument();
+  });
+
+  test('a send the messenger refuses because keys cannot be verified shows the pause', async () => {
+    const refused = Object.assign(new Error('paused'), { code: 'LOG_UNVERIFIED' });
+    const messenger = fakeMessenger({ send: jest.fn(async () => { throw refused; }) });
+    renderMessages(messenger, 5);
+    const field = await screen.findByLabelText('messages.composer.label');
+
+    fireEvent.change(field, { target: { value: 'hello' } });
+    fireEvent.keyDown(field, { key: 'Enter' });
+
+    expect(await screen.findByText('messages.trust.paused')).toBeInTheDocument();
   });
 
   test('sends on Enter, keeps Shift+Enter as a new line, and tells the others it is typing', async () => {
