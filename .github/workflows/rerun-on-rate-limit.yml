@@ -19,6 +19,7 @@ on:
       - Infrastructure CI
       - Kanban CD
       - Kanban CI
+      - Key log witness
       - Migration order
       - Monitoring VM drift sweep
       - npm lockfile refresh
