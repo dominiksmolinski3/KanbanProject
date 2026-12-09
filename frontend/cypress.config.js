@@ -1,6 +1,5 @@
-import pg from 'pg';
-
 const connect = async () => {
+  const { default: pg } = await import('pg');
   const client = new pg.Client({
     host: process.env.SEED_PGHOST || 'localhost',
     port: Number(process.env.SEED_PGPORT || 5432),
