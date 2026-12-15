@@ -5,6 +5,7 @@ import io.jsonwebtoken.ExpiredJwtException;
 import io.jsonwebtoken.MalformedJwtException;
 import jakarta.validation.ConstraintViolationException;
 import jakarta.validation.Validation;
+import org.apache.tomcat.util.http.InvalidParameterException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -61,6 +62,11 @@ class ClientErrorStatusTest {
             return term;
         }
 
+        @GetMapping("/query")
+        public String query() {
+            throw new InvalidParameterException("Invalid chunk starting at byte [0] and ending at byte [1] with a value of [=] ignored");
+        }
+
         @PostMapping("/limit")
         public String limit(@RequestBody @jakarta.validation.constraints.PositiveOrZero Integer value) {
             return String.valueOf(value);
@@ -102,6 +108,14 @@ class ClientErrorStatusTest {
                         .content("{\\\"name\\\":\\\"x\\\"}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("MALFORMED_REQUEST"));
+    }
+
+    @Test
+    @DisplayName("a query string with a nameless parameter is 400, not 500")
+    void namelessQueryParameterIs400() throws Exception {
+        mvc.perform(get("/probe/query"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("BAD_REQUEST"));
     }
 
     @Test
