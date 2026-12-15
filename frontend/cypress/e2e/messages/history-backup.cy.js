@@ -38,6 +38,16 @@ const setUpMessaging = ({ account, pin }) => {
   cy.contains('This browser is set up for encrypted messages.', { timeout: 15000 });
 };
 
+const backupIsGone = (token, attempts = 10) => cy
+  .request({ url: '/api/crypto/status', headers: { Authorization: `Bearer ${token}` } })
+  .then(({ body }) => {
+    if (body.historyBackup) {
+      expect(attempts, 'the server still holds the backup').to.be.greaterThan(0);
+      cy.wait(500);
+      backupIsGone(token, attempts - 1);
+    }
+  });
+
 const say = (text) => {
   cy.get('textarea[aria-label="Message"]', { timeout: 30000 }).should('not.be.disabled').type(`${text}{enter}`);
   cy.contains('.message-row.is-mine .message-text', text, { timeout: 30000 });
@@ -110,8 +120,7 @@ describe('Message history backup', () => {
       panel({ timeout: 15000 }).contains('button', 'Turn off history backup', { timeout: 30000 }).click();
       panel().contains('button', 'Turn on history backup', { timeout: 30000 });
       cy.request('POST', '/api/auth/login', { email: owner.email, password: owner.password }).then(({ body }) => {
-        cy.request({ url: '/api/crypto/status', headers: { Authorization: `Bearer ${body.token}` } })
-          .its('body.historyBackup').should('not.exist');
+        backupIsGone(body.token);
       });
     }));
   });
