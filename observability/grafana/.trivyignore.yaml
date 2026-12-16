@@ -1,6 +1,1 @@
-vulnerabilities:
-  - id: CVE-2026-137181
-    paths:
-      - usr/share/grafana/bin/grafana
-    statement: OpenFGA 1.18.3 is compiled into Grafana 13.3.2; the fix (1.23.0) is on Grafana main and in no release yet, so it clears only with a Grafana release.
-    expired_at: 2026-12-15
+vulnerabilities: []
