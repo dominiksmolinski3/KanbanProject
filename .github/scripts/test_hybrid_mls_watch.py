@@ -41,9 +41,53 @@ class HybridMlsWatch(unittest.TestCase):
 
         with patch.object(watch, "api", fake_api), patch.object(watch, "released_suites", suites), patch.object(
             watch, "pages", side_effect=lambda path: comments if path.endswith("/comments") else releases
+        ), patch.object(
+            watch, "fetch_json", return_value={"rev": "08", "versions": []}
         ):
             watch.check()
             watch.check()
         self.assertEqual(len(comments), 2)
         self.assertIn("0x002a", comments[0]["body"])
         self.assertIn("ts-mls-watch:4", comments[1]["body"])
+
+    def test_draft_catches_up_and_skips_reported_revisions(self):
+        with patch.object(watch, "fetch_json", return_value={"rev": "10"}):
+            messages = list(watch.draft_updates(set()))
+            self.assertEqual(len(messages), 2)
+            self.assertIn(watch.DRAFT + "-09", messages[0])
+            self.assertIn(watch.DRAFT + "-10", messages[1])
+            self.assertEqual(list(watch.draft_updates(set(messages[0].splitlines()))), messages[1:])
+
+    def test_groups_stable_crates_and_only_reports_new_versions_on_rerun(self):
+        def version(number, date="2026-12-18T00:00:00Z", yanked=False):
+            return dict(num=number, created_at=date, yanked=yanked)
+
+        versions = [version("0.8.4"), version("0.10.0-rc.3"), version("0.9.1", yanked=True),
+                    version("0.9.0", "2026-12-17T11:16:32.591534Z")]
+        provider = [version("0.5.0")]
+
+        def metadata(url):
+            return {"versions": versions if url.endswith("/openmls") else provider}
+
+        with patch.object(watch, "fetch_json", metadata):
+            crates = watch.RUST_PROJECTS["OpenMLS"]
+            message, = watch.rust_updates("OpenMLS", crates, set())
+            self.assertIn("openmls 0.8.4", message)
+            self.assertIn("openmls_libcrux_crypto 0.5.0", message)
+            self.assertEqual(message.count("<!--"), 2)
+            posted = set(message.splitlines())
+            self.assertEqual(list(watch.rust_updates("OpenMLS", crates, posted)), [])
+            provider.append(version("0.5.1"))
+            update, = watch.rust_updates("OpenMLS", crates, posted)
+            self.assertIn("0.5.1", update)
+            self.assertEqual(update.count("<!--"), 1)
+
+    def test_failed_draft_check_still_checks_rust_and_triggers_alarm(self):
+        with patch.object(watch, "api", return_value='{"state":"open"}'), patch.object(
+            watch, "pages", return_value=[]
+        ), patch.object(watch, "ts_updates", return_value=[]), patch.object(
+            watch, "fetch_json", side_effect=TimeoutError
+        ), patch.object(watch, "rust_updates", return_value=[]) as rust:
+            with self.assertRaisesRegex(RuntimeError, watch.DRAFT):
+                watch.check()
+            self.assertEqual(rust.call_count, 2)

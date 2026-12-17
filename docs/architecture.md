@@ -1533,12 +1533,22 @@ listed root as one PEM, so the API and Grafana trust both roots during the overl
 in [docs/post-quantum/monitoring-vm.md](post-quantum/monitoring-vm.md).
 
 **Messenger.** Keep suite 1 (X25519, AES-128-GCM, Ed25519) until ts-mls ships an interoperable
-hybrid suite. The pinned 1.6.4 implements ML-KEM and X-Wing through optional providers.
-Its X-Wing/AES-256-GCM/SHA-512/Ed25519 suite uses wire ID `0x0053`. Release 2.0.0 encodes that
-same name as `0xf00d`. The current IETF draft specifies different hybrid combinations.
-Before rollout, verify key packages, Welcomes and commits against a second implementation.
-The daily `hybrid-mls-watch.yml` workflow comments on #816 when a stable ts-mls release
-adds or renumbers a PQ suite or mentions PQ or interoperability in its release notes.
+hybrid suite. The frontend lockfile resolves ts-mls 2.0.0. Its optional X-Wing provider
+supports AES-256-GCM/SHA-512/Ed25519 under `0xf00d` (formerly `0x0053` in 1.6.4).
+For interoperability testing, start with [draft-08](https://datatracker.ietf.org/doc/html/draft-ietf-mls-pq-ciphersuites-08)
+suite `0x0010` (ML-KEM-768 + X25519, AES-128-GCM, SHA-256, Ed25519).
+The corresponding ts-mls X-Wing entry uses `0xf013`. Matching primitive names alone
+do not establish wire compatibility. Check HPKE key derivation and encoding, then verify
+KeyPackages, Welcomes and commits in both directions with a second implementation.
+[OpenMLS](https://github.com/openmls/openmls/pull/2354) has feature-gated draft-08 IDs.
+[mls-rs](https://github.com/awslabs/mls-rs/pull/422) is working on suite `0x0020` with ML-DSA-44.
+
+The daily `hybrid-mls-watch.yml` workflow comments on #816 for new IETF draft revisions
+after 08 and stable ts-mls releases that add or renumber PQ suites or mention PQ or
+interoperability in release notes. It also flags all stable, non-yanked crates.io releases
+of OpenMLS and mls-rs and their respective libcrux and AWS-LC providers for review.
+These notifications do not imply interoperability.
+
 Publish and claim packages by suite during coexistence, start a new MLS group for the new suite,
 and resume each existing group with the suite in its persisted state. Previously recorded epochs
 retain their original protection. Device identity signatures are hybrid Ed25519 + ML-DSA-65
