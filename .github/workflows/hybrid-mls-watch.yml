@@ -23,7 +23,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Check published ts-mls releases and notify issue 816
+      - name: Check ts-mls, OpenMLS, mls-rs and the IETF draft for issue 816
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 .github/scripts/hybrid_mls_watch.py

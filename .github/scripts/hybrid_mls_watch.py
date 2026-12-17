@@ -1,14 +1,26 @@
-"""Notify #816 when a stable ts-mls release changes PQ suites or announces interop."""
+"""Track hybrid MLS implementations and IETF suite revisions for #816."""
 
 import json
 import re
 import subprocess
+import urllib.request
+from datetime import datetime
 from functools import lru_cache
 
 UPSTREAM = "LukaJCB/ts-mls"
 ISSUE = "repos/dominiksmolinski3/KanbanProject/issues/816"
 BASELINE = "v2.0.0"
 SUITE_FILE = "src/crypto/ciphersuite.ts"
+DRAFT = "draft-ietf-mls-pq-ciphersuites"
+DRAFT_BASELINE = 8
+DATATRACKER = "https://datatracker.ietf.org"
+# Publication cutoff includes the AWS-LC 0.28.2 release. Watch backports too.
+RUST_BASELINE = datetime.fromisoformat("2026-12-17T11:16:32.591534+00:00")
+RUST_PROJECTS = {
+    "OpenMLS": ("openmls", "openmls_libcrux_crypto"),
+    "mls-rs": ("mls-rs", "mls-rs-crypto-awslc"),
+}
+USER_AGENT = "hybrid-mls-watch (https://github.com/dominiksmolinski3/KanbanProject)"
 RELEVANT_NOTES = re.compile(
     r"\b(?:interop(?:erab\w*)?|openmls|mlspp|mls\+\+|hybrid|post[- ]?quantum|"
     r"x[- ]?wing|ml[- ]?kem|ml[- ]?dsa|pq[- ]?ciphersuites?)", re.I
@@ -68,10 +80,7 @@ def report(release, previous):
             "packages, Welcomes and commits with a second implementation before rollout.")
 
 
-def check():
-    if json.loads(api(ISSUE))["state"] != "open":
-        print("Issue #816 is closed.")
-        return
+def ts_updates(posted):
     stable = {}
     for release in pages(f"repos/{UPSTREAM}/releases"):
         version = re.fullmatch(r"v?(\d+)\.(\d+)\.(\d+)", release["tag_name"])
@@ -83,9 +92,6 @@ def check():
     if not candidates:
         print(f"No stable releases published since {BASELINE}.")
         return
-    posted = {line for comment in pages(ISSUE + "/comments")
-              if comment["user"]["login"] == "github-actions[bot]"
-              for line in comment["body"].splitlines()}
     for version in candidates:
         release = stable[version]
         marker = f"<!-- ts-mls-watch:{release['id']} -->"
@@ -94,9 +100,70 @@ def check():
         previous = max(v for v in releases if v < version)
         message = report(release, stable[previous]["tag_name"])
         if message:
-            api(ISSUE + "/comments", "--method", "POST", "--input", "-",
-                body=json.dumps({"body": f"{message}\n\n{marker}"}))
-            print(f"Reported {release['tag_name']} on #816.")
+            yield f"{message}\n\n{marker}"
+
+
+def fetch_json(url):
+    request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+    with urllib.request.urlopen(request, timeout=60) as response:
+        return json.load(response)
+
+
+def draft_updates(posted):
+    document = fetch_json(f"{DATATRACKER}/api/v1/doc/document/{DRAFT}/?format=json")
+    latest = int(document["rev"])
+    for revision in range(DRAFT_BASELINE + 1, latest + 1):
+        name = f"{DRAFT}-{revision:02d}"
+        marker = f"<!-- hybrid-mls-watch:{name} -->"
+        if marker not in posted:
+            yield (f"[{name}]({DATATRACKER}/doc/html/{name}) is available. "
+                   "Review hybrid suite IDs, HPKE parameters and signature requirements "
+                   f"against the implementations before interoperability testing.\n\n{marker}")
+
+
+def rust_updates(project, crates, posted):
+    releases, markers = [], []
+    for crate in crates:
+        metadata = fetch_json(f"https://crates.io/api/v1/crates/{crate}")
+        for version in metadata["versions"]:
+            number = version["num"]
+            if version["yanked"] or not re.fullmatch(r"\d+\.\d+\.\d+", number):
+                continue
+            marker = f"<!-- hybrid-mls-watch:{crate}:{number} -->"
+            if datetime.fromisoformat(version["created_at"].replace("Z", "+00:00")) <= RUST_BASELINE or marker in posted:
+                continue
+            releases.append(f"- [{crate} {number}](https://docs.rs/crate/{crate}/{number}/source/)")
+            markers.append(marker)
+    if releases:
+        yield (f"Stable {project} releases to check for hybrid MLS interoperability:\n\n"
+               + "\n".join(releases)
+               + "\n\nCheck the provider and feature flags against the "
+               f"[current draft]({DATATRACKER}/doc/{DRAFT}/). Verify KeyPackages, Welcomes "
+               "and commits with ts-mls before rollout.\n\n" + "\n".join(markers))
+
+
+def check():
+    if json.loads(api(ISSUE))["state"] != "open":
+        print("Issue #816 is closed.")
+        return
+    posted = {line for comment in pages(ISSUE + "/comments")
+              if comment["user"]["login"] == "github-actions[bot]"
+              for line in comment["body"].splitlines()}
+    sources = {"ts-mls": ts_updates(posted), DRAFT: draft_updates(posted)}
+    for project, crates in RUST_PROJECTS.items():
+        sources[project] = rust_updates(project, crates, posted)
+    failures = []
+    for name, updates in sources.items():
+        try:
+            for message in updates:
+                api(ISSUE + "/comments", "--method", "POST", "--input", "-",
+                    body=json.dumps({"body": message}))
+                print(f"Reported {name} on #816.")
+        except Exception as error:
+            print(f"{name} check failed: {error}")
+            failures.append(name)
+    if failures:
+        raise RuntimeError("Failed to check " + ", ".join(failures))
 
 
 if __name__ == "__main__":
