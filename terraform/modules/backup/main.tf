@@ -228,7 +228,7 @@ resource "azurerm_container_app_job" "pg_dump" {
   template {
     init_container {
       name    = "pg-dump"
-      image   = "ghcr.io/dominiksmolinski3/kanbanproject-postgres:18-alpine-20261201@sha256:ef1157ec000728860490766e22950db561b49b6debcf6cfeea42726a84958dba"
+      image   = "ghcr.io/dominiksmolinski3/kanbanproject-postgres:18-alpine-20261217@sha256:f5d223177412eef018e9d741de87feb1fc91a5f3ca73fe4962c916e0c14a60e2"
       cpu     = 0.25
       memory  = "0.5Gi"
       command = ["/bin/sh", "-c", replace(file("${path.module}/pg-dump.sh"), "\r", "")]
@@ -401,7 +401,7 @@ resource "azurerm_container_app_job" "restore_drill" {
 
     container {
       name    = "restore"
-      image   = "ghcr.io/dominiksmolinski3/kanbanproject-postgres:18-alpine-20261201@sha256:ef1157ec000728860490766e22950db561b49b6debcf6cfeea42726a84958dba"
+      image   = "ghcr.io/dominiksmolinski3/kanbanproject-postgres:18-alpine-20261217@sha256:f5d223177412eef018e9d741de87feb1fc91a5f3ca73fe4962c916e0c14a60e2"
       cpu     = 0.5
       memory  = "1Gi"
       command = ["/bin/sh", "-c", replace(file("${path.module}/restore-drill.sh"), "\r", "")]
