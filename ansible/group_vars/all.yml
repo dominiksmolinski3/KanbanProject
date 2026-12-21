@@ -30,9 +30,9 @@ monitoring_binaries:
     sha256: 3f51555865f40b446e9032c0df29e711347eaac4ece32199e72915acdade8ad3
     executables: [prometheus, promtool]
   - name: node_exporter
-    version: 1.12.1
-    deb: https://dhi.io/deb/debian/main/pool/trixie/main/n/no/node-exporter_1.12.1-11/node-exporter_1.12.1-11_amd64.deb
-    sha256: b986be095dedd642b726ee3c53b27ee00dc99fd93a523c99387b44a5618ff92f
+    version: 1.13.1
+    deb: https://dhi.io/deb/debian/main/pool/trixie/main/n/no/node-exporter_1.13.1-6/node-exporter_1.13.1-6_amd64.deb
+    sha256: ef1f25925b7e21da6ee6ed77885e5a7a3fd23702a5fbf38058df60fdc5f4dddf
     executables: [node_exporter]
   - name: blackbox_exporter
     version: 0.30.0
