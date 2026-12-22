@@ -5,12 +5,6 @@ vulnerabilities:
       - usr/share/grafana/data/plugins-bundled/prometheus/gpx_grafana-prometheus-datasource_linux_amd64
     statement: The Go stdlib and golang.org/x/net compiled into Grafana 13.4.0 and its bundled Prometheus plugin; the fix is Go 1.27.5 and x/net 0.64.0, and it clears only with a Grafana release.
     expired_at: 2026-12-31
-  - id: CVE-2026-97047
-    paths:
-      - usr/share/grafana/bin/grafana
-      - usr/share/grafana/data/plugins-bundled/prometheus/gpx_grafana-prometheus-datasource_linux_amd64
-    statement: The Go stdlib and golang.org/x/net compiled into Grafana 13.4.0 and its bundled Prometheus plugin; the fix is Go 1.27.5 and x/net 0.64.0, and it clears only with a Grafana release.
-    expired_at: 2026-12-31
   - id: CVE-2026-97048
     paths:
       - usr/share/grafana/bin/grafana
