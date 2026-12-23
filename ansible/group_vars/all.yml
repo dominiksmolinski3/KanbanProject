@@ -36,6 +36,6 @@ monitoring_binaries:
     executables: [node_exporter]
   - name: blackbox_exporter
     version: 0.30.0
-    deb: https://dhi.io/deb/debian/main/pool/trixie/main/b/bl/blackbox-exporter_0.30.0-3/blackbox-exporter_0.30.0-3_amd64.deb
-    sha256: 34415edbabd2daee133e54b768b7ead102bc39ef2754d9c6630b9dca4b689d7c
+    deb: https://dhi.io/deb/debian/main/pool/trixie/main/b/bl/blackbox-exporter_0.30.0-4/blackbox-exporter_0.30.0-4_amd64.deb
+    sha256: 911513af562fa8274ded702636a40abb0203053f2e5cd22f3ff853e5abc049b8
     executables: [blackbox_exporter]
