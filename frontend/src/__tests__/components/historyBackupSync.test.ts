@@ -110,3 +110,34 @@ test('turning the backup off deletes it and forgets what this browser saw', asyn
   expect(mockApi.deleteHistoryBackup).toHaveBeenCalled();
   expect(readSeen(5, 31)).toBeNull();
 });
+
+test('a background sync does not create a backup when none exists on the server', async () => {
+  mockApi.historyBackup.mockResolvedValue(null);
+
+  expect(await syncHistoryBackup(request)).toBe(0);
+
+  expect(mockVault.exportHistory).not.toHaveBeenCalled();
+  expect(mockApi.saveHistoryBackup).not.toHaveBeenCalled();
+});
+
+test('turning the backup off while a background sync is in flight does not resurrect it', async () => {
+  let rejectSave!: (error: Error) => void;
+  mockApi.historyBackup
+    .mockResolvedValueOnce({ version: 1, bytes: SAVED })
+    .mockResolvedValueOnce(null);
+  mockApi.saveHistoryBackup.mockImplementationOnce(
+    () => new Promise((_, reject) => { rejectSave = reject; }),
+  );
+  mockApi.deleteHistoryBackup.mockResolvedValue(true);
+
+  const inFlight = syncHistoryBackup(request);
+  await Promise.resolve();
+  await Promise.resolve();
+  await Promise.resolve();
+  await stopHistoryBackup(5, 31);
+  rejectSave(new ApiError('conflict', { status: 409, code: 'HISTORY_BACKUP_CONFLICT' }));
+
+  expect(await inFlight).toBe(0);
+  expect(mockApi.saveHistoryBackup).toHaveBeenCalledTimes(1);
+  expect(readSeen(5, 31)).toBeNull();
+});
