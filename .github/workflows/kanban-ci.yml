@@ -248,7 +248,6 @@ jobs:
             stack_up && exit 0
             echo "docker compose up failed (attempt $attempt/3)" >&2
             docker compose --profile replicas --profile monitoring down -v || exit $?
-            docker builder prune -af || exit $?
             if [[ "$attempt" == 3 ]]; then exit 1; fi
             sleep 15 || exit $?
           done

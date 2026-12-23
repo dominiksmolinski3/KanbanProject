@@ -22,7 +22,12 @@ COPY pom.xml ./
 COPY mvnw ./
 COPY .mvn ./.mvn/
 RUN sed -i 's/\r$//' mvnw && chmod +x mvnw
-RUN ./mvnw --batch-mode --quiet dependency:go-offline
+RUN set -eu; \
+    for repo in https://repo1.maven.org/maven2 https://maven-central.storage-download.googleapis.com/maven2; do \
+      if MVNW_REPOURL="$repo" ./mvnw --batch-mode --quiet dependency:go-offline; then exit 0; fi; \
+      sleep 3; \
+    done; \
+    ./mvnw --batch-mode --quiet dependency:go-offline
 
 COPY src ./src/
 
