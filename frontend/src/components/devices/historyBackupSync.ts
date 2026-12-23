@@ -39,10 +39,14 @@ export interface SyncRequest {
   save?: boolean;
 }
 
-async function attempt({ userId, deviceId, conversationIds, save }: SyncRequest): Promise<number> {
+let stopGeneration = 0;
+
+async function attempt({ userId, deviceId, conversationIds, save }: SyncRequest, generation: number): Promise<number> {
   const vault = deviceVault();
   const current = await cryptoApi.historyBackup();
+  if (!save && (!current || stopGeneration !== generation)) return 0;
   const imported = current ? await vault.importHistory(current.bytes, conversationIds) : 0;
+  if (!save && stopGeneration !== generation) return imported;
   const seen = readSeen(userId, deviceId);
   const due = save || !seen || Date.now() - seen.savedAt >= SAVE_EVERY_MS;
   if (!due) {
@@ -50,23 +54,28 @@ async function attempt({ userId, deviceId, conversationIds, save }: SyncRequest)
     return imported;
   }
   const sealed = await vault.exportHistory(conversationIds, current?.bytes ?? null);
+  if (!save && stopGeneration !== generation) return imported;
   const saved = await cryptoApi.saveHistoryBackup(current?.version ?? 0, sealed);
+  if (!save && stopGeneration !== generation) return imported;
   writeSeen(userId, deviceId, { version: saved.version, savedAt: Date.now() });
   return imported;
 }
 
 export async function syncHistoryBackup(request: SyncRequest): Promise<number> {
+  const generation = stopGeneration;
   try {
-    return await attempt(request);
+    return await attempt(request, generation);
   } catch (error) {
     if (error instanceof ApiError && error.code === 'HISTORY_BACKUP_CONFLICT') {
-      return attempt(request);
+      if (!request.save && stopGeneration !== generation) return 0;
+      return attempt(request, generation);
     }
     throw error;
   }
 }
 
 export async function stopHistoryBackup(userId: number, deviceId: number): Promise<void> {
+  stopGeneration += 1;
   await cryptoApi.deleteHistoryBackup();
   forgetSeen(userId, deviceId);
 }
