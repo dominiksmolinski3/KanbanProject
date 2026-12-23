@@ -28,22 +28,25 @@ describe('Task Movement', () => {
     cy.openBoard({ columns: ['Backlog'], rows: ['Default Row'], tasks: ['Ghost Task'] });
 
     cy.contains('.task', 'Ghost Task').then(($task) => {
-      let ghost;
+      let ghostPromise;
       const dataTransfer = {
         data: {},
         types: [],
         setData(format, data) { this.data[format] = data; this.types.push(format); },
         getData(format) { return this.data[format]; },
         setDragImage(el) {
-          Promise.resolve().then(() => {
+          ghostPromise = Promise.resolve().then(() => {
             const style = el.ownerDocument.defaultView.getComputedStyle(el);
-            ghost = { position: style.position, opacity: style.opacity, animation: style.animationName };
+            return { position: style.position, opacity: style.opacity, animation: style.animationName };
           });
         }
       };
 
       cy.wrap($task).trigger('dragstart', { dataTransfer });
       cy.then(() => {
+        expect(ghostPromise, 'setDragImage was called').to.exist;
+        return ghostPromise;
+      }).then((ghost) => {
         expect(ghost, 'the style the browser snapshots').to.deep.equal({
           position: 'fixed', opacity: '1', animation: 'none'
         });
