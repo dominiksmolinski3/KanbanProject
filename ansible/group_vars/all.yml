@@ -26,8 +26,8 @@ prometheus_retention: 15d
 monitoring_binaries:
   - name: prometheus
     version: 3.17.0
-    deb: https://dhi.io/deb/debian/main/pool/trixie/main/p/pr/prometheus-3.17_3.17.0-3/prometheus-3.17_3.17.0-3_amd64.deb
-    sha256: 3f51555865f40b446e9032c0df29e711347eaac4ece32199e72915acdade8ad3
+    deb: https://dhi.io/deb/debian/main/pool/trixie/main/p/pr/prometheus-3.17_3.17.0-4/prometheus-3.17_3.17.0-4_amd64.deb
+    sha256: 1e35b5aabf112471f11183782d303f7ed47f02aa86e727f06aa68f1fe4abf9f1
     executables: [prometheus, promtool]
   - name: node_exporter
     version: 1.13.1
