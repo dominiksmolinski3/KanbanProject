@@ -211,15 +211,23 @@ export function createMessenger(vault: WorkerClient = deviceVault(), userId?: nu
     if (!local) return [];
     const joined: number[] = [];
     for (const welcome of await messagesApi.welcomes(local.deviceId)) {
+      let rejected = false;
       try {
         const members = await messagesApi.directory(welcome.conversationId);
         directories.set(welcome.conversationId, Promise.resolve(members));
-        await vault.acceptWelcome(welcome.conversationId, welcome.seq, welcome.body, members);
-        joined.push(welcome.conversationId);
+        try {
+          await vault.acceptWelcome(welcome.conversationId, welcome.seq, welcome.body, members);
+          joined.push(welcome.conversationId);
+        } catch (error) {
+          console.warn('[Messaging] Could not join from a welcome:', (error as Error).message);
+          const status = await vault.groupStatus(welcome.conversationId);
+          rejected = !status.hasGroup || status.cursor < welcome.seq;
+        }
       } catch (error) {
-        console.warn('[Messaging] Could not join from a welcome:', (error as Error).message);
+        console.warn('[Messaging] Could not read a welcome:', (error as Error).message);
+        if (!isGone(error)) continue;
       }
-      await messagesApi.dropWelcome(local.deviceId, welcome.id);
+      await messagesApi.dropWelcome(local.deviceId, welcome.id, rejected);
     }
     return joined;
   }

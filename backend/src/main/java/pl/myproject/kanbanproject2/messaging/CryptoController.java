@@ -120,8 +120,9 @@ public class CryptoController {
 
     @DeleteMapping("/devices/{id}/welcomes/{welcomeId}")
     public ResponseEntity<Void> dropWelcome(@PathVariable Long id, @PathVariable Long welcomeId,
+                                            @RequestParam(defaultValue = "false") boolean rejected,
                                             @AuthenticationPrincipal User currentUser) {
-        delivery.dropWelcome(currentUser, id, welcomeId);
+        delivery.dropWelcome(currentUser, id, welcomeId, rejected);
         return ResponseEntity.noContent().build();
     }
 

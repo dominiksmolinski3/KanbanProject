@@ -49,6 +49,7 @@ public class MessageDeliveryService {
     private final KeyLogRepository keyLog;
     private final KeyPackageClaimer claimer;
     private final ConversationDeviceRepository holders;
+    private final GroupRestarts restarts;
     private final BoardService boards;
     private final ConversationNotifier notifier;
     private final MlsMessageMapper messageMapper;
@@ -64,18 +65,19 @@ public class MessageDeliveryService {
                                   MlsWelcomeRepository welcomes, CryptoDeviceRepository devices,
                                   IdentityKeyRepository identities, KeyLogRepository keyLog,
                                   KeyPackageClaimer claimer, ConversationDeviceRepository holders,
-                                  BoardService boards, ConversationNotifier notifier,
+                                  GroupRestarts restarts, BoardService boards, ConversationNotifier notifier,
                                   MlsMessageMapper messageMapper, WelcomeMapper welcomeMapper,
                                   KeyLogEntryMapper keyLogMapper, PushQueue push) {
         this(access, conversations, locks, members, messages, welcomes, devices, identities, keyLog, claimer, holders,
-                boards, notifier, messageMapper, welcomeMapper, keyLogMapper, push, Clock.systemUTC());
+                restarts, boards, notifier, messageMapper, welcomeMapper, keyLogMapper, push, Clock.systemUTC());
     }
 
     MessageDeliveryService(ConversationAccess access, ConversationRepository conversations,
                            ConversationLocks locks, ConversationMemberRepository members, MlsMessageRepository messages,
                            MlsWelcomeRepository welcomes, CryptoDeviceRepository devices,
                            IdentityKeyRepository identities, KeyLogRepository keyLog, KeyPackageClaimer claimer,
-                           ConversationDeviceRepository holders, BoardService boards, ConversationNotifier notifier, MlsMessageMapper messageMapper,
+                           ConversationDeviceRepository holders, GroupRestarts restarts, BoardService boards,
+                           ConversationNotifier notifier, MlsMessageMapper messageMapper,
                            WelcomeMapper welcomeMapper, KeyLogEntryMapper keyLogMapper, PushQueue push, Clock clock) {
         this.access = access;
         this.conversations = conversations;
@@ -88,6 +90,7 @@ public class MessageDeliveryService {
         this.keyLog = keyLog;
         this.claimer = claimer;
         this.holders = holders;
+        this.restarts = restarts;
         this.boards = boards;
         this.notifier = notifier;
         this.messageMapper = messageMapper;
@@ -229,9 +232,17 @@ public class MessageDeliveryService {
     }
 
     @Transactional
-    public void dropWelcome(User caller, Long deviceId, Long welcomeId) {
+    public void dropWelcome(User caller, Long deviceId, Long welcomeId, boolean rejected) {
         access.requireEnabled();
-        welcomes.deleteForDevice(welcomeId, access.requireOwnDevice(caller, deviceId));
+        CryptoDevice device = access.requireOwnDevice(caller, deviceId);
+        Long conversationId = rejected
+                ? welcomes.findConversationId(welcomeId, device).orElse(null)
+                : null;
+        welcomes.deleteForDevice(welcomeId, device);
+        if (conversationId != null && !welcomes.isWaiting(device, conversationId)) {
+            holders.forget(conversationId, deviceId);
+            restarts.restartOrphans(List.of(conversationId));
+        }
     }
 
     @Transactional

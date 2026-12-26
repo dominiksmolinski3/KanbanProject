@@ -132,10 +132,10 @@ class ConversationsDatabaseTest {
                                                       MlsMessageRepository messages, MlsWelcomeRepository welcomes,
                                                       CryptoDeviceRepository devices, IdentityKeyRepository identities,
                                                       KeyLogRepository keyLog, KeyPackageClaimer claimer,
-                                                      ConversationDeviceRepository holders, BoardService boards,
-                                                      ConversationNotifier notifier) {
+                                                      ConversationDeviceRepository holders, GroupRestarts restarts,
+                                                      BoardService boards, ConversationNotifier notifier) {
             return new MessageDeliveryService(access, conversations, locks, members, messages, welcomes, devices,
-                    identities, keyLog, claimer, holders, boards, notifier, new MlsMessageMapper(), new WelcomeMapper(),
+                    identities, keyLog, claimer, holders, restarts, boards, notifier, new MlsMessageMapper(), new WelcomeMapper(),
                     new KeyLogEntryMapper(), org.mockito.Mockito.mock(PushQueue.class));
         }
 
@@ -382,6 +382,23 @@ class ConversationsDatabaseTest {
         assertThat(restarted.groupId()).isNotEqualTo(conversation.groupId());
         assertThat(jdbc.queryForObject("select count(*) from conversation_devices where conversation_id = ?",
                 Integer.class, conversation.id())).isZero();
+    }
+
+    @Test
+    @DisplayName("a group whose last holder could not join from its welcome restarts")
+    void rejectedWelcomeRestarts() {
+        Person ania = person("Ania");
+        Person bartek = person("Bartek");
+        ConversationDto conversation = group(ania, bartek);
+        delivery.commit(ania.user(), conversation.id(), new CommitRequest(ania.device().getId(), 0L, random(8),
+                random(8), List.of(bartek.device().getId())));
+        revoke(ania.device());
+        Long welcome = delivery.welcomes(bartek.user(), bartek.device().getId()).getFirst().id();
+
+        delivery.dropWelcome(bartek.user(), bartek.device().getId(), welcome, true);
+
+        assertThat(delivery.welcomes(bartek.user(), bartek.device().getId())).isEmpty();
+        assertThat(conversations.get(bartek.user(), conversation.id()).epoch()).isZero();
     }
 
     private void revoke(CryptoDevice device) {

@@ -31,6 +31,7 @@ class FakeServer {
   messages: ServerMessage[] = [];
   welcomes: { id: number; deviceId: number; conversationId: number; seq: number; body: string }[] = [];
   devices: FakeDevice[] = [];
+  holders = new Set<number>();
   memberIds: number[] = [];
   joinedAt: Record<number, string> = {};
   historyVisibility: HistoryVisibility = 'JOINED';
@@ -57,8 +58,21 @@ class FakeServer {
   directory(): DirectoryMember[] {
     return this.memberIds.map((userId) => {
       const owned = this.devices.filter((device) => device.userId === userId);
-      return { userId, identityKey: owned[0]?.identityKey ?? null, devices: owned.map((device) => device.entry) };
+      return { userId, identityKey: owned.at(-1)?.identityKey ?? null, devices: owned.map((device) => device.entry) };
     });
+  }
+
+  replaceDevice(old: FakeDevice) {
+    old.entry.revoked = true;
+    this.welcomes = this.welcomes.filter((welcome) => welcome.deviceId !== old.deviceId);
+    this.needsCommit = true;
+    this.restartIfOrphaned();
+  }
+
+  restartIfOrphaned() {
+    if (this.devices.some((device) => this.holders.has(device.deviceId) && !device.entry.revoked)) return;
+    this.epoch = 0;
+    this.holders.clear();
   }
 
   stale() {
@@ -80,6 +94,7 @@ class FakeServer {
       const sender = this.devices.find((device) => device.deviceId === body.deviceId)!;
       this.messages.push({ seq, epoch: body.epoch, kind: 'COMMIT', senderId: sender.userId, senderDeviceId: body.deviceId,
         body: body.body, createdAt: new Date(seq * 1000).toISOString() });
+      [body.deviceId, ...body.welcomeDeviceIds].forEach((deviceId) => this.holders.add(deviceId));
       body.welcomeDeviceIds.forEach((deviceId) => this.welcomes.push(
         { id: this.nextWelcome++, deviceId, conversationId: 7, seq, body: body.welcome! }));
       return { seq, epoch: this.epoch, createdAt: new Date(seq * 1000).toISOString() };
@@ -101,8 +116,12 @@ class FakeServer {
       return this.messages.filter((message) => message.seq > after).slice(0, 100);
     },
     welcomes: async (deviceId: number) => this.welcomes.filter((welcome) => welcome.deviceId === deviceId),
-    dropWelcome: async (_deviceId: number, welcomeId: number) => {
+    dropWelcome: async (deviceId: number, welcomeId: number, rejected: boolean) => {
       this.welcomes = this.welcomes.filter((welcome) => welcome.id !== welcomeId);
+      if (rejected) {
+        this.holders.delete(deviceId);
+        this.restartIfOrphaned();
+      }
       return true as const;
     },
     keyLog: async (userId: number, after: number) => (this.keyLogs[userId] ?? []).filter((entry) => entry.id > after),
@@ -251,6 +270,57 @@ describe('the messenger', () => {
       await fresh.messenger.sync(mockServer.conversation());
       expect(await texts(fresh)).toEqual(expected);
     });
+  });
+
+  test('a welcome from a member who then started over restarts the group instead of leaving it waiting forever', async () => {
+    const ania = await addDevice(1);
+    const bartek = await addDevice(2);
+    await ania.messenger.sync(mockServer.conversation());
+    await bartek.messenger.acceptWelcomes();
+
+    const aniaAgain = await addDevice(1);
+    mockServer.replaceDevice(ania);
+    bartek.messenger.forgetDirectory();
+    await bartek.messenger.settle(mockServer.conversation());
+    const bartekAgain = await addDevice(2);
+    mockServer.replaceDevice(bartek);
+
+    expect(await aniaAgain.messenger.acceptWelcomes()).toEqual([]);
+    aniaAgain.messenger.forgetDirectory();
+
+    expect((await aniaAgain.messenger.sync(mockServer.conversation())).outcome).toBe('synced');
+    expect(await bartekAgain.messenger.acceptWelcomes()).toEqual([7]);
+  });
+
+  test('a welcome is kept while the directory cannot be read, and reading it twice at once rejects nothing', async () => {
+    const ania = await addDevice(1);
+    const bartek = await addDevice(2);
+    await ania.messenger.sync(mockServer.conversation());
+    const dropped = jest.spyOn(mockServer.api, 'dropWelcome');
+    const read = mockServer.api.directory;
+
+    mockServer.api.directory = async () => {
+      throw new Error('offline');
+    };
+    expect(await bartek.messenger.acceptWelcomes()).toEqual([]);
+    expect(dropped).not.toHaveBeenCalled();
+
+    mockServer.api.directory = read;
+    await Promise.all([bartek.messenger.acceptWelcomes(), bartek.messenger.acceptWelcomes()]);
+    expect(dropped.mock.calls.map((call) => call[2])).toEqual([false, false]);
+    expect((await bartek.messenger.sync(mockServer.conversation())).outcome).toBe('synced');
+  });
+
+  test('a welcome to a conversation the account has left is thrown away', async () => {
+    const ania = await addDevice(1);
+    const bartek = await addDevice(2);
+    await ania.messenger.sync(mockServer.conversation());
+    mockServer.api.directory = async () => {
+      throw new ApiError('gone', { status: 404 });
+    };
+
+    expect(await bartek.messenger.acceptWelcomes()).toEqual([]);
+    expect(mockServer.welcomes).toEqual([]);
   });
 
   test('settling adds a newcomer without anyone having to send, and a device outside the group leaves it alone', async () => {

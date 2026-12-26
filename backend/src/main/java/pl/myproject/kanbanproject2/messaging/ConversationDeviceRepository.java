@@ -23,6 +23,11 @@ public interface ConversationDeviceRepository extends JpaRepository<Conversation
     boolean hasLiveHolder(@Param("conversationId") Long conversationId);
 
     @Modifying(flushAutomatically = true)
+    @Query("DELETE FROM ConversationDevice holder "
+            + "WHERE holder.conversation.id = :conversationId AND holder.device.id = :deviceId")
+    int forget(@Param("conversationId") Long conversationId, @Param("deviceId") Long deviceId);
+
+    @Modifying(flushAutomatically = true)
     @Query("DELETE FROM ConversationDevice holder WHERE holder.conversation.id = :conversationId")
     int forgetAll(@Param("conversationId") Long conversationId);
 }

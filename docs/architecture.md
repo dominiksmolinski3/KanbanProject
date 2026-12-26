@@ -1593,6 +1593,11 @@ a post-quantum OPRF appears in the IETF datatracker.
   every leaf that is not a live device of a member. Epoch 0 means no group yet, and any member's
   device may found it. A committer keeps its next state as pending until the commit is accepted, so
   a second tab adopts it instead of failing to process its own commit.
+- **A welcome a device cannot join from releases its claim on the group.** A welcome carries the tree
+  as it was at commit time, so it no longer verifies once a member in it has replaced their identity.
+  The server recorded the device as a holder when it took the commit, so the client deletes such a
+  welcome with `?rejected=true`, which forgets that holder and lets the restart below happen. A
+  welcome whose directory cannot be read is kept for the next try.
 - **A group nobody can reach again restarts.** `conversation_devices` records the committer and every
   welcomed device. When no live device of a current member is left in it (everyone started over, or
   the last holder left), `GroupRestarts` sets the conversation back to epoch 0 under a new group id,
