@@ -1,4 +1,4 @@
-FROM dhi.io/node:26-dev@sha256:ccd41e196d97e7240b33b7c1cb99ffa239da64172c71170637927d558893725f AS build
+FROM dhi.io/node:26-dev@sha256:135c60ce88a4c3cd0087aa67d9b6498ee68130c6b313059a459899e66c3b0872 AS build
 WORKDIR /frontend
 COPY package*.json ./
 RUN npm ci
