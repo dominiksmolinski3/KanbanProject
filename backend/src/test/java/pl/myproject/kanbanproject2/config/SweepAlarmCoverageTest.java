@@ -40,7 +40,8 @@ class SweepAlarmCoverageTest {
                 new String[] { "base-images.yml", "base-images-alarm" },
                 new String[] { "stale-exceptions.yml", "stale-exceptions-alarm" },
                 new String[] { "npm-lockfile-refresh.yml", "npm-lockfile-alarm" },
-                new String[] { "dhi-pins-refresh.yml", "dhi-pins-alarm" });
+                new String[] { "dhi-pins-refresh.yml", "dhi-pins-alarm" },
+                new String[] { "dependabot-queue.yml", "dependabot-queue-alarm" });
     }
 
     private static final Set<String> NOT_A_SWEEP = Set.of("push", "pull_request");

@@ -2431,6 +2431,11 @@ and reasons in `local.refusal_alerts`.
   Dependabot **group** now — there is no pull request that moves one alone — and
   `frontend/src/__tests__/dependencyPairs.test.js` fails the build when the two declare different
   versions, on the branch proposing it rather than an hour later on somebody else's PR.
+- `dependabot-queue.yml` — every ten minutes and on push to `main`, **keeps auto-merge PRs from
+  stalling behind it**. `main` requires an up-to-date branch and Dependabot rebases only for a
+  conflict, so one merge left every other PR waiting. The job comments `@dependabot rebase` on the
+  oldest one that is behind, one at a time, through `BASE_IMAGES_PR_TOKEN`; Dependabot does the
+  rebase so the commit stays signed for `fetch-metadata`.
 - `stale-exceptions.yml` — weekly, **removes the exceptions nothing needs any more** and opens one
   PR through the `BASE_IMAGES_PR_TOKEN` PAT, never auto-merged. An exception outlives its reason
   without one: a Trivy ignore hides the next finding on the same path until it expires, and an
