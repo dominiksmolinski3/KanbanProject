@@ -213,6 +213,6 @@ class ConversationControllerHttpTest {
                 .andExpect(jsonPath("$[0].change").value("DEVICE_ADDED"))
                 .andExpect(jsonPath("$[0].prevHash").doesNotExist());
 
-        verify(delivery).dropWelcome(caller, 10L, 8L);
+        verify(delivery).dropWelcome(caller, 10L, 8L, false);
     }
 }

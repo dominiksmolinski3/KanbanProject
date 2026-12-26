@@ -158,8 +158,8 @@ export const messagesApi = {
 
   welcomes: (deviceId: number) => getJson<Welcome[]>(`${API_BASE_URL}/crypto/devices/${deviceId}/welcomes`),
 
-  dropWelcome: (deviceId: number, welcomeId: number) =>
-    deleteChecked(`${API_BASE_URL}/crypto/devices/${deviceId}/welcomes/${welcomeId}`),
+  dropWelcome: (deviceId: number, welcomeId: number, rejected = false) =>
+    deleteChecked(`${API_BASE_URL}/crypto/devices/${deviceId}/welcomes/${welcomeId}?rejected=${rejected}`),
 
   keyLog: (userId: number, after: number) =>
     getJson<KeyLogEntry[]>(`${API_BASE_URL}/crypto/users/${userId}/key-log?${queryString({ after })}`),

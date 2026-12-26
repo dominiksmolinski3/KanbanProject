@@ -8,6 +8,7 @@ import org.springframework.stereotype.Repository;
 
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 
 @Repository
 public interface MlsWelcomeRepository extends JpaRepository<MlsWelcome, Long> {
@@ -15,6 +16,13 @@ public interface MlsWelcomeRepository extends JpaRepository<MlsWelcome, Long> {
     @Query("SELECT welcome FROM MlsWelcome welcome JOIN FETCH welcome.conversation "
             + "WHERE welcome.device = :device ORDER BY welcome.id")
     List<MlsWelcome> findFor(@Param("device") CryptoDevice device);
+
+    @Query("SELECT welcome.conversation.id FROM MlsWelcome welcome WHERE welcome.id = :id AND welcome.device = :device")
+    Optional<Long> findConversationId(@Param("id") Long id, @Param("device") CryptoDevice device);
+
+    @Query("SELECT COUNT(welcome) > 0 FROM MlsWelcome welcome "
+            + "WHERE welcome.device = :device AND welcome.conversation.id = :conversationId")
+    boolean isWaiting(@Param("device") CryptoDevice device, @Param("conversationId") Long conversationId);
 
     @Modifying(flushAutomatically = true)
     @Query("DELETE FROM MlsWelcome welcome WHERE welcome.id = :id AND welcome.device = :device")

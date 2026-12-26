@@ -4,6 +4,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.springframework.data.domain.PageRequest;
 import pl.myproject.kanbanproject2.board.BoardService;
 import pl.myproject.kanbanproject2.exception.ExceptionIdentifier;
@@ -22,9 +23,11 @@ import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyIterable;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static pl.myproject.kanbanproject2.messaging.MessagingFixtures.NOW;
 import static pl.myproject.kanbanproject2.messaging.MessagingFixtures.conversation;
@@ -45,6 +48,7 @@ class MessageDeliveryServiceTest {
     private KeyLogRepository keyLog;
     private KeyPackageClaimer claimer;
     private ConversationDeviceRepository holders;
+    private GroupRestarts restarts;
     private BoardService boards;
     private ConversationNotifier notifier;
     private PushQueue push;
@@ -69,11 +73,12 @@ class MessageDeliveryServiceTest {
         keyLog = mock(KeyLogRepository.class);
         claimer = mock(KeyPackageClaimer.class);
         holders = mock(ConversationDeviceRepository.class);
+        restarts = mock(GroupRestarts.class);
         boards = mock(BoardService.class);
         notifier = mock(ConversationNotifier.class);
         push = mock(PushQueue.class);
         service = new MessageDeliveryService(access, mock(ConversationRepository.class), locks, members, messages,
-                welcomes, devices, identities, keyLog, claimer, holders, boards, notifier, new MlsMessageMapper(),
+                welcomes, devices, identities, keyLog, claimer, holders, restarts, boards, notifier, new MlsMessageMapper(),
                 new WelcomeMapper(), new KeyLogEntryMapper(), push, Clock.fixed(NOW, ZoneOffset.UTC));
 
         group = conversation(5, ConversationKind.GROUP, ania);
@@ -277,9 +282,35 @@ class MessageDeliveryServiceTest {
 
         assertThat(service.welcomes(ania, 10L)).singleElement()
                 .satisfies(welcome -> assertThat(welcome.conversationId()).isEqualTo(5L));
-        service.dropWelcome(ania, 10L, 8L);
+        service.dropWelcome(ania, 10L, 8L, false);
 
         verify(welcomes).deleteForDevice(8L, myDevice);
+        verifyNoInteractions(holders, restarts);
+    }
+
+    @Test
+    @DisplayName("a device that could not join from a welcome stops holding the group, which may restart it")
+    void rejectedWelcome() {
+        when(welcomes.findConversationId(8L, myDevice)).thenReturn(Optional.of(5L));
+
+        service.dropWelcome(ania, 10L, 8L, true);
+
+        InOrder order = inOrder(welcomes, holders, restarts);
+        order.verify(welcomes).deleteForDevice(8L, myDevice);
+        order.verify(holders).forget(5L, 10L);
+        order.verify(restarts).restartOrphans(List.of(5L));
+    }
+
+    @Test
+    @DisplayName("rejecting a welcome keeps the holder when another one waits, and does nothing for one already gone")
+    void rejectedWelcomeThatChangesNothing() {
+        when(welcomes.findConversationId(8L, myDevice)).thenReturn(Optional.of(5L));
+        when(welcomes.isWaiting(myDevice, 5L)).thenReturn(true);
+
+        service.dropWelcome(ania, 10L, 8L, true);
+        service.dropWelcome(ania, 10L, 9L, true);
+
+        verifyNoInteractions(holders, restarts);
     }
 
     @Test
