@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '../../test-util
 import '@testing-library/jest-dom';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import Messages from '../../components/Messages';
-import { MessagesProvider, useUnreadMessages } from '../../context/MessagesContext';
+import { MessagesProvider, TRUST_CHECK_MS, useUnreadMessages } from '../../context/MessagesContext';
 import { messagesApi } from '../../services/messagesApi';
 import { watchConversations } from '../../services/conversationEvents';
 import { useMessagingState } from '../../components/devices/useMessagingKeys';
@@ -248,6 +248,45 @@ describe('a thread', () => {
     expect(messagesApi.markRead).toHaveBeenCalledWith(5, 3);
     const quote = screen.getByText('just synced').closest('.message-bubble').querySelector('blockquote');
     expect(quote).toHaveTextContent('from the archive');
+  });
+
+  test('checks contact keys on opening and on membership changes, and only once a minute for new messages', async () => {
+    jest.useFakeTimers();
+    try {
+      const messenger = fakeMessenger();
+      const settle = () => act(async () => { await jest.advanceTimersByTimeAsync(10); });
+      renderMessages(messenger, 5);
+      await settle();
+      expect(messenger.checkTrust).toHaveBeenCalledTimes(1);
+      const [handle] = watchConversations.mock.calls[0];
+
+      for (const lastSeq of [4, 5]) {
+        messagesApi.list.mockResolvedValue([{ ...direct, lastSeq }, group, request, archived]);
+        await act(async () => handle({ type: 'MESSAGE', conversationId: 5, seq: lastSeq, userId: 2 }));
+        await settle();
+      }
+      expect(messenger.sync.mock.calls.filter(([each]) => each.id === 5).length).toBeGreaterThan(2);
+      expect(messenger.checkTrust).toHaveBeenCalledTimes(1);
+
+      await act(async () => { await jest.advanceTimersByTimeAsync(TRUST_CHECK_MS); });
+      expect(messenger.checkTrust).toHaveBeenCalledTimes(2);
+
+      await act(async () => handle({ type: 'MEMBERS', conversationId: 6, seq: null, userId: 2 }));
+      await settle();
+      expect(messenger.checkTrust).toHaveBeenCalledTimes(2);
+
+      await act(async () => handle({ type: 'MEMBERS', conversationId: null, seq: null, userId: 2 }));
+      await settle();
+      expect(messenger.checkTrust).toHaveBeenCalledTimes(3);
+
+      fireEvent.click(screen.getByRole('button', { name: /Launch team/ }));
+      await settle();
+      fireEvent.click(screen.getByRole('button', { name: /Bartek/ }));
+      await settle();
+      expect(messenger.checkTrust).toHaveBeenCalledTimes(5);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   test('pauses sending while contact keys cannot be verified, until the person sends anyway', async () => {
@@ -521,6 +560,28 @@ describe('a thread', () => {
     await waitFor(() => expect(messagesApi.list.mock.calls.length).toBeGreaterThan(before));
     expect(messenger.forgetDirectory).toHaveBeenCalledWith(5);
     expect(messenger.acceptWelcomes).toHaveBeenCalledTimes(2);
+  });
+
+  test('other people\'s receipts move the ticks without reading the list again', async () => {
+    renderMessages(fakeMessenger({ history: jest.fn(async () => [text(3, 'a', 1, 'are you there')]) }), 6);
+    await screen.findByText('are you there');
+    await waitFor(() => expect(messagesApi.markRead).toHaveBeenCalled());
+    const [handle] = watchConversations.mock.calls[0];
+    messagesApi.list.mockResolvedValue([{ ...group, lastSeq: 3, members: [ania, { ...bartek, readSeq: 1, deliveredSeq: 1 }] }]);
+    await act(async () => handle({ type: 'MEMBERS', conversationId: 6, seq: null, userId: 2 }));
+    expect(await screen.findByLabelText('messages.status.sent')).toBeInTheDocument();
+    const before = messagesApi.list.mock.calls.length;
+
+    act(() => handle({ type: 'DELIVERED', conversationId: 6, seq: 3, userId: 2 }));
+    expect(screen.getByLabelText('messages.status.delivered')).toBeInTheDocument();
+    act(() => handle({ type: 'READ', conversationId: 6, seq: 3, userId: 2 }));
+    expect(screen.getByLabelText('messages.status.read')).toBeInTheDocument();
+    act(() => handle({ type: 'DELIVERED', conversationId: 6, seq: 2, userId: 2 }));
+    expect(screen.getByLabelText('messages.status.read')).toBeInTheDocument();
+    expect(messagesApi.list.mock.calls.length).toBe(before);
+
+    await act(async () => handle({ type: 'READ', conversationId: 6, seq: 3, userId: 1 }));
+    await waitFor(() => expect(messagesApi.list.mock.calls.length).toBeGreaterThan(before));
   });
 
   test('typing notices fade after a few seconds', async () => {
