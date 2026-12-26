@@ -17,6 +17,25 @@ export const TRUST_CHECK_MS = 60_000;
 
 export type ThreadState = SyncOutcome | 'loading' | 'failed';
 
+type Receipts = Record<string, { readSeq: number; deliveredSeq: number }>;
+
+const receiptKey = (conversationId: number, userId: number) => `${conversationId}:${userId}`;
+
+function withReceipts(conversation: Conversation, receipts: Receipts): Conversation {
+  if (!conversation.members.some((member) => receipts[receiptKey(conversation.id, member.userId)])) return conversation;
+  return {
+    ...conversation,
+    members: conversation.members.map((member) => {
+      const receipt = receipts[receiptKey(conversation.id, member.userId)];
+      return receipt ? {
+        ...member,
+        readSeq: Math.max(member.readSeq, receipt.readSeq),
+        deliveredSeq: Math.max(member.deliveredSeq, receipt.deliveredSeq),
+      } : member;
+    }),
+  };
+}
+
 interface ThreadsState {
   messages: Record<number, ArchivedMessage[]>;
   states: Record<number, ThreadState>;
@@ -138,7 +157,11 @@ export function MessagesProvider({ children, messenger: given, initialConversati
   selectedRef.current = selectedId;
 
   const list = useQuery({ queryKey: CONVERSATIONS_KEY, queryFn: messagesApi.list, enabled });
-  const conversations = useMemo(() => list.data ?? [], [list.data]);
+  const [receipts, setReceipts] = useState<Receipts>({});
+  const conversations = useMemo(
+    () => (list.data ?? []).map((conversation) => withReceipts(conversation, receipts)),
+    [list.data, receipts],
+  );
   const conversationsRef = useRef(conversations);
   conversationsRef.current = conversations;
   const selected = conversations.find((conversation) => conversation.id === selectedId) ?? null;
@@ -267,8 +290,21 @@ export function MessagesProvider({ children, messenger: given, initialConversati
       void messenger.acceptWelcomes().then(refreshList);
       return;
     }
+    if ((event.type === 'READ' || event.type === 'DELIVERED') && conversationId !== null && event.userId !== null
+      && event.seq !== null && event.userId !== userId) {
+      const key = receiptKey(conversationId, event.userId);
+      const { seq, type } = event;
+      setReceipts((known) => ({
+        ...known,
+        [key]: {
+          readSeq: Math.max(known[key]?.readSeq ?? 0, type === 'READ' ? seq : 0),
+          deliveredSeq: Math.max(known[key]?.deliveredSeq ?? 0, seq),
+        },
+      }));
+      return;
+    }
     void refreshList();
-  }, [messenger, refreshList]);
+  }, [messenger, refreshList, userId]);
 
   useEffect(() => {
     if (userId === null || !enabled) return undefined;

@@ -562,6 +562,28 @@ describe('a thread', () => {
     expect(messenger.acceptWelcomes).toHaveBeenCalledTimes(2);
   });
 
+  test('other people\'s receipts move the ticks without reading the list again', async () => {
+    renderMessages(fakeMessenger({ history: jest.fn(async () => [text(3, 'a', 1, 'are you there')]) }), 6);
+    await screen.findByText('are you there');
+    await waitFor(() => expect(messagesApi.markRead).toHaveBeenCalled());
+    const [handle] = watchConversations.mock.calls[0];
+    messagesApi.list.mockResolvedValue([{ ...group, lastSeq: 3, members: [ania, { ...bartek, readSeq: 1, deliveredSeq: 1 }] }]);
+    await act(async () => handle({ type: 'MEMBERS', conversationId: 6, seq: null, userId: 2 }));
+    expect(await screen.findByLabelText('messages.status.sent')).toBeInTheDocument();
+    const before = messagesApi.list.mock.calls.length;
+
+    act(() => handle({ type: 'DELIVERED', conversationId: 6, seq: 3, userId: 2 }));
+    expect(screen.getByLabelText('messages.status.delivered')).toBeInTheDocument();
+    act(() => handle({ type: 'READ', conversationId: 6, seq: 3, userId: 2 }));
+    expect(screen.getByLabelText('messages.status.read')).toBeInTheDocument();
+    act(() => handle({ type: 'DELIVERED', conversationId: 6, seq: 2, userId: 2 }));
+    expect(screen.getByLabelText('messages.status.read')).toBeInTheDocument();
+    expect(messagesApi.list.mock.calls.length).toBe(before);
+
+    await act(async () => handle({ type: 'READ', conversationId: 6, seq: 3, userId: 1 }));
+    await waitFor(() => expect(messagesApi.list.mock.calls.length).toBeGreaterThan(before));
+  });
+
   test('typing notices fade after a few seconds', async () => {
     jest.useFakeTimers();
     try {

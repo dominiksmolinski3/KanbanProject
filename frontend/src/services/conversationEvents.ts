@@ -1,7 +1,7 @@
 import type { StompSubscription } from '@stomp/stompjs';
 import { confirmedBy, joinLiveSocket, leaveLiveSocket, type LiveSocketUser } from './liveSocket';
 
-export type ConversationEventType = 'MESSAGE' | 'COMMIT' | 'WELCOME' | 'MEMBERS' | 'READ' | 'TYPING';
+export type ConversationEventType = 'MESSAGE' | 'COMMIT' | 'WELCOME' | 'MEMBERS' | 'DELIVERED' | 'READ' | 'TYPING';
 
 export interface ConversationEvent {
   type: ConversationEventType;
