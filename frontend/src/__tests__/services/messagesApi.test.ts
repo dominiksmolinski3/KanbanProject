@@ -67,7 +67,7 @@ describe('messagesApi', () => {
     expect(sent(3)).toEqual({ path: '/api/conversations/5/messages', method: 'POST', body: { deviceId: 10, epoch: 2, body: 'Ag==' } });
     expect(sent(4).path).toBe('/api/conversations/5/messages?after=7&size=100');
     expect(sent(5).path).toBe('/api/crypto/devices/10/welcomes');
-    expect(sent(6)).toEqual({ path: '/api/crypto/devices/10/welcomes/3', method: 'DELETE', body: undefined });
+    expect(sent(6)).toEqual({ path: '/api/crypto/devices/10/welcomes/3?rejected=false', method: 'DELETE', body: undefined });
     expect(sent(7).path).toBe('/api/crypto/users/2/key-log?after=4');
     expect(sent(8).path).toBe('/api/crypto/devices/10/welcomes/6?rejected=true');
   });
