@@ -1,4 +1,4 @@
-FROM eclipse-temurin:25-jdk-noble@sha256:e1a6ad3d4280bd8c0e501c240b51c85534caf2322a2ae9156fc64ed263f3892f AS backend-build
+FROM eclipse-temurin:25-jdk-noble@sha256:4b8048a40721206a8880e8cd3a6a699fb3d94be4afb5c8ff587bbd8b303149a1 AS backend-build
 WORKDIR /build
 
 # mvnw checks distributionSha256Sum against the .zip, and without unzip it fetches the .tar.gz instead.
@@ -35,7 +35,7 @@ RUN ./mvnw package -Dmaven.test.skip=true \
  && mv target/*.jar app.jar \
  && java -Djarmode=tools -jar app.jar extract --layers --destination extracted
 
-FROM eclipse-temurin:25-jre-noble@sha256:22979b66470fe2b26bfe2716793388ddcc131cc6965772f1d0383c8154138fdd
+FROM eclipse-temurin:25-jre-noble@sha256:e1f573688f5faf6da5726c0edc3a52bfd8b160f512532ba3aa5a37a79d5c9ffb
 WORKDIR /app
 
 # CD passes the date, or the registry cache replays yesterday's upgrade and the sweep fixes nothing.
