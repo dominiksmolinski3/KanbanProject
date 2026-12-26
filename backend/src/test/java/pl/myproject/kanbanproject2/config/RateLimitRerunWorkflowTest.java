@@ -29,7 +29,8 @@ class RateLimitRerunWorkflowTest {
             "Pull request changes",
             "PR conventions",
             "Dependabot auto-merge",
-            "Monitoring VM converge");
+            "Monitoring VM converge",
+            "Dependabot queue");
 
     @Test
     @DisplayName("every workflow is either rerun on a rate limit or named here as one that is not")

@@ -1,0 +1,49 @@
+name: Dependabot queue
+
+# A merge made with GITHUB_TOKEN starts no push run, so the schedule is what follows an auto-merge.
+on:
+  push:
+    branches: [ main ]
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}
+
+jobs:
+  queue:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+      checks: read
+      statuses: read
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+
+    - name: Ask Dependabot to rebase the next auto-merge pull request
+      env:
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        PR_TOKEN: ${{ secrets.BASE_IMAGES_PR_TOKEN }}
+        GH_REPO: ${{ github.repository }}
+      run: python3 .github/scripts/dependabot_queue.py
+
+  dependabot-queue-alarm:
+    if: >-
+      always() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+    needs: [ queue ]
+    permissions:
+      contents: read
+      issues: write
+    uses: ./.github/workflows/sweep-alarm.yml
+    with:
+      results: "${{ needs.queue.result }}"
+      subject: the Dependabot queue failed
+      label: sweep-red
