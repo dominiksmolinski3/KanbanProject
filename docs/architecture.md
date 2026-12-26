@@ -2431,6 +2431,9 @@ and reasons in `local.refusal_alerts`.
   Dependabot **group** now — there is no pull request that moves one alone — and
   `frontend/src/__tests__/dependencyPairs.test.js` fails the build when the two declare different
   versions, on the branch proposing it rather than an hour later on somebody else's PR.
+- `docker-compose.yml` and `observability/grafana/Dockerfile` share the `compose-and-grafana`
+  multi-ecosystem group, because a Grafana bump has to move both in one pull request. The digest check
+  above runs on every Dependabot PR: it reads the diff, and a combined PR names neither ecosystem.
 - `dependabot-queue.yml` — every ten minutes and on push to `main`, **keeps auto-merge PRs from
   stalling behind it**. `main` requires an up-to-date branch and Dependabot rebases only for a
   conflict, so one merge left every other PR waiting. The job comments `@dependabot rebase` on the

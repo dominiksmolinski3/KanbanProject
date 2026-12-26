@@ -25,9 +25,6 @@ jobs:
     # fetch-metadata calls a digest bump semver-major (it compares the old digest with the tag), so the diff decides.
     - name: Check whether the update only moves image digests
       id: digest
-      if: |
-        steps.metadata.outputs.package-ecosystem == 'docker' ||
-        steps.metadata.outputs.package-ecosystem == 'docker_compose'
       env:
         PR_NUMBER: ${{ github.event.pull_request.number }}
         GH_REPO: ${{ github.repository }}
