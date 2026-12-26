@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { wipFill, wipState } from '../../board/boardModel';
 import { niceMax } from '../../components/flow/chartGeometry';
 import { formPositionFor, pickerPositionFor } from '../../components/labels/labelLayout';
