@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '../../test-util
 import '@testing-library/jest-dom';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import Messages from '../../components/Messages';
-import { MessagesProvider, useUnreadMessages } from '../../context/MessagesContext';
+import { MessagesProvider, TRUST_CHECK_MS, useUnreadMessages } from '../../context/MessagesContext';
 import { messagesApi } from '../../services/messagesApi';
 import { watchConversations } from '../../services/conversationEvents';
 import { useMessagingState } from '../../components/devices/useMessagingKeys';
@@ -248,6 +248,45 @@ describe('a thread', () => {
     expect(messagesApi.markRead).toHaveBeenCalledWith(5, 3);
     const quote = screen.getByText('just synced').closest('.message-bubble').querySelector('blockquote');
     expect(quote).toHaveTextContent('from the archive');
+  });
+
+  test('checks contact keys on opening and on membership changes, and only once a minute for new messages', async () => {
+    jest.useFakeTimers();
+    try {
+      const messenger = fakeMessenger();
+      const settle = () => act(async () => { await jest.advanceTimersByTimeAsync(10); });
+      renderMessages(messenger, 5);
+      await settle();
+      expect(messenger.checkTrust).toHaveBeenCalledTimes(1);
+      const [handle] = watchConversations.mock.calls[0];
+
+      for (const lastSeq of [4, 5]) {
+        messagesApi.list.mockResolvedValue([{ ...direct, lastSeq }, group, request, archived]);
+        await act(async () => handle({ type: 'MESSAGE', conversationId: 5, seq: lastSeq, userId: 2 }));
+        await settle();
+      }
+      expect(messenger.sync.mock.calls.filter(([each]) => each.id === 5).length).toBeGreaterThan(2);
+      expect(messenger.checkTrust).toHaveBeenCalledTimes(1);
+
+      await act(async () => { await jest.advanceTimersByTimeAsync(TRUST_CHECK_MS); });
+      expect(messenger.checkTrust).toHaveBeenCalledTimes(2);
+
+      await act(async () => handle({ type: 'MEMBERS', conversationId: 6, seq: null, userId: 2 }));
+      await settle();
+      expect(messenger.checkTrust).toHaveBeenCalledTimes(2);
+
+      await act(async () => handle({ type: 'MEMBERS', conversationId: null, seq: null, userId: 2 }));
+      await settle();
+      expect(messenger.checkTrust).toHaveBeenCalledTimes(3);
+
+      fireEvent.click(screen.getByRole('button', { name: /Launch team/ }));
+      await settle();
+      fireEvent.click(screen.getByRole('button', { name: /Bartek/ }));
+      await settle();
+      expect(messenger.checkTrust).toHaveBeenCalledTimes(5);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   test('pauses sending while contact keys cannot be verified, until the person sends anyway', async () => {

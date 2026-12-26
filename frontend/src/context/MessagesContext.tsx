@@ -13,6 +13,7 @@ import type { ArchivedMessage } from '../crypto/engine';
 const ARCHIVE_PAGE = 200;
 const TYPING_MS = 5000;
 const TYPING_THROTTLE_MS = 3000;
+export const TRUST_CHECK_MS = 60_000;
 
 export type ThreadState = SyncOutcome | 'loading' | 'failed';
 
@@ -130,6 +131,8 @@ export function MessagesProvider({ children, messenger: given, initialConversati
   const [typingNow, setTypingNow] = useState<Record<number, Record<number, number>>>({});
   const [groupNames, setGroupNames] = useState<Record<number, string | null>>({});
   const [trustPaused, setTrustPaused] = useState(false);
+  const [rosterVersion, setRosterVersion] = useState(0);
+  const trustChecked = useRef({ key: '', at: 0 });
   const lastTyping = useRef(0);
   const selectedRef = useRef(selectedId);
   selectedRef.current = selectedId;
@@ -165,8 +168,28 @@ export function MessagesProvider({ children, messenger: given, initialConversati
 
   useEffect(() => {
     const conversation = conversationsRef.current.find((each) => each.id === selectedRef.current);
-    if (!conversation) return undefined;
+    if (!conversation) {
+      trustChecked.current = { key: '', at: 0 };
+      return undefined;
+    }
     let current = true;
+    let trustTimer: ReturnType<typeof setTimeout> | undefined;
+    const readPaused = async () => {
+      const paused = await messenger.trustPaused().catch(() => false);
+      if (current) setTrustPaused(paused);
+    };
+    const checkTrust = async () => {
+      const key = `${conversation.id}:${conversation.epoch}:${rosterVersion}`;
+      const wait = trustChecked.current.key === key ? trustChecked.current.at + TRUST_CHECK_MS - Date.now() : 0;
+      if (wait > 0) {
+        trustTimer = setTimeout(() => void checkTrust(), wait);
+        return;
+      }
+      trustChecked.current = { key, at: Date.now() };
+      const notices = await messenger.checkTrust(conversation).catch(() => []);
+      if (notices.length) dispatch({ type: 'merge', conversationId: conversation.id, items: notices });
+      await readPaused();
+    };
     if (!loaded.current.has(conversation.id)) {
       loaded.current.add(conversation.id);
       dispatch({ type: 'state', conversationId: conversation.id, state: 'loading' });
@@ -177,15 +200,14 @@ export function MessagesProvider({ children, messenger: given, initialConversati
     void syncOne(conversation).then(async (result) => {
       if (!current || !result || result.outcome !== 'synced') return;
       markRead(conversation);
-      const notices = await messenger.checkTrust(conversation).catch(() => []);
-      if (current && notices.length) dispatch({ type: 'merge', conversationId: conversation.id, items: notices });
-      const paused = await messenger.trustPaused().catch(() => false);
-      if (current) setTrustPaused(paused);
+      await readPaused();
+      await checkTrust();
     });
     return () => {
       current = false;
+      clearTimeout(trustTimer);
     };
-  }, [selectedKey, messenger, syncOne, markRead]);
+  }, [selectedKey, rosterVersion, messenger, syncOne, markRead]);
 
   const delivering = useRef(new Set<number>());
   const behindKey = conversations
@@ -237,7 +259,10 @@ export function MessagesProvider({ children, messenger: given, initialConversati
       setTypingNow((now) => ({ ...now, [conversationId]: { ...now[conversationId], [event.userId as number]: Date.now() } }));
       return;
     }
-    if (event.type === 'MEMBERS') messenger.forgetDirectory(conversationId ?? undefined);
+    if (event.type === 'MEMBERS') {
+      messenger.forgetDirectory(conversationId ?? undefined);
+      if (conversationId === null || conversationId === selectedRef.current) setRosterVersion((version) => version + 1);
+    }
     if (event.type === 'WELCOME') {
       void messenger.acceptWelcomes().then(refreshList);
       return;
