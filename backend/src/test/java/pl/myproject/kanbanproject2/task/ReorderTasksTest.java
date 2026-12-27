@@ -10,10 +10,11 @@ import pl.myproject.kanbanproject2.exception.GlobalException;
 import pl.myproject.kanbanproject2.layout.column.BoardColumn;
 import pl.myproject.kanbanproject2.layout.row.Row;
 
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
+import java.util.Objects;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -30,9 +31,8 @@ class ReorderTasksTest {
     @BeforeEach
     void setUp() {
         taskRepository = mock(TaskRepository.class);
-        when(taskRepository.findById(any()))
-                .thenAnswer(call -> Optional.ofNullable(stored.get(call.getArgument(0))));
-        when(taskRepository.save(any(Task.class))).thenAnswer(call -> call.getArgument(0));
+        when(taskRepository.findByIdIn(any())).thenAnswer(call -> call.<Collection<Integer>>getArgument(0).stream()
+                .sorted().map(stored::get).filter(Objects::nonNull).toList());
         service = TaskServiceTestSupport.withRepository(taskRepository);
     }
 
@@ -154,22 +154,21 @@ class ReorderTasksTest {
                 .isInstanceOf(GlobalException.class);
 
         assertThat(first.getPosition()).as("nothing renumbered").isZero();
-        org.mockito.Mockito.verify(taskRepository, org.mockito.Mockito.never()).save(any());
+        org.mockito.Mockito.verifyNoInteractions(taskRepository);
     }
 
     @Test
     @DisplayName("an unknown id is a 404, and the tasks that were valid keep their old order")
     void anUnknownIdIsNotFound() {
         var todo = column(1);
-        var first = task(80, todo, null, 0);
+        var first = task(80, todo, null, 4);
 
         assertThatThrownBy(() -> service.reorderTasks(TaskServiceTestSupport.caller(), List.of(80, 999)))
                 .isInstanceOf(GlobalException.class)
                 .extracting(e -> ((GlobalException) e).getIdentifier())
                 .isEqualTo(ExceptionIdentifier.TASK_NOT_FOUND);
 
-        assertThat(first.getPosition()).isZero();
-        org.mockito.Mockito.verify(taskRepository, org.mockito.Mockito.never()).save(any());
+        assertThat(first.getPosition()).isEqualTo(4);
     }
 
     @Test

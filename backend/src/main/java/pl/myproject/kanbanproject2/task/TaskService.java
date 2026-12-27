@@ -33,6 +33,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 @RequiredArgsConstructor
@@ -307,17 +308,16 @@ public class TaskService {
     public List<TaskDto> reorderTasks(User caller, List<Integer> orderedIds) {
         requireDistinct(orderedIds, "task");
 
-        var tasks = orderedIds.stream().map(id -> findTask(caller, id)).toList();
-        boardService.requireWritable(caller, tasks.get(0).getBoard());
+        var tasks = findTasks(caller, orderedIds);
+        var board = tasks.get(0).getBoard();
+        boardService.requireWritable(caller, board);
         requireOneCell(tasks);
 
-        var reordered = new ArrayList<TaskDto>(tasks.size());
         for (int position = 0; position < tasks.size(); position++) {
-            var task = tasks.get(position);
-            task.setPosition(position);
-            reordered.add(saveAndAnnounce(task));
+            tasks.get(position).setPosition(position);
         }
-        return reordered;
+        boardEvents.tasksChanged(board);
+        return tasks.stream().map(taskMapper).toList();
     }
 
     private void requireOneCell(List<Task> tasks) {
@@ -504,8 +504,16 @@ public class TaskService {
     }
 
     private Task findTask(User caller, Integer id) {
-        var task = taskRepository.findById(id).orElseThrow(() -> taskNotFound(id));
-        if (!task.getBoard().isVisibleTo(caller)) {
+        return requireVisible(caller, id, taskRepository.findById(id).orElse(null));
+    }
+
+    private List<Task> findTasks(User caller, List<Integer> ids) {
+        var byId = taskRepository.findByIdIn(ids).stream().collect(Collectors.toMap(Task::getId, Function.identity()));
+        return ids.stream().map(id -> requireVisible(caller, id, byId.get(id))).toList();
+    }
+
+    private Task requireVisible(User caller, Integer id, Task task) {
+        if (task == null || !task.getBoard().isVisibleTo(caller)) {
             throw taskNotFound(id);
         }
         return task;
