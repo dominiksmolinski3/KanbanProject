@@ -2,7 +2,7 @@ export { getActiveBoardId, setActiveBoardId } from './activeBoard';
 export { ConcurrentModificationError } from './reorder';
 export { fetchColumns, addColumn, updateColumnWipLimit, updateColumnPosition, deleteColumn, updateColumnName, reorderColumns } from './columnApi';
 export { fetchRows, addRow, updateRowWipLimit, updateRowPosition, deleteRow, updateRowName, reorderRows } from './rowApi';
-export { fetchTasks, fetchTask, addTask, updateTask, updateTaskColumn, updateTaskPosition, reorderTasks, WipLimitExceededError, assignUserToTask, removeUserFromTask, updateTaskLabels, deleteTask, updateTaskRow, updateTaskName, fetchDailyFocusTasks, setTaskDailyFocus } from './taskApi';
+export { fetchTasks, fetchTask, addTask, updateTask, moveTask, updateTaskColumn, updateTaskPosition, reorderTasks, WipLimitExceededError, assignUserToTask, removeUserFromTask, updateTaskLabels, deleteTask, updateTaskRow, updateTaskName, fetchDailyFocusTasks, setTaskDailyFocus } from './taskApi';
 export { getAllLabels, MAX_SEARCH_PAGE_SIZE, SEARCH_PAGE_SIZE, searchTasks } from './taskSearchApi';
 export { getTaskColumnHistory, getTaskColumnTimeSpentSummary } from './taskHistoryApi';
 export { assignParentTask, removeParentTask, getChildTasks, canTaskBeCompleted, ParentTaskNotCompletedError, updateTaskCompletion } from './taskHierarchyApi';

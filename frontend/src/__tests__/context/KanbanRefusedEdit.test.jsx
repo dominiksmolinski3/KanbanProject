@@ -11,6 +11,7 @@ jest.mock('../../services/api', () => ({
   fetchColumns: jest.fn(),
   fetchTasks: jest.fn(),
   fetchRows: jest.fn(),
+  moveTask: jest.fn(),
   updateTaskColumn: jest.fn(),
   updateTaskRow: jest.fn(),
   deleteTask: jest.fn(),
@@ -150,7 +151,7 @@ describe('a refused edit keeps the board on screen', () => {
     ['Move column', 'moveColumn', () => api.reorderColumns, () => api.fetchColumns],
     ['Move row', 'moveRow', () => api.reorderRows, () => api.fetchRows],
     ['Reorder', 'reorder', () => api.reorderTasks, () => api.fetchTasks],
-    ['Move task', 'moveTask', () => api.updateTaskColumn, () => api.fetchTasks],
+    ['Move task', 'moveTask', () => api.moveTask, () => api.fetchTasks],
   ])('%s that fails resyncs from the server and settles', async (label, key, endpoint, reread) => {
     endpoint().mockRejectedValueOnce(new ApiError('Something went wrong.', { status: 500 }));
     await renderProvider();

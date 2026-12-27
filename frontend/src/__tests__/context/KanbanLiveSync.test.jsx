@@ -28,7 +28,7 @@ jest.mock('../../services/api', () => ({
   fetchColumns: jest.fn(() => Promise.resolve([{ id: 'c1', name: 'To Do', position: 0 }])),
   fetchTasks: jest.fn(() => Promise.resolve([])),
   fetchRows: jest.fn(() => Promise.resolve([])),
-  updateTaskColumn: jest.fn(), updateTaskRow: jest.fn(), deleteTask: jest.fn(), addTask: jest.fn(),
+  moveTask: jest.fn(), updateTaskColumn: jest.fn(), updateTaskRow: jest.fn(), deleteTask: jest.fn(), addTask: jest.fn(),
   addColumn: jest.fn(), addRow: jest.fn(), updateColumnWipLimit: jest.fn(),
   updateRowWipLimit: jest.fn(), deleteColumn: jest.fn(), deleteRow: jest.fn(),
   reorderColumns: jest.fn(), reorderRows: jest.fn(), reorderTasks: jest.fn(),

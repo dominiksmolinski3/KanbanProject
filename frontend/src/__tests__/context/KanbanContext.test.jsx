@@ -12,6 +12,7 @@ jest.mock('../../services/api', () => ({
   fetchTasks: jest.fn(),
   fetchRows: jest.fn(),
   fetchUsers: jest.fn(),
+  moveTask: jest.fn(),
   updateTaskColumn: jest.fn(),
   updateTaskRow: jest.fn(),
   deleteTask: jest.fn(),
@@ -233,7 +234,8 @@ describe('KanbanContext Provider', () => {
       fireEvent.click(screen.getByText('Add Task'));
     });
     
-    expect(api.addTask).toHaveBeenCalledWith('New Task', 'col1', null);
+    expect(api.addTask).toHaveBeenCalledWith('New Task', 'col1', null, 'row1');
+    expect(api.updateTaskRow).not.toHaveBeenCalled();
     expect(api.fetchTasks).toHaveBeenCalled();
   });
 
@@ -411,8 +413,7 @@ describe('KanbanContext Provider', () => {
   });
 
   test('moves a task successfully', async () => {
-    api.updateTaskColumn.mockResolvedValueOnce({ success: true });
-    api.updateTaskRow.mockResolvedValueOnce({ success: true });
+    api.moveTask.mockResolvedValueOnce({ success: true });
     
     await act(async () => {
       render(
@@ -430,8 +431,7 @@ describe('KanbanContext Provider', () => {
       fireEvent.click(screen.getByText('Move Task'));
     });
 
-    expect(api.updateTaskColumn).toHaveBeenCalledWith('1', 'col2');
-    expect(api.updateTaskRow).not.toHaveBeenCalled();
+    expect(api.moveTask.mock.calls).toEqual([['1', { column: { id: 'col2' } }]]);
     jest.clearAllMocks();
   });
 
@@ -886,8 +886,7 @@ describe('KanbanContext Provider', () => {
       fireEvent.click(screen.getByTestId('drop-button'));
     });
     
-    expect(api.updateTaskColumn).toHaveBeenCalledWith('1', 'col2');
-    expect(api.updateTaskRow).toHaveBeenCalledWith('1', 'row2');
+    expect(api.moveTask.mock.calls).toEqual([['1', { column: { id: 'col2' }, row: { id: 'row2' } }]]);
   });
 
   test('handles drop event correctly for column reordering', async () => {
@@ -1124,8 +1123,7 @@ describe('KanbanContext Provider', () => {
   });
   
   test('handles move task with both column and row change', async () => {
-    api.updateTaskColumn.mockResolvedValueOnce({ success: true });
-    api.updateTaskRow.mockResolvedValueOnce({ success: true });
+    api.moveTask.mockResolvedValueOnce({ success: true });
     
     const TaskMoveTester = () => {
       const { moveTask } = useKanban();
@@ -1158,12 +1156,11 @@ describe('KanbanContext Provider', () => {
       fireEvent.click(screen.getByTestId('move-task-both'));
     });
     
-    expect(api.updateTaskColumn).toHaveBeenCalledWith('1', 'col2');
-    expect(api.updateTaskRow).toHaveBeenCalledWith('1', 'row2');
+    expect(api.moveTask.mock.calls).toEqual([['1', { column: { id: 'col2' }, row: { id: 'row2' } }]]);
   });
   
   test('handles move task with row change only', async () => {
-    api.updateTaskRow.mockResolvedValueOnce({ success: true });
+    api.moveTask.mockResolvedValueOnce({ success: true });
     
     const TaskRowMoveTester = () => {
       const { moveTask } = useKanban();
@@ -1199,8 +1196,7 @@ describe('KanbanContext Provider', () => {
       fireEvent.click(screen.getByTestId('move-task-row'));
     });
     
-    expect(api.updateTaskColumn).not.toHaveBeenCalled();
-    expect(api.updateTaskRow).toHaveBeenCalledWith('1', 'row2');
+    expect(api.moveTask.mock.calls).toEqual([['1', { row: { id: 'row2' } }]]);
   });
   
   test('handles invalid column movement', async () => {
@@ -1326,7 +1322,7 @@ describe('KanbanContext Provider', () => {
       fireEvent.click(screen.getByTestId('task-drop-fallback'));
     });
     
-    expect(api.updateTaskColumn).toHaveBeenCalledWith('1', 'col2');
+    expect(api.moveTask).toHaveBeenCalledWith('1', { column: { id: 'col2' } });
   });
 
   test('adding a task with no columns is a toast, not a board error', async () => {
@@ -1467,8 +1463,7 @@ describe('KanbanContext Provider', () => {
         fireEvent.click(screen.getByText('Move Task'));
       });
 
-      expect(api.updateTaskColumn).not.toHaveBeenCalled();
-      expect(api.updateTaskRow).not.toHaveBeenCalled();
+      expect(api.moveTask).not.toHaveBeenCalled();
     });
 
     test('cannot rename a task, a column or a row', async () => {
@@ -1517,8 +1512,7 @@ describe('KanbanContext Provider', () => {
       });
 
       expect(screen.getByTestId('held')).toHaveTextContent('not held');
-      expect(api.updateTaskColumn).not.toHaveBeenCalled();
-      expect(api.updateTaskRow).not.toHaveBeenCalled();
+      expect(api.moveTask).not.toHaveBeenCalled();
     });
   });
 });
