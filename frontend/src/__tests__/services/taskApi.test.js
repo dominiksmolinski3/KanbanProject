@@ -1,5 +1,5 @@
 import { ConcurrentModificationError } from '../../services/reorder';
-import { WipLimitExceededError, addTask, assignUserToTask, deleteTask, fetchTask, fetchTasks, removeUserFromTask, updateTask, updateTaskColumn, updateTaskLabels, updateTaskName, updateTaskPosition, updateTaskRow } from '../../services/taskApi';
+import { WipLimitExceededError, addTask, assignUserToTask, deleteTask, fetchTask, fetchTasks, moveTask, removeUserFromTask, updateTask, updateTaskColumn, updateTaskLabels, updateTaskName, updateTaskPosition, updateTaskRow } from '../../services/taskApi';
 
 global.fetch = jest.fn();
 
@@ -44,10 +44,35 @@ test('addTask should create a new task', async () => {
       column: {
         id: 'col1'
       },
+      row: null,
       deadline: null
     }),
   });
   expect(result).toEqual(mockTask);
+});
+
+test('addTask creates the task in its row', async () => {
+  fetch.mockResolvedValueOnce({ ok: true, json: async () => ({ id: '3' }) });
+
+  await addTask('New Task', 'col1', null, 'row2');
+
+  expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({
+    title: 'New Task', column: { id: 'col1' }, row: { id: 'row2' }, deadline: null,
+  });
+});
+
+test('moveTask sends the column and the row in one request', async () => {
+  const moved = { id: '1', columnId: 'col2', rowId: 'row2' };
+  fetch.mockResolvedValueOnce({ ok: true, json: async () => moved });
+
+  await expect(moveTask('1', { column: { id: 'col2' }, row: { id: 'row2' } })).resolves.toEqual(moved);
+
+  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(fetch).toHaveBeenCalledWith('/api/tasks/1', {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ column: { id: 'col2' }, row: { id: 'row2' } }),
+  });
 });
 
 test('updateTaskName should update task title', async () => {
