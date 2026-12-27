@@ -4,16 +4,15 @@ import {
   ConcurrentModificationError,
   deleteTask,
   getUserWipStatus,
+  moveTask,
   ParentTaskNotCompletedError,
   reorderTasks,
   setTaskDailyFocus,
-  updateTaskColumn,
   updateTaskCompletion,
   updateTaskName,
-  updateTaskRow,
   updateUserWipLimit,
 } from '../../services/api';
-import type { Id } from '../../types/api';
+import type { Id, TaskPatch } from '../../types/api';
 import { reportError } from './reportError';
 import type { LooseId, SharedActionDeps } from './types';
 
@@ -51,22 +50,10 @@ export function useTaskActions({
     }
     try {
       const targetColumnId = columnId || columns[0].id;
-      const newTask = await addTask(title, targetColumnId, deadline);
+      const targetRow = rows?.find(row => String(row.id) === String(rowId)) ?? rows?.[0];
+      const newTask = await addTask(title, targetColumnId, deadline, targetRow?.id ?? null);
 
-      let finalTask = newTask;
-      const hasRows = rows && rows.length > 0;
-      const validProvidedRow = rowId && (rows?.some(r => String(r.id) === String(rowId)));
-
-      if (validProvidedRow) {
-        await updateTaskRow(newTask.id, rowId);
-        finalTask = { ...newTask, rowId };
-      } else if (hasRows) {
-        const targetRowId = rows[0].id;
-        await updateTaskRow(newTask.id, targetRowId);
-        finalTask = { ...newTask, rowId: targetRowId };
-      }
-
-      setTasks(prevTasks => [...prevTasks, finalTask]);
+      setTasks(prevTasks => [...prevTasks, newTask]);
 
       await refreshTasks();
       toast.success(t('notifications.taskAdded', { title }));
@@ -92,10 +79,11 @@ export function useTaskActions({
       let targetRowName = '';
 
       const updatedTask = { ...task };
+      const destination: Pick<TaskPatch, 'column' | 'row'> = {};
 
       if (columnChanged) {
         const columnId = newColumnId as Id;
-        await updateTaskColumn(task.id, columnId);
+        destination.column = { id: columnId };
         updatedTask.columnId = columnId;
         const targetColumn = columns.find(col => col.id === newColumnId);
         targetColumnName = targetColumn ? targetColumn.name : '';
@@ -103,12 +91,14 @@ export function useTaskActions({
 
       if (rowChanged) {
         const rowId = newRowId as Id;
-        await updateTaskRow(task.id, rowId);
+        destination.row = { id: rowId };
         updatedTask.rowId = rowId;
 
         const targetRow = rows.find(row => row.id === newRowId);
         targetRowName = targetRow ? targetRow.name : '';
       }
+
+      await moveTask(task.id, destination);
 
       setTasks(prevTasks => prevTasks.map(t =>
         t.id === taskId ? updatedTask : t

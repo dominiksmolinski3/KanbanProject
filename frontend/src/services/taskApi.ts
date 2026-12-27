@@ -10,8 +10,10 @@ export const fetchTasks = async () => getJson<Task[]>(onActiveBoard(TASKS));
 
 export const fetchTask = (taskId: Id) => getJson<Task>(`${TASKS}/${taskId}`);
 
-export const addTask = async (title: string, columnId: Id, deadline: string | null = null) =>
-  postJson<Task>(onActiveBoard(TASKS), { title, column: { id: columnId }, deadline });
+const refTo = (id: Id | null) => (id === null ? null : { id });
+
+export const addTask = async (title: string, columnId: Id, deadline: string | null = null, rowId: Id | null = null) =>
+  postJson<Task>(onActiveBoard(TASKS), { title, column: { id: columnId }, row: refTo(rowId), deadline });
 
 export const updateTask = async (taskId: Id, taskData: TaskPatch) => {
   const response = await fetch(`${TASKS}/${taskId}`, {
@@ -24,6 +26,9 @@ export const updateTask = async (taskId: Id, taskData: TaskPatch) => {
   }
   return read<Task>(response);
 };
+
+export const moveTask = (taskId: Id, destination: Pick<TaskPatch, 'column' | 'row'>) =>
+  patchJson<Task>(`${TASKS}/${taskId}`, destination);
 
 export const updateTaskColumn = (taskId: Id, columnId: Id) =>
   patchJson<Task>(`${TASKS}/${taskId}`, { column: { id: columnId } });
@@ -61,7 +66,7 @@ export const updateTaskLabels = (taskId: Id, labels: string[]) => patchJson<Task
 export const deleteTask = (taskId: Id) => deleteQuietly(`${TASKS}/${taskId}`);
 
 export const updateTaskRow = (taskId: Id, rowId: Id | null) =>
-  patchJson<Task>(`${TASKS}/${taskId}`, { row: rowId === null ? null : { id: rowId } });
+  patchJson<Task>(`${TASKS}/${taskId}`, { row: refTo(rowId) });
 
 export const updateTaskName = (id: Id, name: string) => patchJson<Task>(`${TASKS}/${id}`, { title: name });
 

@@ -624,6 +624,13 @@ zone-less `timestamp` column in the migrated schema, and it is the only check th
 
 A `@Scheduled(fixedRate = 1800000)` job in `TaskService` sweeps deadlines every 30 minutes to flag expired tasks, enabled by `@EnableScheduling` on the application class — the same scheduler `OutboxRelay` runs its minute-by-minute mail pass on.
 
+**Scheduled jobs have a pool of their own**, declared in `SchedulingConfiguration`. Spring Boot backs
+off from its own scheduler when any `TaskScheduler` bean exists, and `@EnableWebSocketMessageBroker`
+brings one, so without the declaration every job runs on the broker's scheduler. That one has a
+thread per processor — one, on a one-CPU replica — and also broadcasts the user registry the other
+replicas route per-user frames by, so a mail or push provider that hangs until its timeout would
+hold up both. `ScheduledJobsRunOnTheirOwnPoolTest` keeps the two apart.
+
 **The sweep claims the rows it is about to change**, `FOR UPDATE SKIP LOCKED`, for the same reason
 the outbox relay does. Two schedulers sweeping at once is not a benign duplicate: both write the
 flag, both record the expiry, and both ask `DeadlineNotifier` to mail every assignee, so an overdue
