@@ -34,6 +34,7 @@ public class RowService {
     public RowDto createRow(User caller, Integer boardId, CreateRowRequest request) {
         var board = boardService.resolve(caller, boardId);
         boardService.requireWritable(caller, board);
+        boolean first = !rowRepository.existsByBoard(board);
 
         var row = new Row();
         row.setName(request.name());
@@ -43,6 +44,9 @@ public class RowService {
                 ? request.position()
                 : nextPosition(board));
         var created = rowRepository.save(row);
+        if (first) {
+            taskRepository.moveRowlessTo(board, created);
+        }
         boardEvents.rowsChanged(created.getBoard());
         return rowMapper.apply(created);
     }

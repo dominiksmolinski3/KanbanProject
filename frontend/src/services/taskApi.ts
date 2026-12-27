@@ -62,9 +62,6 @@ export const updateTaskLabels = (taskId: Id, labels: string[]) => patchJson<Task
 
 export const deleteTask = (taskId: Id) => deleteQuietly(`${TASKS}/${taskId}`);
 
-export const updateTaskRow = (taskId: Id, rowId: Id | null) =>
-  patchJson<Task>(`${TASKS}/${taskId}`, { row: refTo(rowId) });
-
 export const updateTaskName = (id: Id, name: string) => patchJson<Task>(`${TASKS}/${id}`, { title: name });
 
 export const fetchDailyFocusTasks = async () => getJson<Task[]>(onActiveBoard(`${TASKS}/daily-focus`));
