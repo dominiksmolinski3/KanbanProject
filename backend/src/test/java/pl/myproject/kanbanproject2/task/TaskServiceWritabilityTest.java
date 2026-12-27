@@ -144,10 +144,11 @@ class TaskServiceWritabilityTest {
         var second = existingTask(2);
         first.setColumn(null);
         second.setColumn(null);
+        when(taskRepository.findByIdIn(List.of(2, 1))).thenReturn(List.of(first, second));
 
-        expectReadOnly(() -> taskService.reorderTasks(caller, List.of(1, 2)));
+        expectReadOnly(() -> taskService.reorderTasks(caller, List.of(2, 1)));
 
-        verify(taskRepository, never()).save(any());
+        assertThat(second.getPosition()).as("nothing renumbered").isEqualTo(1);
     }
 
     @Test
