@@ -22,6 +22,7 @@ import pl.myproject.kanbanproject2.task.history.TaskColumnHistoryMapper;
 import pl.myproject.kanbanproject2.task.attachment.TaskAttachmentService;
 import pl.myproject.kanbanproject2.task.comment.TaskCommentService;
 import pl.myproject.kanbanproject2.task.history.TaskColumnHistoryRepository;
+import pl.myproject.kanbanproject2.task.history.TaskColumnHistoryRepository.NextHistoryOrder;
 import pl.myproject.kanbanproject2.user.User;
 import pl.myproject.kanbanproject2.user.UserRepository;
 import pl.myproject.kanbanproject2.user.UserService;
@@ -253,14 +254,34 @@ public class TaskService {
         activityRecorder.moved(caller, task, newColumn.getName());
     }
 
+    public void moveTasks(User caller, List<Task> tasks, BoardColumn target) {
+        boardService.requireWritable(caller, target.getBoard());
+        if (tasks.isEmpty()) {
+            return;
+        }
+
+        var nextOrders = taskColumnHistoryRepository.nextHistoryOrders(tasks).stream()
+                .collect(Collectors.toMap(NextHistoryOrder::getTaskId, NextHistoryOrder::getHistoryOrder));
+        for (Task task : tasks) {
+            task.setColumn(target);
+            saveTaskColumnHistory(task, target, nextOrders.getOrDefault(task.getId(), 0));
+            activityRecorder.moved(caller, task, target.getName());
+        }
+        boardEvents.tasksChanged(target.getBoard());
+    }
+
     private void applyDeadline(Task task, Instant deadline) {
         task.setDeadline(deadline);
         task.setExpired(deadline != null && deadline.isBefore(Instant.now()));
     }
 
     private void saveTaskColumnHistory(Task task, BoardColumn column) {
+        saveTaskColumnHistory(task, column, taskColumnHistoryRepository.nextHistoryOrder(task));
+    }
+
+    private void saveTaskColumnHistory(Task task, BoardColumn column, int historyOrder) {
         var history = new TaskColumnHistory(task, column);
-        history.setHistoryOrder(taskColumnHistoryRepository.nextHistoryOrder(task));
+        history.setHistoryOrder(historyOrder);
         taskColumnHistoryRepository.save(history);
     }
 

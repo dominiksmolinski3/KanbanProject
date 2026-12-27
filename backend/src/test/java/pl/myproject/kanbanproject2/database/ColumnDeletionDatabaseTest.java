@@ -22,6 +22,8 @@ import pl.myproject.kanbanproject2.board.BoardService;
 import pl.myproject.kanbanproject2.board.CreateBoardRequest;
 import pl.myproject.kanbanproject2.board.event.BoardEventPublisher;
 import pl.myproject.kanbanproject2.config.BlobStorageProperties;
+import pl.myproject.kanbanproject2.exception.ExceptionIdentifier;
+import pl.myproject.kanbanproject2.exception.GlobalException;
 import pl.myproject.kanbanproject2.layout.column.BoardColumn;
 import pl.myproject.kanbanproject2.layout.column.ColumnMapper;
 import pl.myproject.kanbanproject2.layout.column.ColumnRepository;
@@ -54,10 +56,19 @@ import pl.myproject.kanbanproject2.user.UserRepository;
 import pl.myproject.kanbanproject2.user.UserService;
 
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
@@ -207,6 +218,14 @@ class ColumnDeletionDatabaseTest {
     }
 
     private long statementsToDeleteAColumnOf(int cards) {
+        return statementsToRemove(cards, column -> columnService.deleteColumn(owner, column));
+    }
+
+    private long statementsToHandOverAColumnOf(int cards) {
+        return statementsToRemove(cards, column -> columnService.deleteColumnInto(owner, column, kept));
+    }
+
+    private long statementsToRemove(int cards, Consumer<Integer> removal) {
         Integer column = column("Full");
         for (int i = 0; i < cards; i++) {
             card("card " + i, column, null);
@@ -214,7 +233,7 @@ class ColumnDeletionDatabaseTest {
         var statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
         statistics.clear();
 
-        columnService.deleteColumn(owner, column);
+        removal.accept(column);
 
         assertThat(count("select count(*) from columns where id = ?", column)).isZero();
         return statistics.getPrepareStatementCount();
@@ -315,6 +334,95 @@ class ColumnDeletionDatabaseTest {
         assertThat(count("select count(*) from task_activity where board_id = ? and type = 'DELETED' and task_title = 'alone'",
                 boardId)).isEqualTo(1);
         verify(blobStore).remove("tasks/" + card + "/file");
+    }
+
+    @Test
+    @DisplayName("deleting a column into another moves its cards whole, and records each move")
+    void aColumnHandsItsCardsOver() {
+        Integer first = card("first", doomed, null);
+        Integer second = card("second", doomed, first);
+        int before = count("select version from task where id = ?", first);
+
+        columnService.deleteColumnInto(owner, doomed, kept);
+
+        assertThat(count("select count(*) from columns where id = ?", doomed)).isZero();
+        assertThat(count("select count(*) from task where column_id = ? and id in (?, ?)", kept, first, second)).isEqualTo(2);
+        assertThat(count("select version from task where id = ?", first)).isGreaterThan(before);
+        assertThat(count("select count(*) from task where id = ? and parent_task_id = ?", second, first)).isEqualTo(1);
+        for (String table : new String[] {"task_labels", "subtasks"}) {
+            assertThat(count("select count(*) from " + table + " where task_id = ?", first)).as(table).isEqualTo(2);
+        }
+        for (String table : new String[] {"user_task", "task_comments", "task_attachments"}) {
+            assertThat(count("select count(*) from " + table + " where task_id = ?", first)).as(table).isEqualTo(1);
+        }
+        assertThat(jdbc.queryForList("select column_name from task_column_history where task_id = ? order by history_order",
+                String.class, first)).containsExactly("Doomed", "Kept");
+        assertThat(count("select count(*) from task_activity where task_id = ? and type = 'MOVED' and detail = 'Kept' "
+                + "and actor_id = ?", first, owner.getId())).isEqualTo(1);
+        assertThat(count("select count(*) from task_activity where board_id = ? and type = 'DELETED'", boardId)).isZero();
+        verify(blobStore, never()).remove(any());
+    }
+
+    @Test
+    @DisplayName("a refused hand-over leaves the column and its cards alone")
+    void aRefusedHandOverChangesNothing() {
+        Integer card = card("stays", doomed, null);
+        Integer elsewhere = transactions.execute(status -> {
+            var other = boards.findWithMembersById(boardService.createBoard(owner, new CreateBoardRequest("Home")).id())
+                    .orElseThrow();
+            return columns.findByBoardOrderByPositionAsc(other).getFirst().getId();
+        });
+
+        assertThatThrownBy(() -> columnService.deleteColumnInto(owner, doomed, elsewhere))
+                .isInstanceOf(GlobalException.class)
+                .extracting(e -> ((GlobalException) e).getIdentifier()).isEqualTo(ExceptionIdentifier.BOARD_MISMATCH);
+        assertThatThrownBy(() -> columnService.deleteColumnInto(owner, doomed, Integer.MAX_VALUE))
+                .isInstanceOf(GlobalException.class)
+                .extracting(e -> ((GlobalException) e).getIdentifier()).isEqualTo(ExceptionIdentifier.COLUMN_NOT_FOUND);
+        assertThatThrownBy(() -> columnService.deleteColumnInto(owner, doomed, doomed))
+                .isInstanceOf(IllegalArgumentException.class);
+
+        assertThat(count("select count(*) from task where id = ? and column_id = ?", card, doomed)).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("two columns deleted into each other at once: one goes, the other keeps every card")
+    void crossedHandOversDoNotDeadlock() throws Exception {
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            for (int round = 0; round < 10; round++) {
+                Integer left = column("Left");
+                Integer right = column("Right");
+                Integer[] cards = {card("left card", left, null), card("right card", right, null)};
+                var start = new CyclicBarrier(2);
+
+                var outcomes = new ArrayList<Future<ExceptionIdentifier>>();
+                for (Integer[] pair : new Integer[][] {{left, right}, {right, left}}) {
+                    outcomes.add(pool.submit(() -> {
+                        start.await(10, TimeUnit.SECONDS);
+                        try {
+                            columnService.deleteColumnInto(owner, pair[0], pair[1]);
+                            return null;
+                        } catch (GlobalException refused) {
+                            return refused.getIdentifier();
+                        }
+                    }));
+                }
+
+                assertThat(Arrays.asList(outcomes.get(0).get(20, TimeUnit.SECONDS), outcomes.get(1).get(20, TimeUnit.SECONDS)))
+                        .containsExactlyInAnyOrder(null, ExceptionIdentifier.COLUMN_NOT_FOUND);
+                assertThat(count("select count(*) from task t join columns c on c.id = t.column_id where t.id in (?, ?)",
+                        cards[0], cards[1])).isEqualTo(2);
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("each further card handed over costs its history entry and its feed entry")
+    void theCostPerMovedCardIsTwoStatements() {
+        long few = statementsToHandOverAColumnOf(3);
+        long many = statementsToHandOverAColumnOf(13);
+
+        assertThat(many - few).isEqualTo(20);
     }
 
     @Test

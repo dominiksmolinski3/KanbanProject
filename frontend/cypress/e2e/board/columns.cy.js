@@ -38,6 +38,23 @@ describe('Column Management', () => {
     cy.get('.Toastify__toast--error').should('be.visible');
   });
 
+  it('moves the cards to a remaining column when a column is deleted', () => {
+    cy.openBoard({
+      columns: ['Stays', 'Goes'],
+      rows: ['Lane'],
+      tasks: ['Already There', { title: 'Moves First', column: 'Goes' }, { title: 'Moves Second', column: 'Goes' }],
+    });
+
+    cy.contains('th', 'Goes').find('.delete-column-btn').click();
+    cy.get('.confirm-button').click();
+    cy.get('.Toastify__toast--success').should('be.visible');
+    cy.reload();
+
+    cy.contains('th', 'Stays').should('exist');
+    cy.contains('th', 'Goes').should('not.exist');
+    ['Already There', 'Moves First', 'Moves Second'].forEach((title) => cy.contains('.task', title).should('exist'));
+  });
+
   it('enforces WIP limits on columns', () => {
     cy.openBoard({
       columns: ['Start', { name: 'Limited', wipLimit: 2 }],

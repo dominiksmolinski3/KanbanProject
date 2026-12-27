@@ -4,6 +4,7 @@ import {
   addRow,
   ConcurrentModificationError,
   deleteColumn,
+  deleteColumnInto,
   deleteRow,
   fetchColumns,
   fetchRows,
@@ -13,7 +14,6 @@ import {
   updateColumnWipLimit,
   updateRowName,
   updateRowWipLimit,
-  updateTaskColumn,
   updateTaskRow,
 } from '../../services/api';
 import type { Id } from '../../types/api';
@@ -154,12 +154,7 @@ export function useLayoutActions({
         return;
       }
 
-      const tasksToMove = tasks.filter(task => task.columnId === columnId);
-      for (const task of tasksToMove) {
-        await updateTaskColumn(task.id, alternativeColumn.id);
-      }
-
-      await deleteColumn(columnId);
+      await deleteColumnInto(columnId, alternativeColumn.id);
       setColumns(columns.filter(column => column.id !== columnId));
 
       const updatedTasks = tasks.map(task =>

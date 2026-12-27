@@ -106,7 +106,9 @@ class LayoutServiceWritabilityTest {
         @DisplayName("a viewer cannot delete a column")
         void cannotDelete() {
             column(1);
+            column(2);
             expectReadOnly(() -> service.deleteColumn(caller, 1));
+            expectReadOnly(() -> service.deleteColumnInto(caller, 1, 2));
             verify(repository, never()).delete(any());
         }
 

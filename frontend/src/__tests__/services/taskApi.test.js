@@ -1,5 +1,5 @@
 import { ConcurrentModificationError } from '../../services/reorder';
-import { WipLimitExceededError, addTask, assignUserToTask, deleteTask, fetchTask, fetchTasks, moveTask, removeUserFromTask, updateTask, updateTaskColumn, updateTaskLabels, updateTaskName, updateTaskPosition, updateTaskRow } from '../../services/taskApi';
+import { WipLimitExceededError, addTask, assignUserToTask, deleteTask, fetchTask, fetchTasks, moveTask, removeUserFromTask, updateTask, updateTaskLabels, updateTaskName, updateTaskPosition, updateTaskRow } from '../../services/taskApi';
 
 global.fetch = jest.fn();
 
@@ -165,44 +165,6 @@ test('updateTask should update a task with provided data', async () => {
     body: JSON.stringify(taskData),
   });
   expect(result).toEqual(mockTask);
-});
-
-test('updateTaskColumn should update task column', async () => {
-  const mockTask = { id: '1', title: 'Task 1', column: { id: 'col2' } };
-    
-  fetch.mockResolvedValueOnce({
-    ok: true,
-    json: async () => mockTask
-  });
-  
-  const result = await updateTaskColumn('1', 'col2');
-  
-  expect(fetch).toHaveBeenCalledWith('/api/tasks/1', {
-    method: 'PATCH',
-    headers: {
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
-      column: {
-        id: 'col2'
-      }
-    }),
-  });
-  expect(result).toEqual(mockTask);
-});
-
-test('updateTaskColumn should handle error responses with details', async () => {
-  const errorResponse = { message: 'Column WIP limit exceeded' };
-    
-  fetch.mockResolvedValueOnce({
-    ok: false,
-    status: 400,
-    json: async () => errorResponse
-  });
-  
-  await expect(updateTaskColumn('1', 'col2')).rejects.toMatchObject({ status: 400 });
-  
-  expect(fetch).toHaveBeenCalledWith('/api/tasks/1', expect.any(Object));
 });
 
 test('updateTaskPosition should update task position', async () => {
@@ -417,16 +379,6 @@ test('updateTaskRow should handle error with no error data', async () => {
   });
     
   await expect(updateTaskRow('task1', 'row1')).rejects.toMatchObject({ status: 500 });
-});
-
-test('updateTaskColumn should handle error with no error data', async () => {
-    fetch.mockResolvedValueOnce({
-      ok: false,
-      status: 500,
-      json: async () => { throw new Error('Invalid JSON'); }
-    });
-    
-    await expect(updateTaskColumn('task1', 'col1')).rejects.toMatchObject({ status: 500 });
 });
 
 test('assignUserToTask reports a network failure as itself, not as a WIP limit', async () => {

@@ -21,6 +21,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -169,6 +170,23 @@ class ColumnControllerHttpTest {
         mvc.perform(delete("/columns/99"))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("COLUMN_NOT_FOUND"));
+    }
+
+    @Test
+    @DisplayName("deleting a column into another answers 204, and a missing column on either side is a 404")
+    void deleteIntoRoutes() throws Exception {
+        doThrow(new GlobalException(ExceptionIdentifier.COLUMN_NOT_FOUND))
+                .when(columnService).deleteColumnInto(caller, 2, 99);
+
+        mvc.perform(delete("/columns/2/into/3"))
+                .andExpect(status().isNoContent())
+                .andExpect(content().string(""));
+        verify(columnService).deleteColumnInto(caller, 2, 3);
+
+        mvc.perform(delete("/columns/2/into/99"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("COLUMN_NOT_FOUND"));
+        verify(columnService, never()).deleteColumn(any(), any());
     }
 
     @Test

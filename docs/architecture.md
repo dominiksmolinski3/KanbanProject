@@ -394,6 +394,13 @@ route is written to avoid. Four things about the row are load-bearing:
 cards in one pass, so a card more costs its own feed entry and nothing else.
 `ColumnDeletionDatabaseTest` holds it to that.
 
+**The client does not delete a column with its cards unless it is the last one.** It calls
+`DELETE /api/columns/{id}/into/{targetId}`, which moves the cards and deletes the column in one
+transaction. It is a route of its own rather than a parameter on the plain delete, because a server
+that predates it would ignore the parameter and delete the cards. For the same reason
+`deleteColumnInto` treats a `404` as a failure, where `deleteColumn` takes it as already done. Both
+columns are locked in id order, so two columns deleted into each other do not deadlock.
+
 **What hangs off a task is not on that by-hand list; its owner removes it (`BoardTasksDeleting`).**
 `deleteBoard` publishes the event inside its own transaction just before the tasks go, and each
 feature that keeps rows against a task listens with a plain synchronous `@EventListener` beside the
