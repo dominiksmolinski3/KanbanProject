@@ -19,7 +19,7 @@ chmod 444 "$fixture/key" "$fixture/cert"
 for group in X25519MLKEM768 X25519; do
   cat > "$fixture/origin.conf" <<EOF
 server {
-    listen 127.0.0.1:8443 ssl;
+    listen 127.0.0.1:443 ssl;
     ssl_certificate /etc/ssl/certs/ca-certificates.crt;
     ssl_certificate_key /tmp/origin.key;
     ssl_protocols TLSv1.3;
@@ -28,7 +28,7 @@ server {
 }
 EOF
   web=$(docker run -d --network none \
-    -e API_UPSTREAM=https://127.0.0.1:8443 -e NGINX_LOCAL_RESOLVERS=127.0.0.1 \
+    -e API_UPSTREAM=https://127.0.0.1 -e NGINX_LOCAL_RESOLVERS=127.0.0.1 \
     -v "$fixture/origin.conf:/etc/nginx/conf.d/origin.conf:ro" \
     -v "$fixture/cert:/etc/ssl/certs/ca-certificates.crt:ro" \
     -v "$fixture/key:/tmp/origin.key:ro" "$web_image")
@@ -44,7 +44,7 @@ EOF
   [[ "${negotiated^^}" == "TLSV1.3 $group" ]]
 
   docker run --rm --network "container:$web" --entrypoint keytool "$api_image" \
-    -printcert -rfc -sslserver 127.0.0.1:8443 > "$fixture/peer.pem"
+    -printcert -rfc -sslserver 127.0.0.1:443 > "$fixture/peer.pem"
   openssl x509 -in "$fixture/peer.pem" -outform DER | cmp - <(openssl x509 -in "$fixture/cert" -outform DER)
   echo "API runtime negotiated TLSv1.3 $group"
   docker rm -f "$web" >/dev/null

@@ -149,14 +149,22 @@ rendered by the stock nginx entrypoint's `envsubst` at container start so the up
 deployment fact (`API_UPSTREAM`) rather than something baked into the image. These things in it are
 load-bearing, and each corresponds to something in this application that would otherwise break:
 
-- **`proxy_pass` goes through a variable**, with the resolver read from the container's own
-  `/etc/resolv.conf` (`NGINX_ENTRYPOINT_LOCAL_RESOLVERS=1`). A literal target is resolved once at
-  worker start and cached forever. The plan for this work wrote `168.63.129.16` down as the
+- **`proxy_pass` goes to an `upstream` group named after the API's own host.** nginx keeps
+  connections open for a group only: a variable target opens a new one, with a new TLS handshake, for
+  every request. The name matters because `$proxy_host` is the group's name, and `Host`, SNI and the
+  certificate check below are all made of it. A group cannot take a URL, so
+  [16-api-upstream.envsh](../frontend/nginx/16-api-upstream.envsh) splits `API_UPSTREAM` into its parts.
+- **`keepalive_timeout 15s` in that group.** The API closes an idle connection after 60 s, which is
+  also nginx's default for keeping one. A POST sent as the API hangs up is a 502 that nginx does not
+  retry, so the edge has to let go first.
+- **`resolve` on the group's `server`**, with the resolver read from the container's own
+  `/etc/resolv.conf` (`NGINX_ENTRYPOINT_LOCAL_RESOLVERS=1`). Without it the address is looked up once,
+  at start, and kept forever. The plan for this work wrote `168.63.129.16` down as the
   resolver; that is Azure's platform DNS and is right in a VM, and a Container App actually says
   `nameserver 127.0.0.11` — measured by `az containerapp exec` into `kanban-app-dev`. Docker's
   embedded DNS is the same address, so both environments happen to agree, which is exactly the
   coincidence that would have hidden a wrong constant until the first deploy.
-- **No URI part on `proxy_pass`.** With a variable and no URI, nginx passes the request path through
+- **No URI part on `proxy_pass`.** Without one, nginx passes the request path through
   unchanged; adding even a bare trailing slash makes it rewrite, and every `/api` route 404s.
 - **`proxy_ssl_server_name on` and `proxy_ssl_verify on`, because both default to off.** In the
   deployment the upstream is `https://kanban-api-<env>.internal.<env-domain>`, and Container Apps

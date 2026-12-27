@@ -20,6 +20,7 @@ USER 101
 
 ENV NGINX_ENTRYPOINT_LOCAL_RESOLVERS=1
 COPY nginx/nginx.conf /etc/nginx/nginx.conf
+COPY --chmod=755 nginx/16-api-upstream.envsh /docker-entrypoint.d/16-api-upstream.envsh
 COPY nginx/default.conf.template /etc/nginx/templates/default.conf.template
 COPY nginx/security-headers.conf /etc/nginx/snippets/security-headers.conf
 COPY --from=build /frontend/dist/ /usr/share/nginx/html/

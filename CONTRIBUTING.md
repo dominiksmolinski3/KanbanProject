@@ -302,7 +302,7 @@ the test is the specification. The reasons are in [docs/architecture.md](docs/ar
 
 **Edge and infrastructure**
 
-- nginx: `proxy_pass` goes through a variable with no URI part, proxying locations are `^~`, every
+- nginx: `proxy_pass` goes to the `upstream` group with no URI part, proxying locations are `^~`, every
   proxying location forwards `X-Request-Id`, and a location with its own `add_header` includes the
   security-headers snippet (`EdgeUpstreamTest`, `EdgeMissingFileTest`, `EdgeRateLimitTest`,
   `RequestIdMatchesTheEdgeTest`, `SecurityHeadersMatchTheEdgeTest`).

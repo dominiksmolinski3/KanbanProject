@@ -6,5 +6,6 @@
 *.tfvars text eol=lf
 *.hcl text eol=lf
 *.sh text eol=lf
+*.envsh text eol=lf
 /ansible/** text eol=lf
 /frontend/android/gradlew text eol=lf
