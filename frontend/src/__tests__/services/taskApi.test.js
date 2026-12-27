@@ -1,5 +1,5 @@
 import { ConcurrentModificationError } from '../../services/reorder';
-import { WipLimitExceededError, addTask, assignUserToTask, deleteTask, fetchTask, fetchTasks, moveTask, removeUserFromTask, updateTask, updateTaskLabels, updateTaskName, updateTaskPosition, updateTaskRow } from '../../services/taskApi';
+import { WipLimitExceededError, addTask, assignUserToTask, deleteTask, fetchTask, fetchTasks, moveTask, removeUserFromTask, updateTask, updateTaskLabels, updateTaskName, updateTaskPosition } from '../../services/taskApi';
 
 global.fetch = jest.fn();
 
@@ -266,66 +266,6 @@ test('deleteTask should handle 404 responses', async () => {
   expect(result).toBe(true);
 });
 
-test('updateTaskRow should update task row', async () => {
-  const mockTask = { id: '1', title: 'Task 1', row: { id: 'row2' } };
-    
-  fetch.mockResolvedValueOnce({
-    ok: true,
-    json: async () => mockTask
-  });
-  
-  const result = await updateTaskRow('1', 'row2');
-  
-  expect(fetch).toHaveBeenCalledWith('/api/tasks/1', {
-    method: 'PATCH',
-    headers: {
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
-      row: {
-        id: 'row2'
-      }
-    }),
-  });
-  expect(result).toEqual(mockTask);
-});
-
-test('updateTaskRow should handle null row ID', async () => {
-  const mockTask = { id: '1', title: 'Task 1', row: null };
-    
-  fetch.mockResolvedValueOnce({
-    ok: true,
-    json: async () => mockTask
-  });
-  
-  const result = await updateTaskRow('1', null);
-  
-  expect(fetch).toHaveBeenCalledWith('/api/tasks/1', {
-    method: 'PATCH',
-    headers: {
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
-      row: null
-    }),
-  });
-  expect(result).toEqual(mockTask);
-});
-
-test('updateTaskRow should handle error responses with details', async () => {
-  const errorResponse = { message: 'Row not found' };
-    
-  fetch.mockResolvedValueOnce({
-    ok: false,
-    status: 404,
-    json: async () => errorResponse
-  });
-  
-  await expect(updateTaskRow('1', 'row2')).rejects.toMatchObject({ status: 404 });
-  
-  expect(fetch).toHaveBeenCalledWith('/api/tasks/1', expect.any(Object));
-});
-
 test('updateTask should handle error responses', async () => {
   fetch.mockResolvedValueOnce({
     ok: false,
@@ -369,16 +309,6 @@ test('addTask should handle error responses', async () => {
   });
     
   await expect(addTask('Task', 'col1')).rejects.toMatchObject({ status: 400 });
-});
-
-test('updateTaskRow should handle error with no error data', async () => {
-  fetch.mockResolvedValueOnce({
-    ok: false,
-    status: 500,
-    json: async () => { throw new Error('Invalid JSON'); }
-  });
-    
-  await expect(updateTaskRow('task1', 'row1')).rejects.toMatchObject({ status: 500 });
 });
 
 test('assignUserToTask reports a network failure as itself, not as a WIP limit', async () => {

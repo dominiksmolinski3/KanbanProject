@@ -32,6 +32,10 @@ public interface TaskRepository extends JpaRepository<Task, Integer> {
     @Query("update versioned Task t set t.row = :target where t.row = :row")
     int moveToRow(@Param("row") Row row, @Param("target") Row target);
 
+    @Modifying
+    @Query("update versioned Task t set t.row = :row where t.board = :board and t.row is null")
+    int moveRowlessTo(@Param("board") Board board, @Param("row") Row row);
+
     @EntityGraph(attributePaths = {"board", "column", "row", "parentTask"})
     List<Task> findByBoardOrderByIdAsc(Board board);
 

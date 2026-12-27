@@ -14,6 +14,8 @@ public interface RowRepository extends JpaRepository<Row, Integer> {
 
     List<Row> findByBoardOrderByPositionAsc(Board board);
 
+    boolean existsByBoard(Board board);
+
     @Query("SELECT MAX(row.position) FROM Row row WHERE row.board = :board")
     Optional<Integer> findMaxPosition(Board board);
 

@@ -13,7 +13,6 @@ jest.mock('../../services/api', () => ({
   fetchRows: jest.fn(),
   fetchUsers: jest.fn(),
   moveTask: jest.fn(),
-  updateTaskRow: jest.fn(),
   deleteTask: jest.fn(),
   addTask: jest.fn(),
   addColumn: jest.fn(),
@@ -236,7 +235,6 @@ describe('KanbanContext Provider', () => {
     });
     
     expect(api.addTask).toHaveBeenCalledWith('New Task', 'col1', null, 'row1');
-    expect(api.updateTaskRow).not.toHaveBeenCalled();
     expect(api.fetchTasks).toHaveBeenCalled();
   });
 
@@ -284,6 +282,37 @@ describe('KanbanContext Provider', () => {
     
     expect(api.addRow).toHaveBeenCalledWith('New Row', 3);
     expect(api.fetchRows).toHaveBeenCalled();
+  });
+
+  test('reads the cards again after the first row, since the server has moved them into it', async () => {
+    api.fetchRows.mockResolvedValue([]);
+    api.fetchTasks.mockResolvedValueOnce([{ ...mockTasks[0], rowId: null, version: 1 }])
+      .mockResolvedValue([{ ...mockTasks[0], rowId: 'row9', version: 2 }]);
+    api.addRow.mockResolvedValueOnce({ id: 'row9', name: 'First', wipLimit: 0 });
+    const Probe = () => {
+      const context = useKanban();
+      return (
+        <>
+          <button onClick={() => context.addRow('First', 0)}>Add Row</button>
+          <p>{context.tasks.map(({ rowId, version }) => `${rowId} at ${version}`).join(' ')}</p>
+        </>
+      );
+    };
+
+    await act(async () => {
+      render(
+        <KanbanProvider>
+          <Probe />
+        </KanbanProvider>
+      );
+    });
+    expect(await screen.findByText('null at 1')).toBeInTheDocument();
+
+    await act(async () => {
+      fireEvent.click(screen.getByText('Add Row'));
+    });
+
+    expect(await screen.findByText('row9 at 2')).toBeInTheDocument();
   });
 
   test('deletes a task successfully', async () => {
@@ -407,7 +436,6 @@ describe('KanbanContext Provider', () => {
     
     expect(api.deleteRowInto.mock.calls).toEqual([['row1', 'row2']]);
     expect(api.deleteRow).not.toHaveBeenCalled();
-    expect(api.updateTaskRow).not.toHaveBeenCalled();
     expect(api.fetchRows).toHaveBeenCalled();
   });
 
@@ -1304,7 +1332,6 @@ describe('KanbanContext Provider', () => {
     
     expect(api.deleteRow).toHaveBeenCalledWith('row1');
     expect(api.deleteRowInto).not.toHaveBeenCalled();
-    expect(api.updateTaskRow).not.toHaveBeenCalled();
   });
   
   test('handles task drop fallback method', async () => {

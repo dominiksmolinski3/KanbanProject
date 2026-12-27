@@ -19,7 +19,6 @@ jest.mock('../../services/api', () => ({
   fetchTasks: jest.fn(),
   fetchRows: jest.fn(),
   moveTask: jest.fn(),
-  updateTaskRow: jest.fn(),
   deleteTask: jest.fn(),
   addTask: jest.fn(),
   addColumn: jest.fn(),

@@ -19,6 +19,7 @@ import pl.myproject.kanbanproject2.board.event.BoardEventPublisher;
 import pl.myproject.kanbanproject2.exception.ExceptionIdentifier;
 import pl.myproject.kanbanproject2.exception.GlobalException;
 import pl.myproject.kanbanproject2.layout.column.ColumnRepository;
+import pl.myproject.kanbanproject2.layout.row.CreateRowRequest;
 import pl.myproject.kanbanproject2.layout.row.Row;
 import pl.myproject.kanbanproject2.layout.row.RowMapper;
 import pl.myproject.kanbanproject2.layout.row.RowRepository;
@@ -43,7 +44,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @SpringJUnitConfig(DatabaseTestConfiguration.class)
 @Import({RowService.class, RowMapper.class, BoardService.class, BoardMapper.class, UserService.class, UserMapper.class})
-class SwimlaneDeletionDatabaseTest {
+class SwimlaneCardsDatabaseTest {
 
     @MockitoBean
     private BoardEventPublisher boardEvents;
@@ -112,7 +113,7 @@ class SwimlaneDeletionDatabaseTest {
             card.setTitle("card");
             card.setBoard(board);
             card.setColumn(columns.findByBoardOrderByPositionAsc(board).getFirst());
-            card.setRow(rows.findById(lane).orElseThrow());
+            card.setRow(lane == null ? null : rows.findById(lane).orElseThrow());
             card.setPosition(7);
             return tasks.save(card).getId();
         });
@@ -140,6 +141,62 @@ class SwimlaneDeletionDatabaseTest {
                 moved, kept, column)).isEqualTo(1);
         assertThat(count("select version from task where id = ?", moved)).isGreaterThan(before);
         assertThat(count("select row_id from task where id = ?", untouched)).isEqualTo(bystander);
+    }
+
+    @Test
+    @DisplayName("the first swimlane takes the cards that have none, and only those of its own board")
+    void theFirstSwimlaneTakesTheCards() {
+        Integer card = card(null);
+        int before = count("select version from task where id = ?", card);
+        Integer here = boardId;
+        boardId = board();
+        Integer elsewhere = card(null);
+
+        Integer first = rowService.createRow(owner, here, new CreateRowRequest("First", null, null)).id();
+
+        assertThat(count("select count(*) from task where id = ? and row_id = ?", card, first)).isEqualTo(1);
+        assertThat(count("select version from task where id = ?", card)).isGreaterThan(before);
+        assertThat(count("select count(*) from task where id = ? and row_id is null", elsewhere)).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("a later swimlane takes nothing")
+    void aLaterSwimlaneTakesNothing() {
+        lane(boardId, "First");
+        Integer card = card(null);
+
+        rowService.createRow(owner, boardId, new CreateRowRequest("Second", null, null));
+
+        assertThat(count("select count(*) from task where id = ? and row_id is null", card)).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("two first swimlanes added at once: every card ends up in one of them, all in the same one")
+    void twoFirstSwimlanesAtOnce() throws Exception {
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            for (int round = 0; round < 10; round++) {
+                boardId = board();
+                Integer board = boardId;
+                for (int i = 0; i < 3; i++) {
+                    card(null);
+                }
+                var start = new CyclicBarrier(2);
+
+                var added = new ArrayList<Future<Integer>>();
+                for (String name : new String[] {"One", "Two"}) {
+                    added.add(pool.submit(() -> {
+                        start.await(10, TimeUnit.SECONDS);
+                        return rowService.createRow(owner, board, new CreateRowRequest(name, null, null)).id();
+                    }));
+                }
+                for (var one : added) {
+                    one.get(20, TimeUnit.SECONDS);
+                }
+
+                assertThat(count("select count(*) from task where board_id = ? and row_id is null", board)).isZero();
+                assertThat(count("select count(distinct row_id) from task where board_id = ?", board)).isEqualTo(1);
+            }
+        }
     }
 
     @Test

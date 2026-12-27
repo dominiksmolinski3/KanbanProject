@@ -15,7 +15,6 @@ import {
   updateColumnWipLimit,
   updateRowName,
   updateRowWipLimit,
-  updateTaskRow,
 } from '../../services/api';
 import type { Id } from '../../types/api';
 import { reportError } from './reportError';
@@ -78,18 +77,7 @@ export function useLayoutActions({
       const newRow = await addRow(name, wipLimit);
       setRows([...rows, newRow]);
       if (rows.length === 0) {
-        const tasksToUpdate = tasks.filter(task => task.rowId === null || task.rowId === undefined);
-
-        const updatedTasks = tasks.map(task =>
-          (task.rowId === null || task.rowId === undefined)
-            ? { ...task, rowId: newRow.id }
-            : task
-        );
-
-        setTasks(updatedTasks);
-        tasksToUpdate.forEach(async (task) => {
-          await updateTaskRow(task.id, newRow.id);
-        });
+        await refreshTasks();
       }
 
       toast.success(t('notifications.rowAdded', { name }));

@@ -403,6 +403,10 @@ columns are locked in id order, so two columns deleted into each other do not de
 `DELETE /api/rows/{id}/into/{targetId}` does the same for a swimlane. A swimlane move leaves no
 history and no feed entry, so there it is one `UPDATE`, and it raises the version of each card.
 
+**The first swimlane of a board takes the cards that have none** (`RowService.createRow`). The client
+shows such cards in the first swimlane anyway, but a reorder there would be refused, because the
+server compares what is stored.
+
 **What hangs off a task is not on that by-hand list; its owner removes it (`BoardTasksDeleting`).**
 `deleteBoard` publishes the event inside its own transaction just before the tasks go, and each
 feature that keeps rows against a task listens with a plain synchronous `@EventListener` beside the
