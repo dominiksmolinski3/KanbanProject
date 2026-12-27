@@ -24,7 +24,7 @@ resource "azurerm_container_app" "main" {
   template {
     container {
       name   = "rabbitmq"
-      image  = "ghcr.io/dominiksmolinski3/kanbanproject-rabbitmq:4-alpine-20261218@sha256:53314418a6823baaf87abff9372ed58444a711e9c0c7f75d53c82381505fdf76"
+      image  = "ghcr.io/dominiksmolinski3/kanbanproject-rabbitmq:4-alpine-20261227@sha256:c177ecdf64adf5be91aa7921647cf37b7559d530c17169ddd0d634f5635d5826"
       cpu    = 0.5
       memory = "1Gi"
 
