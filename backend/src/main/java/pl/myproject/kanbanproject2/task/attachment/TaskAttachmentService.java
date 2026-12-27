@@ -229,19 +229,16 @@ public class TaskAttachmentService {
         boardEvents.attachmentsChanged(attachment.getTask().getBoard());
     }
 
-    public void deleteAllFor(Task task) {
-        removeAll(attachments.findByTask(task));
-    }
-
     @EventListener
     public void onBoardTasksDeleting(BoardTasksDeleting event) {
-        if (event.tasks() == null || event.tasks().isEmpty()) {
-            return;
-        }
-        removeAll(attachments.findByTaskIn(event.tasks()));
+        deleteAllFor(event.tasks());
     }
 
-    private void removeAll(List<TaskAttachment> toDelete) {
+    public void deleteAllFor(List<Task> cards) {
+        if (cards == null || cards.isEmpty()) {
+            return;
+        }
+        var toDelete = attachments.findByTaskIn(cards);
         if (toDelete.isEmpty()) {
             return;
         }

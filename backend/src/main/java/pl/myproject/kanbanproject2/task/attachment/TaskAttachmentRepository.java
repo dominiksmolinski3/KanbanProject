@@ -17,8 +17,6 @@ public interface TaskAttachmentRepository extends JpaRepository<TaskAttachment, 
     @EntityGraph(attributePaths = "uploadedBy")
     List<TaskAttachment> findByTaskOrderByUploadedAtAscIdAsc(Task task);
 
-    List<TaskAttachment> findByTask(Task task);
-
     List<TaskAttachment> findByTaskIn(List<Task> tasks);
 
     @Query("SELECT a.blobName FROM TaskAttachment a WHERE a.blobName IN :names")

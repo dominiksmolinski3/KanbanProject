@@ -175,16 +175,16 @@ class TaskServiceActivityTest {
     }
 
     @Test
-    @DisplayName("a deletion is recorded before the task goes, and its entries are detached rather than deleted")
+    @DisplayName("a deletion is recorded before the task goes, and its older entries are detached rather than deleted")
     void deletionIsRecordedThenDetached() {
         var task = existingTask(5);
 
         taskService.deleteTask(caller, 5);
 
         var order = inOrder(activityRecorder, taskRepository);
-        order.verify(activityRecorder).deleted(caller, task);
-        order.verify(activityRecorder).detachFrom(task);
-        order.verify(taskRepository).delete(task);
+        order.verify(activityRecorder).detachFrom(List.of(task));
+        order.verify(activityRecorder).deleted(caller, List.of(task));
+        order.verify(taskRepository).deleteAll(List.of(task));
     }
 
     private BoardColumn column(int id, String name) {

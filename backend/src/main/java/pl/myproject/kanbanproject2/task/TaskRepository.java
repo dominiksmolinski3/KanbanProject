@@ -95,6 +95,8 @@ public interface TaskRepository extends JpaRepository<Task, Integer> {
     @EntityGraph(attributePaths = {"board", "column", "row", "parentTask"})
     List<Task> findByIdIn(Collection<Integer> ids);
 
+    List<Task> findByParentTaskIn(Collection<Task> parents);
+
     @Query("""
             SELECT MAX(task.position) FROM Task task
             WHERE task.board.id = :boardId

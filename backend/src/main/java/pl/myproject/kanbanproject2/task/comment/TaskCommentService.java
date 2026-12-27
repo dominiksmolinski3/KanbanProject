@@ -17,6 +17,7 @@ import pl.myproject.kanbanproject2.user.User;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.util.List;
 import java.util.Objects;
 
 @Transactional
@@ -115,19 +116,16 @@ public class TaskCommentService {
         boardEvents.commentsChanged(board);
     }
 
-    public void deleteAllFor(Task task) {
-        var toDelete = comments.findByTask(task);
-        if (!toDelete.isEmpty()) {
-            comments.deleteAll(toDelete);
-        }
-    }
-
     @EventListener
     public void onBoardTasksDeleting(BoardTasksDeleting event) {
-        if (event.tasks() == null || event.tasks().isEmpty()) {
+        deleteAllFor(event.tasks());
+    }
+
+    public void deleteAllFor(List<Task> cards) {
+        if (cards == null || cards.isEmpty()) {
             return;
         }
-        var toDelete = comments.findByTaskIn(event.tasks());
+        var toDelete = comments.findByTaskIn(cards);
         if (!toDelete.isEmpty()) {
             comments.deleteAll(toDelete);
         }

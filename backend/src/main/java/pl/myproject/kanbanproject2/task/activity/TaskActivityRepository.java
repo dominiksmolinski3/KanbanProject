@@ -10,13 +10,15 @@ import pl.myproject.kanbanproject2.board.Board;
 import pl.myproject.kanbanproject2.task.Task;
 import pl.myproject.kanbanproject2.user.User;
 
-import java.util.List;
+import java.util.Collection;
 
 public interface TaskActivityRepository extends JpaRepository<TaskActivity, Integer> {
 
     Page<TaskActivity> findByBoardOrderByOccurredAtDescIdDesc(Board board, Pageable pageable);
 
-    List<TaskActivity> findByTask(Task task);
+    @Modifying(flushAutomatically = true)
+    @Query("UPDATE TaskActivity activity SET activity.task = null WHERE activity.task IN :tasks")
+    int detachFrom(@Param("tasks") Collection<Task> tasks);
 
     @Modifying
     @Query("DELETE FROM TaskActivity activity WHERE activity.board = :board")
