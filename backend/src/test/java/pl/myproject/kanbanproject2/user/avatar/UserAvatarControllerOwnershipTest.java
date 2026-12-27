@@ -3,6 +3,9 @@ package pl.myproject.kanbanproject2.user.avatar;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.web.context.request.ServletWebRequest;
 import pl.myproject.kanbanproject2.exception.ExceptionIdentifier;
 import pl.myproject.kanbanproject2.exception.GlobalException;
 import pl.myproject.kanbanproject2.user.User;
@@ -78,9 +81,12 @@ class UserAvatarControllerOwnershipTest {
     @DisplayName("reading goes through UserService's peer-visibility check, not requireSelf")
     void readingUsesVisibilityNotOwnership() {
         var content = new AvatarContent(java.io.InputStream.nullInputStream(), "image/png", 0);
-        org.mockito.Mockito.when(avatarService.content(VICTIM_ID)).thenReturn(content);
+        var stored = new StoredAvatar("avatars/2/blob-1", "image/png", 0L);
+        org.mockito.Mockito.when(avatarService.find(VICTIM_ID)).thenReturn(stored);
+        org.mockito.Mockito.when(avatarService.open(stored)).thenReturn(content);
 
-        var response = controller.get(VICTIM_ID, caller);
+        var response = controller.get(VICTIM_ID, caller,
+                new ServletWebRequest(new MockHttpServletRequest(), new MockHttpServletResponse()));
 
         verify(userService).requireVisibleUser(caller, VICTIM_ID);
         assertThat(response.getStatusCode().is2xxSuccessful()).isTrue();

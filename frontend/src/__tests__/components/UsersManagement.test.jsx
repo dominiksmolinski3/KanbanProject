@@ -245,7 +245,7 @@ describe('UsersManagement', () => {
       if (url === '/api/users/1/avatar' && options?.method === 'POST') {
         return Promise.resolve({ ok: true, text: async () => '' });
       }
-      if (String(url).includes('/avatar')) return Promise.resolve(blobResponse(false));
+      if (String(url).includes('/avatar')) return Promise.resolve(jsonResponse({}, false));
       throw new Error(`unexpected fetch ${url}`);
     });
     render(<UsersManagement />);

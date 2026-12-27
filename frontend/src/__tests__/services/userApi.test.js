@@ -59,16 +59,13 @@ test('getUserAvatar should return blob URL when successful', async () => {
   const result = await getUserAvatar('123');
 
   expect(fetch).toHaveBeenCalledWith('/api/users/123/avatar', {
-    headers: {
-      'Accept': 'image/*, application/json',
-      'Cache-Control': 'no-cache'
-    }
+    headers: { 'Accept': 'image/*, application/json' }
   });
   expect(URL.createObjectURL).toHaveBeenCalledWith(mockBlob);
   expect(result).toBe('mock-blob-url');
 });
 
-test('getUserAvatar should return null when fetch fails', async () => {
+test('getUserAvatar should return null for an account with no avatar', async () => {
   fetch.mockResolvedValueOnce({
     ok: false,
     status: 404
@@ -192,13 +189,12 @@ test('getUserWipStatus should handle response with status 400', async () => {
   await expect(getUserWipStatus('user1')).rejects.toMatchObject({ status: 400 });
 });
 
-test('getUserAvatar should handle connection errors gracefully', async () => {
-  fetch.mockImplementationOnce(() => {
-    throw new Error('Network error');
-  });
-    
-  const result = await getUserAvatar('user1');
-  expect(result).toBeNull();
+test('getUserAvatar tells an avatar it could not read apart from one that is not there', async () => {
+  fetch.mockResolvedValueOnce({ ok: false, status: 503, json: async () => ({}), text: async () => '{}' });
+  await expect(getUserAvatar('user1')).rejects.toMatchObject({ status: 503 });
+
+  fetch.mockRejectedValueOnce(new Error('Network error'));
+  await expect(getUserAvatar('user1')).rejects.toThrow('Network error');
 });
 
 test('updateUserWipLimit sends null, not a number, to take the limit off', async () => {

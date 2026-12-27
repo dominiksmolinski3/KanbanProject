@@ -20,12 +20,14 @@ import java.io.ByteArrayInputStream;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -34,6 +36,7 @@ class UserAvatarControllerHttpTest {
     private static final Integer CALLER_ID = 1;
     private static final Integer OTHER_ID = 2;
     private static final byte[] CONTENT = {(byte) 0x89, 'P', 'N', 'G'};
+    private static final StoredAvatar STORED = new StoredAvatar("avatars/1/blob-1", "image/png", (long) CONTENT.length);
 
     private AvatarService avatarService;
     private UserService userService;
@@ -54,6 +57,12 @@ class UserAvatarControllerHttpTest {
                         new ResourceHttpMessageConverter(),
                         new MappingJackson2HttpMessageConverter())
                 .build();
+    }
+
+    private void serves(Integer userId, String contentType) {
+        when(avatarService.find(userId)).thenReturn(STORED);
+        when(avatarService.open(STORED))
+                .thenReturn(new AvatarContent(new ByteArrayInputStream(CONTENT), contentType, CONTENT.length));
     }
 
     @Test
@@ -106,8 +115,7 @@ class UserAvatarControllerHttpTest {
     @Test
     @DisplayName("the avatar is served inline, with the validated type and nosniff")
     void getIsInline() throws Exception {
-        when(avatarService.content(CALLER_ID))
-                .thenReturn(new AvatarContent(new ByteArrayInputStream(CONTENT), "image/png", CONTENT.length));
+        serves(CALLER_ID, "image/png");
 
         mvc.perform(get("/users/" + CALLER_ID + "/avatar"))
                 .andExpect(status().isOk())
@@ -120,10 +128,55 @@ class UserAvatarControllerHttpTest {
     }
 
     @Test
+    @DisplayName("the browser may keep the avatar, but has to ask before using it again")
+    void getMayBeKeptButNotReusedUnasked() throws Exception {
+        serves(CALLER_ID, "image/png");
+
+        mvc.perform(get("/users/" + CALLER_ID + "/avatar"))
+                .andExpect(status().isOk())
+                .andExpect(header().stringValues(HttpHeaders.ETAG, "\"blob-1\""))
+                .andExpect(header().stringValues(HttpHeaders.CACHE_CONTROL, "no-cache, private"));
+    }
+
+    @Test
+    @DisplayName("an avatar the browser already has is a 304 that never opens storage")
+    void unchangedAvatarIs304() throws Exception {
+        serves(CALLER_ID, "image/png");
+
+        mvc.perform(get("/users/" + CALLER_ID + "/avatar").header(HttpHeaders.IF_NONE_MATCH, "\"blob-1\""))
+                .andExpect(status().isNotModified())
+                .andExpect(content().bytes(new byte[0]))
+                .andExpect(header().stringValues(HttpHeaders.ETAG, "\"blob-1\""))
+                .andExpect(header().stringValues(HttpHeaders.CACHE_CONTROL, "no-cache, private"));
+
+        verify(avatarService, never()).open(any());
+    }
+
+    @Test
+    @DisplayName("a replaced avatar is sent again")
+    void replacedAvatarIsSentAgain() throws Exception {
+        serves(CALLER_ID, "image/png");
+
+        mvc.perform(get("/users/" + CALLER_ID + "/avatar").header(HttpHeaders.IF_NONE_MATCH, "\"blob-0\""))
+                .andExpect(status().isOk())
+                .andExpect(content().bytes(CONTENT));
+    }
+
+    @Test
+    @DisplayName("a caller who lost sight of the account is refused even with the current version in hand")
+    void visibilityIsCheckedBeforeTheVersion() throws Exception {
+        serves(OTHER_ID, "image/png");
+        org.mockito.Mockito.doThrow(new GlobalException(ExceptionIdentifier.USER_NOT_FOUND))
+                .when(userService).requireVisibleUser(caller, OTHER_ID);
+
+        mvc.perform(get("/users/" + OTHER_ID + "/avatar").header(HttpHeaders.IF_NONE_MATCH, "\"blob-1\""))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
     @DisplayName("a peer on the same board may read the avatar too, not only the owner")
     void getIsReadableByAPeer() throws Exception {
-        when(avatarService.content(OTHER_ID))
-                .thenReturn(new AvatarContent(new ByteArrayInputStream(CONTENT), "image/png", CONTENT.length));
+        serves(OTHER_ID, "image/png");
 
         mvc.perform(get("/users/" + OTHER_ID + "/avatar"))
                 .andExpect(status().isOk());
@@ -146,7 +199,7 @@ class UserAvatarControllerHttpTest {
     @Test
     @DisplayName("a missing avatar reaches the client as a 404, not an empty 200")
     void missingAvatarIs404() throws Exception {
-        when(avatarService.content(CALLER_ID))
+        when(avatarService.find(CALLER_ID))
                 .thenThrow(new GlobalException(ExceptionIdentifier.AVATAR_NOT_FOUND));
 
         mvc.perform(get("/users/" + CALLER_ID + "/avatar"))
@@ -157,8 +210,7 @@ class UserAvatarControllerHttpTest {
     @Test
     @DisplayName("a row with no usable type is served as octet-stream rather than failing")
     void fallsBackToOctetStream() throws Exception {
-        when(avatarService.content(CALLER_ID))
-                .thenReturn(new AvatarContent(new ByteArrayInputStream(CONTENT), "", CONTENT.length));
+        serves(CALLER_ID, "");
 
         mvc.perform(get("/users/" + CALLER_ID + "/avatar"))
                 .andExpect(status().isOk())

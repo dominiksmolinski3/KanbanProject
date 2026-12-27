@@ -5,27 +5,16 @@ import { useTranslation } from 'react-i18next';
 import { useAuth } from '../../context/AuthContext';
 import { USERS_KEY, useUsers } from '../../hooks/useUsers';
 import { deleteUser, getUserAvatar, uploadUserAvatar } from '../../services/api';
+import { withRetries } from '../../services/http';
 import type { Id, User } from '../../types/api';
 
 const AVATAR_MAX_BYTES = 1024 * 1024;
 const AVATAR_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
 const AVATAR_FETCH_ATTEMPTS = 3;
-const AVATAR_RETRY_DELAY_MS = 1000;
 
 export const AVATAR_ACCEPT = AVATAR_TYPES.join(',');
 
 const NONE: User[] = [];
-
-async function fetchFreshAvatar(userId: Id): Promise<string | null> {
-  for (let attempt = 1; attempt <= AVATAR_FETCH_ATTEMPTS; attempt++) {
-    const url = await getUserAvatar(userId);
-    if (url) return url;
-    if (attempt < AVATAR_FETCH_ATTEMPTS) {
-      await new Promise(resolve => setTimeout(resolve, AVATAR_RETRY_DELAY_MS));
-    }
-  }
-  return null;
-}
 
 export function usePeople() {
   const { t } = useTranslation();
@@ -49,7 +38,7 @@ export function usePeople() {
   const people = users.map(user => user.id).join(',');
   useEffect(() => {
     users.filter(user => user.hasAvatar !== false).forEach(async (user) => {
-      const avatarUrl = await getUserAvatar(user.id);
+      const avatarUrl = await getUserAvatar(user.id).catch(() => null);
       if (avatarUrl) {
         setAvatars(previous => ({ ...previous, [user.id]: avatarUrl }));
       }
@@ -77,7 +66,7 @@ export function usePeople() {
 
       await uploadUserAvatar(userId, file);
 
-      const fresh = await fetchFreshAvatar(userId);
+      const fresh = await withRetries(() => getUserAvatar(userId), AVATAR_FETCH_ATTEMPTS).catch(() => null);
       if (fresh) {
         const previous = latestAvatars.current[userId];
         if (previous) {

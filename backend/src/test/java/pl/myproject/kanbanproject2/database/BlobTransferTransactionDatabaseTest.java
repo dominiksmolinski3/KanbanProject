@@ -177,7 +177,7 @@ class BlobTransferTransactionDatabaseTest {
     @DisplayName("an avatar is written to and read from storage with no transaction open, and the account still records it")
     void avatarTransfersHoldNoTransaction() throws Exception {
         avatarService.upload(owner, new MockMultipartFile("file", "me.png", "image/png", PNG));
-        avatarService.content(owner.getId()).stream().close();
+        avatarService.open(avatarService.find(owner.getId())).stream().close();
 
         assertThat(blobStore.transfers).isEqualTo(2);
         assertThat(blobStore.transfersInsideATransaction).isEmpty();
