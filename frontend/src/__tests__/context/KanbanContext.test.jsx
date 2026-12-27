@@ -23,6 +23,7 @@ jest.mock('../../services/api', () => ({
   deleteColumn: jest.fn(),
   deleteColumnInto: jest.fn(),
   deleteRow: jest.fn(),
+  deleteRowInto: jest.fn(),
   updateColumnPosition: jest.fn(),
   updateRowPosition: jest.fn(),
   updateTaskPosition: jest.fn(),
@@ -386,8 +387,7 @@ describe('KanbanContext Provider', () => {
   });
 
   test('deletes a row successfully', async () => {
-    api.deleteRow.mockResolvedValueOnce({ success: true });
-    const warning = jest.spyOn(toast, 'warning').mockImplementation(() => {});
+    api.deleteRowInto.mockResolvedValueOnce(true);
     
     await act(async () => {
       render(
@@ -405,40 +405,42 @@ describe('KanbanContext Provider', () => {
       fireEvent.click(screen.getByText('Delete Row'));
     });
     
-    expect(api.deleteRow).toHaveBeenCalledWith('row1');
+    expect(api.deleteRowInto.mock.calls).toEqual([['row1', 'row2']]);
+    expect(api.deleteRow).not.toHaveBeenCalled();
+    expect(api.updateTaskRow).not.toHaveBeenCalled();
     expect(api.fetchRows).toHaveBeenCalled();
-    expect(warning).not.toHaveBeenCalled();
-    warning.mockRestore();
   });
 
-  test('deletes the row even when a card in it was changed by someone else a moment ago', async () => {
-    api.updateTaskRow
-      .mockRejectedValueOnce(new Error('409'))
-      .mockResolvedValueOnce({ success: true });
-    api.deleteRow.mockResolvedValueOnce({ success: true });
-    jest.spyOn(console, 'error').mockImplementation(() => {});
-    const warning = jest.spyOn(toast, 'warning').mockImplementation(() => {});
+  test('keeps the row and its cards when the server refuses to delete it', async () => {
+    api.deleteRowInto.mockRejectedValueOnce(new Error('conflict'));
+    console.error = jest.fn();
+    const Probe = () => {
+      const context = useKanban();
+      return (
+        <>
+          <button onClick={() => context.deleteRow('row1').catch(() => {})}>Delete Row</button>
+          <p>{context.rows.map(({ id }) => id).join(' ')}</p>
+          <p>{context.tasks.map(({ id, rowId }) => `${id}:${rowId}`).join(' ')}</p>
+        </>
+      );
+    };
 
     await act(async () => {
       render(
         <KanbanProvider>
-          <TestComponent />
+          <Probe />
         </KanbanProvider>
       );
     });
-    await waitFor(() => {
-      expect(screen.queryByText('Loading...')).not.toBeInTheDocument();
-    });
+    await waitFor(() => expect(api.fetchTasks).toHaveBeenCalled());
 
     await act(async () => {
       fireEvent.click(screen.getByText('Delete Row'));
     });
 
-    expect(api.updateTaskRow).toHaveBeenCalledTimes(2);
-    expect(api.deleteRow).toHaveBeenCalledWith('row1');
-    expect(warning).toHaveBeenCalledWith('notifications.rowDeletedCardsNotMoved');
-    console.error.mockRestore();
-    warning.mockRestore();
+    expect(api.deleteRowInto).toHaveBeenCalled();
+    expect(screen.getByText('row1 row2')).toBeInTheDocument();
+    expect(screen.getByText('1:row1 2:row2 3:row1')).toBeInTheDocument();
   });
 
   test('moves a task successfully', async () => {
@@ -1300,8 +1302,9 @@ describe('KanbanContext Provider', () => {
       fireEvent.click(screen.getByTestId('delete-last-row'));
     });
     
-    expect(api.updateTaskRow).toHaveBeenCalledWith(expect.any(String), null);
     expect(api.deleteRow).toHaveBeenCalledWith('row1');
+    expect(api.deleteRowInto).not.toHaveBeenCalled();
+    expect(api.updateTaskRow).not.toHaveBeenCalled();
   });
   
   test('handles task drop fallback method', async () => {
@@ -1484,6 +1487,7 @@ describe('KanbanContext Provider', () => {
       expect(api.deleteColumn).not.toHaveBeenCalled();
       expect(api.deleteColumnInto).not.toHaveBeenCalled();
       expect(api.deleteRow).not.toHaveBeenCalled();
+      expect(api.deleteRowInto).not.toHaveBeenCalled();
     });
 
     test('cannot move a task via drag-and-drop', async () => {

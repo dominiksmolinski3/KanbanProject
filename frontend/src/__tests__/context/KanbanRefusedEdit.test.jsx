@@ -22,6 +22,7 @@ jest.mock('../../services/api', () => ({
   deleteColumn: jest.fn(),
   deleteColumnInto: jest.fn(),
   deleteRow: jest.fn(),
+  deleteRowInto: jest.fn(),
   reorderColumns: jest.fn(),
   reorderRows: jest.fn(),
   reorderTasks: jest.fn(),

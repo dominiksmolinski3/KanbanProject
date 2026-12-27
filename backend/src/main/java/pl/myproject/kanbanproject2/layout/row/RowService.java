@@ -86,6 +86,27 @@ public class RowService {
         boardEvents.rowsChanged(row.getBoard());
     }
 
+    public void deleteRowInto(User caller, Integer id, Integer targetId) {
+        if (id.equals(targetId)) {
+            throw new IllegalArgumentException("A swimlane cannot hand its cards to itself");
+        }
+        var row = findRow(caller, id);
+        var target = findRow(caller, targetId);
+        boardService.requireWritable(caller, row.getBoard());
+        boardService.requireSameBoard(row.getBoard(), target.getBoard());
+
+        var locked = rowRepository.lockAllForDelete(List.of(id, targetId));
+        for (Integer wanted : List.of(id, targetId)) {
+            if (!locked.contains(wanted)) {
+                throw rowNotFound(wanted);
+            }
+        }
+
+        taskRepository.moveToRow(row, target);
+        rowRepository.delete(row);
+        boardEvents.rowsChanged(row.getBoard());
+    }
+
     public RowDto getRowById(User caller, Integer id) {
         return rowMapper.apply(findRow(caller, id));
     }

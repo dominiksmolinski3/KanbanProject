@@ -30,7 +30,7 @@ jest.mock('../../services/api', () => ({
   fetchRows: jest.fn(() => Promise.resolve([])),
   moveTask: jest.fn(), updateTaskRow: jest.fn(), deleteTask: jest.fn(), addTask: jest.fn(),
   addColumn: jest.fn(), addRow: jest.fn(), updateColumnWipLimit: jest.fn(),
-  updateRowWipLimit: jest.fn(), deleteColumn: jest.fn(), deleteColumnInto: jest.fn(), deleteRow: jest.fn(),
+  updateRowWipLimit: jest.fn(), deleteColumn: jest.fn(), deleteColumnInto: jest.fn(), deleteRow: jest.fn(), deleteRowInto: jest.fn(),
   reorderColumns: jest.fn(), reorderRows: jest.fn(), reorderTasks: jest.fn(),
   ConcurrentModificationError: class extends Error {},
   updateTaskName: jest.fn(), updateRowName: jest.fn(), updateColumnName: jest.fn(),

@@ -152,6 +152,21 @@ class RowControllerHttpTest {
     }
 
     @Test
+    @DisplayName("deleting a swimlane into another answers 204, and a missing swimlane on either side is a 404")
+    void deleteIntoRoutes() throws Exception {
+        doThrow(new GlobalException(ExceptionIdentifier.ROW_NOT_FOUND)).when(rowService).deleteRowInto(caller, 4, 99);
+
+        mvc.perform(delete("/rows/4/into/5"))
+                .andExpect(status().isNoContent())
+                .andExpect(content().string(""));
+        verify(rowService).deleteRowInto(caller, 4, 5);
+
+        mvc.perform(delete("/rows/4/into/99"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("ROW_NOT_FOUND"));
+    }
+
+    @Test
     @DisplayName("a non-numeric position is a 400, not a 500")
     void nonNumericPositionIs400() throws Exception {
         mvc.perform(patch("/rows/4/position/top"))

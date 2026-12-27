@@ -61,6 +61,14 @@ public class RowController {
         return ResponseEntity.noContent().build();
     }
 
+    @DeleteMapping("/{id}/into/{targetId}")
+    public ResponseEntity<Void> deleteRowInto(@PathVariable Integer id,
+                                              @PathVariable Integer targetId,
+                                              @AuthenticationPrincipal User currentUser) {
+        rowService.deleteRowInto(currentUser, id, targetId);
+        return ResponseEntity.noContent().build();
+    }
+
     @PatchMapping("/{id}/position/{position}")
     public ResponseEntity<RowDto> updateRowPosition(
             @PathVariable Integer id,
