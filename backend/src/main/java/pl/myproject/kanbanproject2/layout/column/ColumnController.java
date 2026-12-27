@@ -49,6 +49,14 @@ public class ColumnController {
         return ResponseEntity.noContent().build();
     }
 
+    @DeleteMapping("/{id}/into/{targetId}")
+    public ResponseEntity<Void> deleteColumnInto(@PathVariable Integer id,
+                                                 @PathVariable Integer targetId,
+                                                 @AuthenticationPrincipal User currentUser) {
+        columnService.deleteColumnInto(currentUser, id, targetId);
+        return ResponseEntity.noContent().build();
+    }
+
     @GetMapping("/{id}")
     public ResponseEntity<ColumnDto> getColumnById(@PathVariable Integer id,
                                                    @AuthenticationPrincipal User currentUser) {

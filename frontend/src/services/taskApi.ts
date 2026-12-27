@@ -30,9 +30,6 @@ export const updateTask = async (taskId: Id, taskData: TaskPatch) => {
 export const moveTask = (taskId: Id, destination: Pick<TaskPatch, 'column' | 'row'>) =>
   patchJson<Task>(`${TASKS}/${taskId}`, destination);
 
-export const updateTaskColumn = (taskId: Id, columnId: Id) =>
-  patchJson<Task>(`${TASKS}/${taskId}`, { column: { id: columnId } });
-
 export const updateTaskPosition = (taskId: Id, position: number) =>
   patchJson<Task>(`${TASKS}/${taskId}/position/${position}`);
 

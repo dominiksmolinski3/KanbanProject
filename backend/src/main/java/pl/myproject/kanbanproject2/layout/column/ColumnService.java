@@ -89,6 +89,33 @@ public class ColumnService {
             taskService.deleteTasks(caller, column.getBoard(), tasks);
         }
 
+        remove(column);
+    }
+
+    public void deleteColumnInto(User caller, Integer id, Integer targetId) {
+        if (id.equals(targetId)) {
+            throw new IllegalArgumentException("A column cannot hand its cards to itself");
+        }
+        var column = findColumn(caller, id);
+        var target = findColumn(caller, targetId);
+        boardService.requireWritable(caller, column.getBoard());
+        boardService.requireSameBoard(column.getBoard(), target.getBoard());
+
+        var locked = columnRepository.lockAllForDelete(List.of(id, targetId));
+        for (Integer wanted : List.of(id, targetId)) {
+            if (!locked.contains(wanted)) {
+                throw columnNotFound(wanted);
+            }
+        }
+
+        var tasks = List.copyOf(column.getTasks());
+        column.getTasks().clear();
+        taskService.moveTasks(caller, tasks, target);
+
+        remove(column);
+    }
+
+    private void remove(BoardColumn column) {
         taskColumnHistoryRepository.detachFromColumn(column);
 
         column.getBoard().forgetFlowColumn(column);

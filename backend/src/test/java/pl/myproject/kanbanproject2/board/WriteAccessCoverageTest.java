@@ -20,6 +20,7 @@ class WriteAccessCoverageTest {
                     "public TaskDto addTask(",
                     "public void deleteTask(",
                     "public void deleteTasks(",
+                    "public void moveTasks(",
                     "public TaskDto patchTask(",
                     "public TaskDto assignUserToTask(",
                     "public TaskDto removeUserFromTask(",
@@ -34,6 +35,7 @@ class WriteAccessCoverageTest {
                     "public ColumnDto addNewColumn(",
                     "public ColumnDto patchColumn(",
                     "public void deleteColumn(",
+                    "public void deleteColumnInto(",
                     "public ColumnDto updateColumnPosition(",
                     "public List<ColumnDto> reorderColumns("),
             "layout/row/RowService.java", List.of(

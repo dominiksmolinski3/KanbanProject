@@ -1,5 +1,5 @@
 import { onActiveBoard } from './activeBoard';
-import { deleteQuietly, getJson, patchJson, postJson, withRetries } from './http';
+import { deleteChecked, deleteQuietly, getJson, patchJson, postJson, withRetries } from './http';
 import { reorder } from './reorder';
 import type { Column, Id } from '../types/api';
 
@@ -17,6 +17,8 @@ export const updateColumnPosition = (columnId: Id, position: number) =>
   patchJson<Column>(`${COLUMNS}/${columnId}/position/${position}`);
 
 export const deleteColumn = (columnId: Id) => deleteQuietly(`${COLUMNS}/${columnId}`);
+
+export const deleteColumnInto = (columnId: Id, targetId: Id) => deleteChecked(`${COLUMNS}/${columnId}/into/${targetId}`);
 
 export const updateColumnName = (id: Id, name: string) => patchJson<Column>(`${COLUMNS}/${id}`, { name });
 

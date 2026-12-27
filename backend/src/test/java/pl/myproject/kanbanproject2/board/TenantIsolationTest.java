@@ -254,6 +254,7 @@ class TenantIsolationTest {
 
             expect(ExceptionIdentifier.COLUMN_NOT_FOUND, () -> columnService.getColumnById(me, 4));
             expect(ExceptionIdentifier.COLUMN_NOT_FOUND, () -> columnService.deleteColumn(me, 4));
+            expect(ExceptionIdentifier.COLUMN_NOT_FOUND, () -> columnService.deleteColumnInto(me, 4, 5));
             expect(ExceptionIdentifier.COLUMN_NOT_FOUND, () -> columnService.updateColumnPosition(me, 4, 1));
             expect(ExceptionIdentifier.COLUMN_NOT_FOUND, () ->
                     columnService.patchColumn(me, new ColumnDtoStub().dto(), 4));

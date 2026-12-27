@@ -13,7 +13,6 @@ jest.mock('../../services/api', () => ({
   fetchRows: jest.fn(),
   fetchUsers: jest.fn(),
   moveTask: jest.fn(),
-  updateTaskColumn: jest.fn(),
   updateTaskRow: jest.fn(),
   deleteTask: jest.fn(),
   addTask: jest.fn(),
@@ -22,6 +21,7 @@ jest.mock('../../services/api', () => ({
   updateColumnWipLimit: jest.fn(),
   updateRowWipLimit: jest.fn(),
   deleteColumn: jest.fn(),
+  deleteColumnInto: jest.fn(),
   deleteRow: jest.fn(),
   updateColumnPosition: jest.fn(),
   updateRowPosition: jest.fn(),
@@ -309,7 +309,7 @@ describe('KanbanContext Provider', () => {
   });
 
   test('deletes a column successfully', async () => {
-    api.deleteColumn.mockResolvedValueOnce({ success: true });
+    api.deleteColumnInto.mockResolvedValueOnce(true);
     
     await act(async () => {
       render(
@@ -327,16 +327,23 @@ describe('KanbanContext Provider', () => {
       fireEvent.click(screen.getByText('Delete Column'));
     });
     
-    expect(api.deleteColumn).toHaveBeenCalledWith('col1');
+    expect(api.deleteColumnInto.mock.calls).toEqual([['col1', 'col2']]);
+    expect(api.deleteColumn).not.toHaveBeenCalled();
     expect(api.fetchColumns).toHaveBeenCalled();
   });
 
-  test('keeps the column when a task could not be moved out of it', async () => {
-    api.updateTaskColumn.mockRejectedValueOnce(new Error('conflict'));
+  test('keeps the column and its cards when the server refuses to delete it', async () => {
+    api.deleteColumnInto.mockRejectedValueOnce(new Error('conflict'));
     console.error = jest.fn();
     const Probe = () => {
       const context = useKanban();
-      return <button onClick={() => context.deleteColumn('col1').catch(() => {})}>Delete Column</button>;
+      return (
+        <>
+          <button onClick={() => context.deleteColumn('col1').catch(() => {})}>Delete Column</button>
+          <p>{context.columns.map(({ id }) => id).join(' ')}</p>
+          <p>{context.tasks.map(({ id, columnId }) => `${id}:${columnId}`).join(' ')}</p>
+        </>
+      );
     };
 
     await act(async () => {
@@ -352,8 +359,30 @@ describe('KanbanContext Provider', () => {
       fireEvent.click(screen.getByText('Delete Column'));
     });
 
-    expect(api.updateTaskColumn).toHaveBeenCalled();
-    expect(api.deleteColumn).not.toHaveBeenCalled();
+    expect(api.deleteColumnInto).toHaveBeenCalled();
+    expect(screen.getByText('col1 col2 col3')).toBeInTheDocument();
+    expect(screen.getByText('1:col1 2:col1 3:col2')).toBeInTheDocument();
+  });
+
+  test('deletes the last column with its cards, since no column is left to take them', async () => {
+    api.fetchColumns.mockResolvedValue([mockColumns[0]]);
+    api.deleteColumn.mockResolvedValueOnce(true);
+
+    await act(async () => {
+      render(
+        <KanbanProvider>
+          <TestComponent />
+        </KanbanProvider>
+      );
+    });
+    await waitFor(() => expect(screen.queryByText('Loading...')).not.toBeInTheDocument());
+
+    await act(async () => {
+      fireEvent.click(screen.getByText('Delete Column'));
+    });
+
+    expect(api.deleteColumn).toHaveBeenCalledWith('col1');
+    expect(api.deleteColumnInto).not.toHaveBeenCalled();
   });
 
   test('deletes a row successfully', async () => {
@@ -1453,6 +1482,7 @@ describe('KanbanContext Provider', () => {
       });
 
       expect(api.deleteColumn).not.toHaveBeenCalled();
+      expect(api.deleteColumnInto).not.toHaveBeenCalled();
       expect(api.deleteRow).not.toHaveBeenCalled();
     });
 

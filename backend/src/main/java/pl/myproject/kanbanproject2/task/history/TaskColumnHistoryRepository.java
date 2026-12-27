@@ -21,6 +21,16 @@ public interface TaskColumnHistoryRepository extends JpaRepository<TaskColumnHis
     @Query("SELECT COALESCE(MAX(h.historyOrder) + 1, 0) FROM TaskColumnHistory h WHERE h.task = :task")
     int nextHistoryOrder(@Param("task") Task task);
 
+    @Query("SELECT h.task.id AS taskId, MAX(h.historyOrder) + 1 AS historyOrder FROM TaskColumnHistory h "
+            + "WHERE h.task IN :tasks GROUP BY h.task.id")
+    List<NextHistoryOrder> nextHistoryOrders(@Param("tasks") Collection<Task> tasks);
+
+    interface NextHistoryOrder {
+        Integer getTaskId();
+
+        Integer getHistoryOrder();
+    }
+
     @Modifying
     @Query("DELETE FROM TaskColumnHistory h WHERE h.task IN (SELECT task FROM Task task WHERE task.board = :board)")
     int deleteAllOn(@Param("board") Board board);

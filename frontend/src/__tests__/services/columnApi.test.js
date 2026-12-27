@@ -1,4 +1,4 @@
-import { addColumn, deleteColumn, fetchColumns, updateColumnName, updateColumnPosition, updateColumnWipLimit } from '../../services/columnApi';
+import { addColumn, deleteColumn, deleteColumnInto, fetchColumns, updateColumnName, updateColumnPosition, updateColumnWipLimit } from '../../services/columnApi';
 
 global.fetch = jest.fn();
 
@@ -144,6 +144,20 @@ test('deleteColumn should handle 404 responses', async () => {
     method: 'DELETE'
   });
   expect(result).toBe(true);
+});
+
+test('deleteColumnInto names the column that takes the cards', async () => {
+  fetch.mockResolvedValueOnce({ ok: true });
+
+  await expect(deleteColumnInto('col1', 'col2')).resolves.toBe(true);
+
+  expect(fetch).toHaveBeenCalledWith('/api/columns/col1/into/col2', { method: 'DELETE' });
+});
+
+test('deleteColumnInto does not take a 404 for success, since the cards may still be there', async () => {
+  fetch.mockResolvedValueOnce({ ok: false, status: 404 });
+
+  await expect(deleteColumnInto('col1', 'col2')).rejects.toMatchObject({ status: 404 });
 });
 
 test('deleteColumn should throw on error responses other than 404', async () => {
