@@ -389,10 +389,15 @@ route is written to avoid. Four things about the row are load-bearing:
   history rows: nothing cascades to them, and an invitation whose board is gone renders as a board
   with no name on the invitee's own screen.
 
+**One card and a whole column are deleted by the same code.** `deleteTask` and
+`ColumnService.deleteColumn` both end in `TaskService.deleteTasks`, which clears what hangs off the
+cards in one pass, so a card more costs its own feed entry and nothing else.
+`ColumnDeletionDatabaseTest` holds it to that.
+
 **What hangs off a task is not on that by-hand list; its owner removes it (`BoardTasksDeleting`).**
 `deleteBoard` publishes the event inside its own transaction just before the tasks go, and each
 feature that keeps rows against a task listens with a plain synchronous `@EventListener` beside the
-`deleteAllFor(Task)` that `TaskService.deleteTask` already calls. It is an event because the call
+`deleteAllFor` that `TaskService.deleteTasks` already calls. It is an event because the call
 would be a cycle: every feature service depends on `BoardService` for its access checks. The
 by-hand list is how `task_attachments` got missed. Any board with a single file on a single card
 answered its owner `500` on `fk_task_attachments_task`, reproduced on the compose stack before the
@@ -517,9 +522,10 @@ keeping them from drifting.
 Four details carry it:
 
 - **`task_id` is nullable and the title is a copy on the row.** The entry saying a task was deleted
-  is the one entry that has to outlive its subject, so `TaskService.deleteTask` writes the entry,
-  then calls `TaskActivityRecorder.detachFrom` before deleting — nothing cascades, deliberately, for
-  the same reason attachment blobs are removed by a service call rather than a foreign key.
+  is the one entry that has to outlive its subject, so `TaskService.deleteTasks`
+  detaches the older entries (`TaskActivityRecorder.detachFrom`) and writes the new one without a
+  `task_id`, both before deleting — nothing cascades, deliberately, for the same reason attachment
+  blobs are removed by a service call rather than a foreign key.
   `actor_id`/`actor_name` are the same pattern applied to accounts, and `task_column_history.column_name`
   was the precedent for both: an event log records what was true when it happened. `V17` gave
   `task_column_history.column_id` the same treatment from the other side: it was `not null` with no
@@ -738,7 +744,7 @@ Four decisions carry the feature:
   emptied the pool for every other request (`BlobTransferTransactionDatabaseTest`). Both orders leave the same failure
   available — an orphaned blob, invisible and costing a fraction of a cent — and rule out the other
   one, a row whose bytes are gone, which is an attachment that fails every time somebody clicks it.
-  `TaskService.deleteTask` calls `TaskAttachmentService.deleteAllFor` rather than relying on a
+  `TaskService.deleteTasks` calls `TaskAttachmentService.deleteAllFor` rather than relying on a
   cascade, because a foreign-key cascade takes the rows and leaves every blob behind with nothing
   left that knows its name.
 - **The orphans that ordering allows are swept, nightly.** `OrphanedBlobSweep` (03:45) lists the
@@ -868,7 +874,7 @@ from parts the repo already had, and each part keeps its original rule:
   moderating it. Both refusals are `403 NOT_COMMENT_AUTHOR`, because the caller can already see the
   comment. Authorship compares ids, not instances (the `Board.isVisibleTo` trap).
   `WriteAccessCoverageTest` lists the three writes.
-- **Nothing cascades.** `TaskService.deleteTask` calls `TaskCommentService.deleteAllFor`.
+- **Nothing cascades.** `TaskService.deleteTasks` calls `TaskCommentService.deleteAllFor`.
   `deleteBoard` reaches the comments through the `BoardTasksDeleting` listener; see the tenancy
   section. `author_id` is `ON DELETE SET NULL`, so the thread outlives an account and the client
   shows "former member".

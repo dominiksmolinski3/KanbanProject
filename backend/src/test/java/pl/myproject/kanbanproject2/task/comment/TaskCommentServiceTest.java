@@ -302,9 +302,9 @@ class TaskCommentServiceTest {
         @DisplayName("the whole thread goes with its card")
         void cascadeForTheCard() {
             var thread = List.of(comment(task, 1L, member), comment(task, 2L, owner));
-            when(comments.findByTask(task)).thenReturn(thread);
+            when(comments.findByTaskIn(List.of(task))).thenReturn(thread);
 
-            service.deleteAllFor(task);
+            service.deleteAllFor(List.of(task));
 
             verify(comments).deleteAll(thread);
         }
@@ -335,9 +335,9 @@ class TaskCommentServiceTest {
         @Test
         @DisplayName("a card with no thread deletes nothing")
         void emptyCascade() {
-            when(comments.findByTask(task)).thenReturn(List.of());
+            when(comments.findByTaskIn(List.of(task))).thenReturn(List.of());
 
-            service.deleteAllFor(task);
+            service.deleteAllFor(List.of(task));
 
             verify(comments, never()).deleteAll(any());
         }

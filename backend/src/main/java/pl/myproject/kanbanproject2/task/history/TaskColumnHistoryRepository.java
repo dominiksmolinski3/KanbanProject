@@ -11,6 +11,7 @@ import pl.myproject.kanbanproject2.layout.column.BoardColumn;
 import pl.myproject.kanbanproject2.task.Task;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 
 @Repository
@@ -24,7 +25,13 @@ public interface TaskColumnHistoryRepository extends JpaRepository<TaskColumnHis
     @Query("DELETE FROM TaskColumnHistory h WHERE h.task IN (SELECT task FROM Task task WHERE task.board = :board)")
     int deleteAllOn(@Param("board") Board board);
 
-    List<TaskColumnHistory> findByColumn(BoardColumn column);
+    @Modifying(flushAutomatically = true)
+    @Query("DELETE FROM TaskColumnHistory h WHERE h.task IN :tasks")
+    int deleteAllOf(@Param("tasks") Collection<Task> tasks);
+
+    @Modifying(flushAutomatically = true)
+    @Query("UPDATE TaskColumnHistory h SET h.column = null WHERE h.column = :column")
+    int detachFromColumn(@Param("column") BoardColumn column);
 
     @EntityGraph(attributePaths = {"task", "task.column", "column"})
     @Query("SELECT h FROM TaskColumnHistory h WHERE h.task.board = :board AND h.changedAt < :before "

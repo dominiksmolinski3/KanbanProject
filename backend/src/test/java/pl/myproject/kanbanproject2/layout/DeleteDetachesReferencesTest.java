@@ -21,7 +21,6 @@ import pl.myproject.kanbanproject2.layout.row.RowService;
 import pl.myproject.kanbanproject2.task.Task;
 import pl.myproject.kanbanproject2.task.TaskRepository;
 import pl.myproject.kanbanproject2.task.TaskService;
-import pl.myproject.kanbanproject2.task.history.TaskColumnHistory;
 import pl.myproject.kanbanproject2.task.history.TaskColumnHistoryRepository;
 import pl.myproject.kanbanproject2.user.User;
 import pl.myproject.kanbanproject2.user.UserMapper;
@@ -107,7 +106,7 @@ class DeleteDetachesReferencesTest {
                         TENANT.boardService(), mock(BoardEventPublisher.class), historyRepository);
 
         @Test
-        @DisplayName("removes each task through the path that clears its history rows")
+        @DisplayName("removes its tasks through the path that clears their history rows")
         void deletesTasksThroughTaskService() {
             BoardColumn column = new BoardColumn();
             column.setId(2);
@@ -117,18 +116,17 @@ class DeleteDetachesReferencesTest {
             task.setBoard(BOARD);
             column.setTasks(new ArrayList<>(List.of(task)));
             when(columnRepository.findById(2)).thenReturn(Optional.of(column));
-            when(historyRepository.findByColumn(column)).thenReturn(List.of());
 
             columnService.deleteColumn(CALLER, 2);
 
             InOrder order = inOrder(taskService, columnRepository);
-            order.verify(taskService).deleteTask(CALLER, 7);
+            order.verify(taskService).deleteTasks(CALLER, BOARD, List.of(task));
             order.verify(columnRepository).delete(column);
         }
 
         @Test
         @DisplayName("lets go of every task before deleting any, so no flush can bring one back")
-        void emptiesTheCollectionBeforeTheLoop() {
+        void emptiesTheCollectionBeforeTheDeletes() {
             BoardColumn column = new BoardColumn();
             column.setId(4);
             column.setBoard(BOARD);
@@ -140,18 +138,16 @@ class DeleteDetachesReferencesTest {
             second.setBoard(BOARD);
             column.setTasks(new ArrayList<>(List.of(first, second)));
             when(columnRepository.findById(4)).thenReturn(Optional.of(column));
-            when(historyRepository.findByColumn(column)).thenReturn(List.of());
             var heldDuringDeletes = new ArrayList<Integer>();
             org.mockito.Mockito.doAnswer(call -> {
                 heldDuringDeletes.add(column.getTasks().size());
                 return null;
-            }).when(taskService).deleteTask(org.mockito.ArgumentMatchers.eq(CALLER), org.mockito.ArgumentMatchers.anyInt());
+            }).when(taskService).deleteTasks(any(), any(), any());
 
             columnService.deleteColumn(CALLER, 4);
 
-            assertThat(heldDuringDeletes).containsExactly(0, 0);
-            verify(taskService).deleteTask(CALLER, 8);
-            verify(taskService).deleteTask(CALLER, 9);
+            assertThat(heldDuringDeletes).containsExactly(0);
+            verify(taskService).deleteTasks(CALLER, BOARD, List.of(first, second));
         }
 
         @Test
@@ -165,13 +161,12 @@ class DeleteDetachesReferencesTest {
             card.setBoard(BOARD);
             column.setTasks(new ArrayList<>(List.of(card)));
             when(columnRepository.findById(5)).thenReturn(Optional.of(column));
-            when(historyRepository.findByColumn(column)).thenReturn(List.of());
 
             columnService.deleteColumn(CALLER, 5);
 
             InOrder order = Mockito.inOrder(columnRepository, taskService);
             order.verify(columnRepository).lockForDelete(5);
-            order.verify(taskService).deleteTask(CALLER, 11);
+            order.verify(taskService).deleteTasks(CALLER, BOARD, List.of(card));
             order.verify(columnRepository).delete(column);
         }
 
@@ -193,15 +188,10 @@ class DeleteDetachesReferencesTest {
             column.setTasks(new ArrayList<>());
             when(columnRepository.findById(2)).thenReturn(Optional.of(column));
 
-            TaskColumnHistory strandedEntry = new TaskColumnHistory();
-            strandedEntry.setColumn(column);
-            when(historyRepository.findByColumn(column)).thenReturn(List.of(strandedEntry));
-
             columnService.deleteColumn(CALLER, 2);
 
-            assertThat(strandedEntry.getColumn()).isNull();
             InOrder order = inOrder(historyRepository, columnRepository);
-            order.verify(historyRepository).saveAll(List.of(strandedEntry));
+            order.verify(historyRepository).detachFromColumn(column);
             order.verify(columnRepository).delete(column);
         }
 
@@ -218,7 +208,6 @@ class DeleteDetachesReferencesTest {
             board.setFlowStartColumn(other);
             board.setFlowDoneColumn(column);
             when(columnRepository.findById(3)).thenReturn(Optional.of(column));
-            when(historyRepository.findByColumn(column)).thenReturn(List.of());
 
             columnService.deleteColumn(CALLER, 3);
 

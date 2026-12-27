@@ -147,25 +147,30 @@ public class TaskService {
     public void deleteTask(User caller, Integer id) {
         var task = findTask(caller, id);
         boardService.requireWritable(caller, task.getBoard());
+        deleteTasks(caller, task.getBoard(), List.of(task));
+    }
 
-        activityRecorder.deleted(caller, task);
-        activityRecorder.detachFrom(task);
-
-        taskColumnHistoryRepository.deleteAll(taskColumnHistoryRepository.findByTaskOrderByChangedAtDesc(task));
-
-        attachmentService.deleteAllFor(task);
-        commentService.deleteAllFor(task);
-
-        if (task.getChildTasks() != null && !task.getChildTasks().isEmpty()) {
-            for (Task child : task.getChildTasks()) {
-                child.setParentTask(null);
-                taskRepository.save(child);
-            }
-            task.getChildTasks().clear();
+    public void deleteTasks(User caller, Board board, List<Task> tasks) {
+        boardService.requireWritable(caller, board);
+        if (tasks.isEmpty()) {
+            return;
         }
 
-        taskRepository.delete(task);
-        boardEvents.tasksChanged(task.getBoard());
+        tasks.forEach(task -> task.getSubTasks().clear());
+
+        activityRecorder.detachFrom(tasks);
+        activityRecorder.deleted(caller, tasks);
+
+        taskColumnHistoryRepository.deleteAllOf(tasks);
+        attachmentService.deleteAllFor(tasks);
+        commentService.deleteAllFor(tasks);
+
+        taskRepository.findByParentTaskIn(tasks).forEach(child -> child.setParentTask(null));
+        // Written before the deletes are queued: a card deleted with its parent would otherwise still point at it.
+        taskRepository.flush();
+
+        taskRepository.deleteAll(tasks);
+        boardEvents.tasksChanged(board);
     }
 
     public TaskDto getTaskById(User caller, Integer id) {

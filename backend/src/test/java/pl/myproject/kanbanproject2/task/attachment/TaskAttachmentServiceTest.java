@@ -570,9 +570,9 @@ class TaskAttachmentServiceTest {
         @Test
         @DisplayName("every row goes, and so does every blob")
         void removesEverything() {
-            when(attachments.findByTask(task)).thenReturn(List.of(stored(task, 1L), stored(task, 2L)));
+            when(attachments.findByTaskIn(List.of(task))).thenReturn(List.of(stored(task, 1L), stored(task, 2L)));
 
-            service.deleteAllFor(task);
+            service.deleteAllFor(List.of(task));
 
             verify(attachments).deleteAll(any());
             verify(blobStore).remove("tasks/42/blob-1");
@@ -582,9 +582,9 @@ class TaskAttachmentServiceTest {
         @Test
         @DisplayName("a task with no attachments touches nothing")
         void doesNothingWhenThereAreNone() {
-            when(attachments.findByTask(task)).thenReturn(List.of());
+            when(attachments.findByTaskIn(List.of(task))).thenReturn(List.of());
 
-            service.deleteAllFor(task);
+            service.deleteAllFor(List.of(task));
 
             verify(attachments, never()).deleteAll(any());
             verify(blobStore, never()).remove(anyString());

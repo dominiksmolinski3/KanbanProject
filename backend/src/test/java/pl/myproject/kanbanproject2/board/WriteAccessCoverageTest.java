@@ -19,6 +19,7 @@ class WriteAccessCoverageTest {
             "task/TaskService.java", List.of(
                     "public TaskDto addTask(",
                     "public void deleteTask(",
+                    "public void deleteTasks(",
                     "public TaskDto patchTask(",
                     "public TaskDto assignUserToTask(",
                     "public TaskDto removeUserFromTask(",

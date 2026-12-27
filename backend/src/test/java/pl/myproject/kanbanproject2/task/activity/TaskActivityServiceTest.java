@@ -133,16 +133,23 @@ class TaskActivityServiceTest {
         }
 
         @Test
-        @DisplayName("deleting detaches the entries instead of deleting them")
-        void deletingDetaches() {
-            var entry = new TaskActivity(board, task, caller, TaskActivityType.CREATED, null);
-            when(repository.findByTask(task)).thenReturn(List.of(entry));
+        @DisplayName("a deletion names the task but does not point at it, since the row is about to go")
+        void aDeletionDoesNotPointAtTheTask() {
+            recorder.deleted(caller, List.of(task));
 
-            recorder.detachFrom(task);
-
+            var entry = captureSaved();
+            assertThat(entry.getType()).isEqualTo(TaskActivityType.DELETED);
             assertThat(entry.getTask()).isNull();
             assertThat(entry.getTaskTitle()).isEqualTo("Ship the release");
-            verify(repository).saveAll(List.of(entry));
+            assertThat(entry.getActor()).isSameAs(caller);
+        }
+
+        @Test
+        @DisplayName("deleting a task with no board records nothing")
+        void deletingABoardlessTaskIsIgnored() {
+            recorder.deleted(caller, List.of(new Task()));
+
+            verify(repository, never()).save(any());
         }
     }
 

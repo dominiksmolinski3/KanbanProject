@@ -8,7 +8,6 @@ import pl.myproject.kanbanproject2.board.BoardService;
 import pl.myproject.kanbanproject2.board.event.BoardEventPublisher;
 import pl.myproject.kanbanproject2.exception.ExceptionIdentifier;
 import pl.myproject.kanbanproject2.exception.GlobalException;
-import pl.myproject.kanbanproject2.task.Task;
 import pl.myproject.kanbanproject2.task.TaskService;
 import pl.myproject.kanbanproject2.task.history.TaskColumnHistoryRepository;
 import pl.myproject.kanbanproject2.user.User;
@@ -83,18 +82,14 @@ public class ColumnService {
         // Locked before tasks is first read: a card moved or created in it concurrently then waits and finds the column gone.
         columnRepository.lockForDelete(id);
 
-        // Clear before the loop: BoardColumn.tasks cascades ALL, so a mid-loop flush would re-persist tasks already deleted.
+        // Cleared before the deletes: BoardColumn.tasks cascades ALL, so a flush would re-persist tasks already deleted.
         if (column.getTasks() != null) {
             var tasks = List.copyOf(column.getTasks());
             column.getTasks().clear();
-            for (Task task : tasks) {
-                taskService.deleteTask(caller, task.getId());
-            }
+            taskService.deleteTasks(caller, column.getBoard(), tasks);
         }
 
-        var strandedHistory = taskColumnHistoryRepository.findByColumn(column);
-        strandedHistory.forEach(entry -> entry.setColumn(null));
-        taskColumnHistoryRepository.saveAll(strandedHistory);
+        taskColumnHistoryRepository.detachFromColumn(column);
 
         column.getBoard().forgetFlowColumn(column);
 

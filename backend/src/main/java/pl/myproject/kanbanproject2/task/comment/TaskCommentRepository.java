@@ -15,7 +15,5 @@ public interface TaskCommentRepository extends JpaRepository<TaskComment, Long> 
     @EntityGraph(attributePaths = "author")
     Page<TaskComment> findByTaskOrderByCreatedAtDescIdDesc(Task task, Pageable pageable);
 
-    List<TaskComment> findByTask(Task task);
-
     List<TaskComment> findByTaskIn(List<Task> tasks);
 }

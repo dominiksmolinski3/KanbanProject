@@ -23,6 +23,8 @@ class BoardEventCoverageTest {
             "task/subtask/SubTaskService.java",
             Pattern.compile("subTaskMapper\\.toDto\\(\\s*subTaskRepository\\.save\\("));
 
+    private static final Pattern DELETE = Pattern.compile("Repository\\.delete(All)?\\(");
+
     @Test
     @DisplayName("no service maps a saved entity without announcing the board it belongs to")
     void everySaveAndMapGoesThroughTheHelper() throws IOException {
@@ -63,10 +65,10 @@ class BoardEventCoverageTest {
 
         for (String file : deleting) {
             String body = read(file);
-            int delete = body.indexOf("Repository.delete(");
+            var delete = DELETE.matcher(body);
 
-            assertThat(delete).as("%s no longer deletes anything; this check has gone stale", file).isPositive();
-            assertThat(body.substring(delete, Math.min(body.length(), delete + 400)))
+            assertThat(delete.find()).as("%s no longer deletes anything; this check has gone stale", file).isTrue();
+            assertThat(body.substring(delete.start(), Math.min(body.length(), delete.start() + 400)))
                     .as("%s removes a row without telling the board's other viewers", file)
                     .contains("boardEvents.");
         }
