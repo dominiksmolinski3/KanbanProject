@@ -400,6 +400,8 @@ transaction. It is a route of its own rather than a parameter on the plain delet
 that predates it would ignore the parameter and delete the cards. For the same reason
 `deleteColumnInto` treats a `404` as a failure, where `deleteColumn` takes it as already done. Both
 columns are locked in id order, so two columns deleted into each other do not deadlock.
+`DELETE /api/rows/{id}/into/{targetId}` does the same for a swimlane. A swimlane move leaves no
+history and no feed entry, so there it is one `UPDATE`, and it raises the version of each card.
 
 **What hangs off a task is not on that by-hand list; its owner removes it (`BoardTasksDeleting`).**
 `deleteBoard` publishes the event inside its own transaction just before the tasks go, and each

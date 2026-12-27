@@ -269,6 +269,7 @@ class TenantIsolationTest {
 
             expect(ExceptionIdentifier.ROW_NOT_FOUND, () -> rowService.getRowById(me, 9));
             expect(ExceptionIdentifier.ROW_NOT_FOUND, () -> rowService.deleteRow(me, 9));
+            expect(ExceptionIdentifier.ROW_NOT_FOUND, () -> rowService.deleteRowInto(me, 9, 10));
             expect(ExceptionIdentifier.ROW_NOT_FOUND, () -> rowService.updateRowPosition(me, 9, 1));
 
             verify(rowRepository, never()).delete(any());

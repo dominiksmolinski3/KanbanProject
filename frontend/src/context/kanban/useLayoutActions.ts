@@ -6,6 +6,7 @@ import {
   deleteColumn,
   deleteColumnInto,
   deleteRow,
+  deleteRowInto,
   fetchColumns,
   fetchRows,
   reorderColumns,
@@ -181,55 +182,24 @@ export function useLayoutActions({
       const rowToDelete = rows.find(row => row.id === rowId);
       const rowName = rowToDelete ? rowToDelete.name : t('taskDetails.unknownRow');
 
-      const isLastRow = rows.length === 1;
-      const tasksToUpdate = tasks.filter(task => task.rowId === rowId);
-      let moveFailed = false;
+      const alternativeRow = rows.find(row => row.id !== rowId);
 
-      if (!isLastRow) {
-        const remainingRows = rows.filter(row => row.id !== rowId);
-        const targetRowId = remainingRows[0].id;
-
-        for (const task of tasksToUpdate) {
-          try {
-            await updateTaskRow(task.id, targetRowId);
-          } catch (moveErr) {
-            moveFailed = true;
-            console.error('Could not move a task out of the row being deleted:', moveErr);
-          }
-        }
-
+      if (alternativeRow) {
+        await deleteRowInto(rowId, alternativeRow.id);
+      } else {
         await deleteRow(rowId);
-        setRows(rows.filter(row => row.id !== rowId));
-        const updatedTasks = tasks.map(task =>
-          task.rowId === rowId ? { ...task, rowId: targetRowId } : task
-        );
-        setTasks(updatedTasks);
       }
-      else {
-        for (const task of tasksToUpdate) {
-          try {
-            await updateTaskRow(task.id, null);
-          } catch (updateErr) {
-            moveFailed = true;
-            console.error('Error updating task row to null:', updateErr);
-          }
-        }
 
-        await deleteRow(rowId);
-        setRows([]);
-        const updatedTasks = tasks.map(task =>
-          task.rowId === rowId ? { ...task, rowId: null } : task
-        );
-        setTasks(updatedTasks);
-      }
+      setRows(rows.filter(row => row.id !== rowId));
+      setTasks(tasks.map(task =>
+        task.rowId === rowId ? { ...task, rowId: alternativeRow?.id ?? null } : task
+      ));
       await refreshBoard();
 
-      if (moveFailed) {
-        toast.warning(t('notifications.rowDeletedCardsNotMoved', { name: rowName }));
-      } else if (isLastRow) {
-        toast.info(t('notifications.lastRowDeleted', { name: rowName }));
-      } else {
+      if (alternativeRow) {
         toast.success(t('notifications.rowDeleted', { name: rowName }));
+      } else {
+        toast.info(t('notifications.lastRowDeleted', { name: rowName }));
       }
     } catch (err) {
       console.error('Error deleting row:', err);

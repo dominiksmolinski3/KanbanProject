@@ -20,6 +20,23 @@ describe('Row Management', () => {
     cy.contains('.grid-row-header', 'Delete Me Row').should('not.exist');
   });
 
+  it('moves the cards to a remaining row when a row is deleted', () => {
+    cy.openBoard({
+      columns: ['Column'],
+      rows: ['Staying Row', 'Leaving Row'],
+      tasks: ['Already There', { title: 'Moves First', row: 'Leaving Row' }, { title: 'Moves Second', row: 'Leaving Row' }],
+    });
+
+    cy.contains('.grid-row-header', 'Leaving Row').find('.delete-row-btn').click();
+    cy.get('.confirm-button').click();
+    cy.get('.Toastify__toast--success').should('be.visible');
+    cy.reload();
+
+    cy.contains('.grid-row-header', 'Leaving Row').should('not.exist');
+    ['Already There', 'Moves First', 'Moves Second']
+      .forEach((title) => cy.contains('tr', 'Staying Row').contains('.task', title).should('exist'));
+  });
+
   it('allows editing row name', () => {
     cy.openBoard({ rows: [{ name: 'Edit Row Test', wipLimit: 3 }] });
     cy.contains('tr', 'Edit Row Test')

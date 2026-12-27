@@ -163,7 +163,9 @@ class LayoutServiceWritabilityTest {
         @DisplayName("a viewer cannot delete a swimlane")
         void cannotDelete() {
             row(1);
+            row(2);
             expectReadOnly(() -> service.deleteRow(caller, 1));
+            expectReadOnly(() -> service.deleteRowInto(caller, 1, 2));
             verify(repository, never()).delete(any());
         }
 

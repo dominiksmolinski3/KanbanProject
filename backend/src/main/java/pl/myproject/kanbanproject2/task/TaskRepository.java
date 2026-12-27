@@ -28,6 +28,10 @@ public interface TaskRepository extends JpaRepository<Task, Integer> {
     @Query("update Task t set t.row = null where t.row = :row")
     int detachFromRow(@Param("row") Row row);
 
+    @Modifying
+    @Query("update versioned Task t set t.row = :target where t.row = :row")
+    int moveToRow(@Param("row") Row row, @Param("target") Row target);
+
     @EntityGraph(attributePaths = {"board", "column", "row", "parentTask"})
     List<Task> findByBoardOrderByIdAsc(Board board);
 

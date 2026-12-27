@@ -42,6 +42,7 @@ class WriteAccessCoverageTest {
                     "public RowDto createRow(",
                     "public RowDto patchRow(",
                     "public void deleteRow(",
+                    "public void deleteRowInto(",
                     "public RowDto updateRowPosition(",
                     "public List<RowDto> reorderRows("),
             "task/subtask/SubTaskService.java", List.of(

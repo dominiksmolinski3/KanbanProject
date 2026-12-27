@@ -1,4 +1,4 @@
-import { addRow, deleteRow, fetchRows, updateRowName, updateRowPosition, updateRowWipLimit } from '../../services/rowApi';
+import { addRow, deleteRow, deleteRowInto, fetchRows, updateRowName, updateRowPosition, updateRowWipLimit } from '../../services/rowApi';
 
 global.fetch = jest.fn();
 
@@ -142,6 +142,20 @@ test('fetchRows should throw after all retries fail', async () => {
   
     await expect(fetchRows(2)).rejects.toMatchObject({ status: 500 });
     expect(fetch).toHaveBeenCalledTimes(2);
+});
+
+test('deleteRowInto names the swimlane that takes the cards', async () => {
+  fetch.mockResolvedValueOnce({ ok: true });
+
+  await expect(deleteRowInto('row1', 'row2')).resolves.toBe(true);
+
+  expect(fetch).toHaveBeenCalledWith('/api/rows/row1/into/row2', { method: 'DELETE' });
+});
+
+test('deleteRowInto does not take a 404 for success, since the cards may still be there', async () => {
+  fetch.mockResolvedValueOnce({ ok: false, status: 404 });
+
+  await expect(deleteRowInto('row1', 'row2')).rejects.toMatchObject({ status: 404 });
 });
 
 test('deleteRow should handle 404 responses', async () => {
