@@ -1,9 +1,12 @@
 import { useEffect, useState } from 'react';
 import { getUserAvatar } from '../services/api';
+import { withRetries } from '../services/http';
 import type { Id } from '../types/api';
 
 // One request per account per session, however many cards it is on; the object URLs live as long as the page.
 const cache = new Map<string, Promise<string | null>>();
+
+const LOAD_ATTEMPTS = 3;
 
 export function clearAvatarCache() {
   for (const pending of cache.values()) {
@@ -16,11 +19,13 @@ export function clearAvatarCache() {
 
 function load(userId: Id): Promise<string | null> {
   const key = String(userId);
-  let pending = cache.get(key);
-  if (!pending) {
-    pending = getUserAvatar(userId).catch(() => null);
-    cache.set(key, pending);
-  }
+  const known = cache.get(key);
+  if (known) return known;
+  const pending = withRetries(() => getUserAvatar(userId), LOAD_ATTEMPTS).catch(() => {
+    if (cache.get(key) === pending) cache.delete(key);
+    return null;
+  });
+  cache.set(key, pending);
   return pending;
 }
 

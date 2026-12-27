@@ -21,10 +21,12 @@ import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.time.Clock;
+import java.time.Duration;
 import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.IntConsumer;
 
@@ -37,6 +39,8 @@ public class AvatarService {
 
     static final long MAX_AVATAR_SIZE = 1024 * 1024;
 
+    private static final Duration READ_WAIT = Duration.ofSeconds(5);
+
     private static final Set<String> ALLOWED_AVATAR_TYPES =
             Set.of("image/png", "image/jpeg", "image/webp", "image/gif");
 
@@ -44,23 +48,26 @@ public class AvatarService {
     private final BlobStore blobStore;
     private final TransactionOperations transactions;
     private final Clock clock;
+    private final Duration readWait;
 
     private final Semaphore transferPermits;
 
     @Autowired
     public AvatarService(UserRepository userRepository, BlobStore blobStore,
                          BlobStorageProperties storageProperties, TransactionOperations transactions) {
-        this(userRepository, blobStore, storageProperties, transactions, Clock.systemUTC());
+        this(userRepository, blobStore, storageProperties, transactions, Clock.systemUTC(), READ_WAIT);
     }
 
     AvatarService(UserRepository userRepository, BlobStore blobStore,
-                 BlobStorageProperties storageProperties, TransactionOperations transactions, Clock clock) {
+                 BlobStorageProperties storageProperties, TransactionOperations transactions, Clock clock,
+                 Duration readWait) {
         this.userRepository = userRepository;
         this.blobStore = blobStore;
         this.transactions = transactions;
         this.clock = clock;
+        this.readWait = readWait;
         this.transferPermits = new Semaphore(Math.max(1,
-                storageProperties.maxConcurrentTransfers() / Math.max(1, storageProperties.replicaCountHint())));
+                storageProperties.maxConcurrentTransfers() / Math.max(1, storageProperties.replicaCountHint())), true);
     }
 
     // No transaction spans the transfer: a slow store would hold a database connection for every file in flight.
@@ -108,21 +115,22 @@ public class AvatarService {
         }
     }
 
-    @Transactional(Transactional.TxType.NOT_SUPPORTED)
-    public AvatarContent content(Integer userId) {
-        var user = transactions.execute(status -> findUser(userId));
+    public StoredAvatar find(Integer userId) {
+        var user = findUser(userId);
         if (user.getAvatarBlobName() == null) {
             throw new GlobalException(ExceptionIdentifier.AVATAR_NOT_FOUND);
         }
+        return new StoredAvatar(user.getAvatarBlobName(), user.getAvatarContentType(), user.getAvatarSizeBytes());
+    }
 
-        if (!transferPermits.tryAcquire()) {
-            throw new GlobalException(ExceptionIdentifier.ATTACHMENT_TRANSFER_BUSY);
-        }
+    @Transactional(Transactional.TxType.NOT_SUPPORTED)
+    public AvatarContent open(StoredAvatar avatar) {
+        awaitReadPermit();
         boolean handedOff = false;
         try {
-            InputStream stream = blobStore.read(user.getAvatarBlobName());
+            InputStream stream = blobStore.read(avatar.blobName());
             AvatarContent content = new AvatarContent(releasingOnClose(stream),
-                    user.getAvatarContentType(), user.getAvatarSizeBytes());
+                    avatar.contentType(), avatar.sizeBytes());
             handedOff = true;
             return content;
         } catch (BlobStoreException e) {
@@ -132,6 +140,17 @@ public class AvatarService {
                 transferPermits.release();
             }
         }
+    }
+
+    private void awaitReadPermit() {
+        try {
+            if (transferPermits.tryAcquire(readWait.toMillis(), TimeUnit.MILLISECONDS)) {
+                return;
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+        throw new GlobalException(ExceptionIdentifier.ATTACHMENT_TRANSFER_BUSY);
     }
 
     private InputStream releasingOnClose(InputStream in) {

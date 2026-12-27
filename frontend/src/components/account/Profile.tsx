@@ -34,7 +34,7 @@ export default function Profile({ user }: { user: User }) {
     await run(async () => {
       await uploadUserAvatar(user.id, file);
       clearAvatarCache();
-      setPreview(await getUserAvatar(user.id));
+      setPreview(await getUserAvatar(user.id).catch(() => null));
       toast.success(t('usersManagement.messages.avatarUpdated'));
     });
   };

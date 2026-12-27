@@ -21,11 +21,14 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -71,8 +74,16 @@ class AvatarServiceTest {
     }
 
     private AvatarService serviceWith(BlobStorageProperties storageProperties) {
+        return serviceWith(storageProperties, Duration.ofSeconds(5));
+    }
+
+    private AvatarService serviceWith(BlobStorageProperties storageProperties, Duration readWait) {
         return new AvatarService(users, blobStore, storageProperties, TransactionOperations.withoutTransaction(),
-                Clock.fixed(NOW, ZoneOffset.UTC));
+                Clock.fixed(NOW, ZoneOffset.UTC), readWait);
+    }
+
+    private static StoredAvatar stored(String blobName) {
+        return new StoredAvatar(blobName, "image/png", (long) PNG_MAGIC.length);
     }
 
     private static MultipartFile upload(String name, String type, byte[] content) {
@@ -283,14 +294,25 @@ class AvatarServiceTest {
     class Reading {
 
         @Test
-        @DisplayName("opens the stored blob and labels it with the type and size from the row")
-        void opensTheBlob() {
+        @DisplayName("describes the avatar from the row alone, versioned by the blob it names")
+        void describesTheAvatarWithoutOpeningIt() {
             caller.setAvatarBlobName("avatars/1/blob-1");
             caller.setAvatarContentType("image/png");
             caller.setAvatarSizeBytes((long) PNG_MAGIC.length);
+
+            var avatar = service.find(1);
+
+            assertThat(avatar).isEqualTo(stored("avatars/1/blob-1"));
+            assertThat(avatar.version()).isEqualTo("blob-1");
+            verify(blobStore, never()).read(anyString());
+        }
+
+        @Test
+        @DisplayName("opens the stored blob and labels it with the type and size from the row")
+        void opensTheBlob() {
             when(blobStore.read("avatars/1/blob-1")).thenReturn(new ByteArrayInputStream(PNG_MAGIC));
 
-            var content = service.content(1);
+            var content = service.open(stored("avatars/1/blob-1"));
 
             verify(blobStore).read("avatars/1/blob-1");
             assertThat(content.contentType()).isEqualTo("image/png");
@@ -300,11 +322,9 @@ class AvatarServiceTest {
         @Test
         @DisplayName("hands the stream back open rather than draining it here")
         void doesNotDrainTheStream() throws IOException {
-            caller.setAvatarBlobName("avatars/1/blob-1");
-            caller.setAvatarSizeBytes((long) PNG_MAGIC.length);
             when(blobStore.read("avatars/1/blob-1")).thenReturn(new ByteArrayInputStream(PNG_MAGIC));
 
-            var content = service.content(1);
+            var content = service.open(stored("avatars/1/blob-1"));
 
             assertThat(content.stream().readAllBytes()).isEqualTo(PNG_MAGIC);
         }
@@ -312,7 +332,7 @@ class AvatarServiceTest {
         @Test
         @DisplayName("no avatar set is AVATAR_NOT_FOUND, and storage is never opened")
         void refusesWhenThereIsNoAvatar() {
-            assertThatThrownBy(() -> service.content(1))
+            assertThatThrownBy(() -> service.find(1))
                     .isInstanceOf(GlobalException.class)
                     .extracting(e -> ((GlobalException) e).getIdentifier())
                     .isEqualTo(ExceptionIdentifier.AVATAR_NOT_FOUND);
@@ -323,11 +343,10 @@ class AvatarServiceTest {
         @Test
         @DisplayName("a store that cannot open the blob is a server error, not an empty image")
         void reportsAStoreFailure() {
-            caller.setAvatarBlobName("avatars/1/blob-1");
             when(blobStore.read(anyString()))
                     .thenThrow(new BlobStoreException("gone", new IllegalStateException()));
 
-            assertThatThrownBy(() -> service.content(1))
+            assertThatThrownBy(() -> service.open(stored("avatars/1/blob-1")))
                     .isInstanceOf(GlobalException.class)
                     .extracting(e -> ((GlobalException) e).getIdentifier())
                     .isEqualTo(ExceptionIdentifier.FILE_UPLOAD_FAILED);
@@ -409,6 +428,47 @@ class AvatarServiceTest {
             first.join(5000);
 
             verify(blobStore, times(1)).put(anyString(), anyString(), any(InputStream.class), anyLong());
+        }
+
+        @Test
+        @DisplayName("a read waits for a slot instead of being refused")
+        void aReadWaitsForASlot() throws Exception {
+            var singleSlot = serviceWith(properties(1, 1));
+            when(blobStore.read(anyString())).thenAnswer(call -> new ByteArrayInputStream(PNG_MAGIC));
+
+            var first = singleSlot.open(stored("avatars/1/blob-1"));
+            var second = CompletableFuture.supplyAsync(() -> singleSlot.open(stored("avatars/2/blob-2")));
+            assertThatThrownBy(() -> second.get(100, TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class);
+
+            first.stream().close();
+
+            assertThat(second.get(5, TimeUnit.SECONDS).stream().readAllBytes()).isEqualTo(PNG_MAGIC);
+        }
+
+        @Test
+        @DisplayName("a read that never gets a slot is refused once the wait is up, and storage is not opened for it")
+        void aReadGivesUpAfterTheWait() {
+            var singleSlot = serviceWith(properties(1, 1), Duration.ofMillis(20));
+            when(blobStore.read(anyString())).thenAnswer(call -> new ByteArrayInputStream(PNG_MAGIC));
+            singleSlot.open(stored("avatars/1/blob-1"));
+
+            assertThatThrownBy(() -> singleSlot.open(stored("avatars/2/blob-2")))
+                    .isInstanceOf(GlobalException.class)
+                    .extracting(e -> ((GlobalException) e).getIdentifier())
+                    .isEqualTo(ExceptionIdentifier.ATTACHMENT_TRANSFER_BUSY);
+            verify(blobStore, never()).read("avatars/2/blob-2");
+        }
+
+        @Test
+        @DisplayName("an interrupted read is refused and leaves the thread interrupted")
+        void anInterruptedReadIsRefused() {
+            Thread.currentThread().interrupt();
+
+            assertThatThrownBy(() -> service.open(stored("avatars/1/blob-1")))
+                    .isInstanceOf(GlobalException.class);
+
+            assertThat(Thread.interrupted()).isTrue();
+            verify(blobStore, never()).read(anyString());
         }
 
         @Test

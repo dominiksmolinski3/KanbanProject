@@ -1,3 +1,4 @@
+import { apiError } from './apiError';
 import { deleteChecked, getJson, patchJson, readVoid } from './http';
 import type { Id, User, WipStatus } from '../types/api';
 
@@ -21,17 +22,12 @@ export const uploadUserAvatar = async (userId: Id, file: Blob) => {
 };
 
 export const getUserAvatar = async (userId: Id) => {
-  try {
-    const response = await fetch(`${USERS}/${userId}/avatar`, {
-      headers: {
-        'Accept': 'image/*, application/json',
-        'Cache-Control': 'no-cache'
-      }
-    });
-    return response.ok ? URL.createObjectURL(await response.blob()) : null;
-  } catch {
-    return null;
-  }
+  const response = await fetch(`${USERS}/${userId}/avatar`, {
+    headers: { 'Accept': 'image/*, application/json' }
+  });
+  if (response.status === 404) return null;
+  if (!response.ok) throw await apiError(response);
+  return URL.createObjectURL(await response.blob());
 };
 
 export const getUserWipStatus = (userId: Id) => getJson<WipStatus>(`${USERS}/${userId}/wip-status`);

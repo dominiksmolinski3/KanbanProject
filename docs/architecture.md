@@ -783,7 +783,7 @@ storage*.
 Avatars live in `BlobStore` too — the seam, the quota knobs and the private endpoint
 were already built for task attachments, and an avatar was the other place a `@Lob` was still
 carrying bytes Postgres never queried into. `user/avatar/` holds the feature: `AvatarService`
-(upload, `content`, `delete`) and `UserAvatarController`, at the same route the account-owned
+(`upload`, `find`, `open`, `delete`) and `UserAvatarController`, at the same route the account-owned
 `/users/{id}/avatar` always used — the route did not move, only what backs it. The old `File`
 entity, `FileRepository`, `FileService` and `FileController` (`/api/files`, declared in the
 client's endpoint list and called by nothing — see `ClientRoutesExistTest`) went with it, and `V20`
@@ -820,7 +820,20 @@ accident:
   `app.storage.max-concurrent-transfers` by `app.storage.replica-count-hint` — but kept separate so
   a burst of avatar uploads cannot starve a task attachment transfer or the other way round.
 
-Reading goes through `UserService.requireVisibleUser` before `AvatarService.content` is ever called,
+**A read waits for a transfer slot; an upload does not.** A board opens every assignee's avatar at
+once, so a burst larger than the cap is a normal page load and not an overload, and a refused read
+leaves that person as initials. Reads queue in order for up to five seconds before they answer
+`ATTACHMENT_TRANSFER_BUSY`. An upload is one person's click, and it is still refused at once with a
+message they can act on.
+
+**The browser keeps an avatar but asks before using it again**: `Cache-Control: no-cache, private`,
+with the blob's UUID as the `ETag`. A replacement always writes a new blob, so its name is the
+version, and a match is a 304 answered from the row, with no storage read and no slot taken. The
+visibility check runs before the version check, so somebody removed from the board gets a 404 rather
+than leave to go on showing the picture. The client must not put `Cache-Control: no-cache` on the
+request: Chromium reads it as "skip the cache" and never sends `If-None-Match`.
+
+Reading goes through `UserService.requireVisibleUser` before `AvatarService.find` is ever called,
 the same peer-visibility rule `GET /api/users` is built from — an avatar is readable by anyone who
 shares a board with the account, not only by the account itself, since it renders on their cards too.
 Upload and delete are self-only, checked the same way every other account-mutating route in
