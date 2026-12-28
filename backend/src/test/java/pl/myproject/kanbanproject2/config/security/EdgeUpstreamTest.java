@@ -1,5 +1,6 @@
 package pl.myproject.kanbanproject2.config.security;
 
+import org.apache.coyote.http11.Http11NioProtocol;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -7,11 +8,18 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
+import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 class EdgeUpstreamTest {
     private static final Path TEMPLATE = Path.of("..", "frontend", "nginx", "default.conf.template");
+    private static final Path APP_PROPERTIES = Path.of("src", "main", "resources", "application.properties");
+    private static final Pattern PROXY_PASS = Pattern.compile("(?m)^ *proxy_pass (.*);");
+    private static final Pattern IDLE_TIMEOUT = Pattern.compile("(?m)^ *keepalive_timeout (\\d+)s;");
 
     @Test
     @DisplayName("the edge sends SNI to the API upstream")
@@ -63,6 +71,42 @@ class EdgeUpstreamTest {
     @DisplayName("the name being verified is the host the upstream resolved to")
     void verifiesTheNameItResolved() throws IOException {
         assertThat(directives()).contains("proxy_ssl_name $proxy_host;");
+    }
+
+    @Test
+    @DisplayName("every proxied path goes through the upstream group, so connections to the API are reused")
+    void reusesConnections() throws IOException {
+        String template = directives();
+        List<String> targets = PROXY_PASS.matcher(template).results().map(match -> match.group(1)).toList();
+
+        assertThat(targets)
+                .as("nginx keeps connections open for an upstream group only. A variable here opens a "
+                        + "new one, with a new TLS handshake, for every request; a URI part, even a "
+                        + "trailing slash, rewrites every path.")
+                .isNotEmpty()
+                .containsOnly("${API_SCHEME}://${API_HOST}");
+        assertThat(template)
+                .as("the group carries the API's own host name, because $proxy_host is the group's "
+                        + "name and is what Host, SNI and the certificate check are made of")
+                .contains("upstream ${API_HOST} {");
+        assertThat(template)
+                .as("without `resolve` the address is looked up once, at start, and an API that "
+                        + "moves is a 502 until the edge restarts")
+                .contains("server ${API_HOST}:${API_PORT} resolve ");
+    }
+
+    @Test
+    @DisplayName("the edge lets go of an idle connection well before the API does")
+    void closesAnIdleConnectionFirst() throws IOException {
+        Matcher idle = IDLE_TIMEOUT.matcher(directives());
+        assertThat(idle.find()).as("nginx's default is 60s, which is exactly the API's").isTrue();
+        assertThat(Files.readString(APP_PROPERTIES, StandardCharsets.UTF_8))
+                .as("the API sets its own idle timeout now, so that is the number to compare with below")
+                .doesNotContain("server.tomcat.keep-alive-timeout", "server.tomcat.connection-timeout");
+
+        assertThat(Duration.ofSeconds(Long.parseLong(idle.group(1))))
+                .as("a POST sent down a connection the API is closing is a 502, and nginx does not retry it")
+                .isLessThanOrEqualTo(Duration.ofMillis(new Http11NioProtocol().getKeepAliveTimeout()).dividedBy(2));
     }
 
     private static String directives() throws IOException {

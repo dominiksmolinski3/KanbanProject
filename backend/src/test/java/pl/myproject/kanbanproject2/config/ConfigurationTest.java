@@ -35,6 +35,8 @@ class ConfigurationTest {
     private static final Path WEB_APP = REPO.resolve(Path.of("terraform", "modules", "web_app", "main.tf"));
     private static final Path EDGE_TEMPLATE = REPO.resolve(Path.of("frontend", "nginx", "default.conf.template"));
     private static final Path EDGE_DOCKERFILE = REPO.resolve(Path.of("frontend", "Dockerfile"));
+    private static final Path EDGE_UPSTREAM_SCRIPT =
+            REPO.resolve(Path.of("frontend", "nginx", "16-api-upstream.envsh"));
 
     private static final Set<String> EDGE_ENTRYPOINT_PROVIDED = Set.of("NGINX_LOCAL_RESOLVERS");
 
@@ -54,6 +56,9 @@ class ConfigurationTest {
             StompRelayProperties.class);
 
     private static final Pattern PLACEHOLDER = Pattern.compile("\\$\\{([A-Z][A-Z0-9_]*)(:[^}]*)?}");
+
+    private static final Pattern SHELL_READ = Pattern.compile("\\$\\{?([A-Z][A-Z0-9_]*)");
+    private static final Pattern SHELL_ASSIGNMENT = Pattern.compile("\\b([A-Z][A-Z0-9_]*)=");
 
     private static final Pattern TERRAFORM_ENV_BLOCK = Pattern.compile("\\benv\\s*\\{([^}]*)}");
     private static final Pattern TERRAFORM_ENV_NAME = Pattern.compile("name\\s*=\\s*\"([A-Z][A-Z0-9_]*)\"");
@@ -105,7 +110,7 @@ class ConfigurationTest {
     @Test
     @DisplayName("the web module supplies every variable the edge template substitutes")
     void theWebModuleSuppliesEveryEdgeVariable() throws IOException {
-        Set<String> needed = new TreeSet<>(edgeTemplatePlaceholders());
+        Set<String> needed = new TreeSet<>(edgeInputs());
         needed.removeAll(EDGE_ENTRYPOINT_PROVIDED);
 
         assertThat(needed)
@@ -119,7 +124,7 @@ class ConfigurationTest {
     @DisplayName("the web module passes nothing the edge template does not substitute")
     void theWebModulePassesNothingUnread() throws IOException {
         Set<String> unread = new TreeSet<>(terraformWebAppEnvironment());
-        unread.removeAll(edgeTemplatePlaceholders());
+        unread.removeAll(edgeInputs());
 
         assertThat(unread)
                 .as("Terraform passes these to nginx and its config names none of them")
@@ -129,7 +134,7 @@ class ConfigurationTest {
     @Test
     @DisplayName("docker-compose supplies the edge the same variables the deployment does")
     void dockerComposeSuppliesTheEdge() throws IOException {
-        Set<String> needed = new TreeSet<>(edgeTemplatePlaceholders());
+        Set<String> needed = new TreeSet<>(edgeInputs());
         needed.removeAll(EDGE_ENTRYPOINT_PROVIDED);
 
         assertThat(needed)
@@ -148,6 +153,15 @@ class ConfigurationTest {
                         + "nginx refuses to start - which is at least loud, unlike everything else "
                         + "on this page")
                 .contains("NGINX_ENTRYPOINT_LOCAL_RESOLVERS=1");
+    }
+
+    @Test
+    @DisplayName("the edge image runs the script that splits the API's address, before the template is rendered")
+    void theEdgeImageRunsTheUpstreamScript() throws IOException {
+        assertThat(read(EDGE_DOCKERFILE))
+                .as("the stock entrypoint skips a file that is not executable, and renders the "
+                        + "templates at 20-, so this has to be executable and sort before that")
+                .contains("COPY --chmod=755 nginx/16-api-upstream.envsh /docker-entrypoint.d/16-api-upstream.envsh");
     }
 
     @Test
@@ -353,6 +367,14 @@ class ConfigurationTest {
                 .as("no env blocks were found in %s, which means this test is reading the wrong "
                         + "file or the wrong shape rather than that the container needs no configuration", what)
                 .isNotEmpty();
+        return names;
+    }
+
+    private static Set<String> edgeInputs() throws IOException {
+        String script = read(EDGE_UPSTREAM_SCRIPT);
+        Set<String> names = new TreeSet<>(edgeTemplatePlaceholders());
+        SHELL_READ.matcher(script).results().forEach(read -> names.add(read.group(1)));
+        SHELL_ASSIGNMENT.matcher(script).results().forEach(assigned -> names.remove(assigned.group(1)));
         return names;
     }
 
