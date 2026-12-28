@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '../../test-util
 import '@testing-library/jest-dom';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import Messages from '../../components/Messages';
-import { MessagesProvider, TRUST_CHECK_MS, useUnreadMessages } from '../../context/MessagesContext';
+import { LIST_MAX_AGE_MS, MessagesProvider, TRUST_CHECK_MS, useUnreadMessages } from '../../context/MessagesContext';
 import { messagesApi } from '../../services/messagesApi';
 import { watchConversations } from '../../services/conversationEvents';
 import { useMessagingState } from '../../components/devices/useMessagingKeys';
@@ -63,7 +63,10 @@ function fakeMessenger(overrides = {}) {
     acceptWelcomes: jest.fn(async () => []),
     sync: jest.fn(async () => ({ outcome: 'synced', items: [], cursor: 3 })),
     settle: jest.fn(async () => null),
-    send: jest.fn(async (_conversation, payload) => (payload.t === 'text' ? [text(9, payload.id, 1, payload.text)] : [])),
+    send: jest.fn(async (target, payload) => ({
+      items: payload.t === 'text' ? [text(9, payload.id, 1, payload.text)] : [],
+      seq: target.lastSeq + 1, createdAt: '2026-11-19T10:05:00Z',
+    })),
     rename: jest.fn(async () => {}),
     checkTrust: jest.fn(async () => []),
     trustPaused: jest.fn(async () => false),
@@ -579,9 +582,113 @@ describe('a thread', () => {
     act(() => handle({ type: 'DELIVERED', conversationId: 6, seq: 2, userId: 2 }));
     expect(screen.getByLabelText('messages.status.read')).toBeInTheDocument();
     expect(messagesApi.list.mock.calls.length).toBe(before);
+  });
 
-    await act(async () => handle({ type: 'READ', conversationId: 6, seq: 3, userId: 1 }));
-    await waitFor(() => expect(messagesApi.list.mock.calls.length).toBeGreaterThan(before));
+  describe('the list of conversations', () => {
+    const quiet = { ...direct, unread: 0, me: me({ readSeq: 3 }) };
+    const other = { ...group, unread: 0, me: me({ readSeq: 3 }) };
+    const news = (seq, userId = 2, conversationId = 5) => ({ type: 'MESSAGE', conversationId, seq, userId });
+    const settle = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); });
+
+    async function opened(messenger = fakeMessenger()) {
+      messagesApi.list.mockResolvedValue([quiet, other]);
+      renderMessages(messenger, 5);
+      await screen.findByLabelText('messages.composer.label');
+      await settle();
+      messagesApi.list.mockClear();
+      return watchConversations.mock.calls[0][0];
+    }
+
+    test('is not loaded again for a message received and read', async () => {
+      const messenger = fakeMessenger();
+      const handle = await opened(messenger);
+      messenger.sync.mockClear();
+
+      await act(async () => handle(news(4)));
+      await waitFor(() => expect(messagesApi.markRead).toHaveBeenCalledWith(5, 4));
+      await act(async () => handle({ type: 'READ', conversationId: 5, seq: 4, userId: 1 }));
+      await settle();
+
+      expect(messenger.sync).toHaveBeenCalledWith(expect.objectContaining({ id: 5, lastSeq: 4 }));
+      expect(screen.queryByLabelText(/messages.list.unread/)).not.toBeInTheDocument();
+      expect(messagesApi.list).not.toHaveBeenCalled();
+    });
+
+    test('is not loaded again for a message in another chat, which counts as unread', async () => {
+      const handle = await opened(fakeMessenger({ sync: jest.fn(async (target) => ({ outcome: 'synced', items: [], cursor: target.lastSeq })) }));
+
+      await act(async () => handle(news(4, 2, 6)));
+      await waitFor(() => expect(messagesApi.markDelivered).toHaveBeenCalledWith(6, 4));
+      await settle();
+
+      expect(screen.getByLabelText('messages.list.unread:1')).toBeInTheDocument();
+      expect(messagesApi.list).not.toHaveBeenCalled();
+    });
+
+    test('is not loaded again for a message sent, whichever of the answer and the announcement comes first', async () => {
+      const handle = await opened();
+
+      fireEvent.change(screen.getByLabelText('messages.composer.label'), { target: { value: 'on my way' } });
+      fireEvent.click(screen.getByRole('button', { name: 'messages.composer.send' }));
+      expect(await screen.findByText('on my way')).toBeInTheDocument();
+      await act(async () => handle(news(4, 1)));
+      await act(async () => handle(news(5, 1)));
+      await settle();
+
+      expect(messagesApi.markRead).not.toHaveBeenCalled();
+      expect(messagesApi.list).not.toHaveBeenCalled();
+    });
+
+    test('is loaded again when an announcement was missed', async () => {
+      const handle = await opened();
+
+      await act(async () => handle(news(6)));
+      await settle();
+
+      expect(messagesApi.list).toHaveBeenCalledTimes(1);
+    });
+
+    test('is loaded again when a load was already under way, because that one may be too old', async () => {
+      const handle = await opened();
+      messagesApi.list.mockReturnValueOnce(new Promise(() => {}));
+      messagesApi.list.mockResolvedValue([{ ...quiet, lastSeq: 4, unread: 1 }, other]);
+
+      await act(async () => handle({ type: 'MEMBERS', conversationId: 6, seq: null, userId: 2 }));
+      await act(async () => handle(news(4)));
+      await waitFor(() => expect(messagesApi.markRead).toHaveBeenCalledWith(5, 4));
+
+      expect(messagesApi.list).toHaveBeenCalledTimes(2);
+    });
+
+    test('is loaded again with the first news after five minutes, for what nothing announces', async () => {
+      const handle = await opened();
+      const later = Date.now() + LIST_MAX_AGE_MS;
+      const clock = jest.spyOn(Date, 'now').mockReturnValue(later);
+      try {
+        await act(async () => handle(news(4)));
+        await settle();
+        expect(messagesApi.list).toHaveBeenCalledTimes(1);
+      } finally {
+        clock.mockRestore();
+      }
+    });
+
+    test('a message that lands while the one before is being fetched is fetched too', async () => {
+      let release;
+      const sync = jest.fn(async (target) => {
+        if (target.id === 6 && target.lastSeq === 4) await new Promise((resolve) => { release = resolve; });
+        return { outcome: 'synced', items: [], cursor: target.lastSeq };
+      });
+      const handle = await opened(fakeMessenger({ sync }));
+
+      await act(async () => handle(news(4, 2, 6)));
+      await waitFor(() => expect(release).toBeDefined());
+      await act(async () => handle(news(5, 2, 6)));
+      await settle();
+      await act(async () => release());
+
+      await waitFor(() => expect(messagesApi.markDelivered).toHaveBeenCalledWith(6, 5));
+    });
   });
 
   test('typing notices fade after a few seconds', async () => {

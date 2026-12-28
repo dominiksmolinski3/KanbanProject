@@ -24,12 +24,18 @@ const isStale = (error: unknown) => error instanceof ApiError && error.code === 
 
 export const isGone = (error: unknown) => error instanceof ApiError && error.status === 404;
 
+export interface Sent {
+  items: ArchivedMessage[];
+  seq: number;
+  createdAt: string;
+}
+
 export interface Messenger {
   device(): Promise<LocalDevice | null>;
   acceptWelcomes(): Promise<number[]>;
   sync(conversation: Conversation): Promise<SyncResult>;
   settle(conversation: Conversation): Promise<SyncResult | null>;
-  send(conversation: Conversation, payload: Payload): Promise<ArchivedMessage[]>;
+  send(conversation: Conversation, payload: Payload): Promise<Sent>;
   rename(conversation: Conversation, name: string): Promise<void>;
   checkTrust(conversation: Conversation): Promise<ArchivedMessage[]>;
   trustPaused(): Promise<boolean>;
@@ -184,10 +190,11 @@ export function createMessenger(vault: WorkerClient = deviceVault(), userId?: nu
     return plan.addDeviceIds.length > 0 || plan.removals > 0;
   }
 
-  async function post(conversation: Conversation, local: LocalDevice, payload: Payload): Promise<ArchivedMessage[]> {
+  async function post(conversation: Conversation, local: LocalDevice, payload: Payload): Promise<Sent> {
     const encrypted = await vault.encryptPayload(conversation.id, payload);
     const posted = await messagesApi.post(conversation.id, { deviceId: local.deviceId, ...encrypted });
-    return vault.recordSent(conversation.id, posted.seq, payload, local.userId, posted.createdAt);
+    const items = await vault.recordSent(conversation.id, posted.seq, payload, local.userId, posted.createdAt);
+    return { items, seq: posted.seq, createdAt: posted.createdAt };
   }
 
   async function syncNow(conversation: Conversation): Promise<SyncResult> {
