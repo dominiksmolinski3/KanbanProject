@@ -30,9 +30,12 @@ import pl.myproject.kanbanproject2.user.UserMapper;
 import pl.myproject.kanbanproject2.user.UserRepository;
 import pl.myproject.kanbanproject2.user.UserService;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -84,9 +87,12 @@ class TenantIsolationTest {
         when(boardRepository.findByOwnerOrderByIdAsc(them)).thenReturn(List.of(theirBoard));
         when(boardRepository.findVisibleTo(me)).thenReturn(List.of(myBoard));
         when(boardRepository.findVisibleTo(them)).thenReturn(List.of(theirBoard));
-        when(boardRepository.shareABoard(any(), any())).thenAnswer(call -> List.of(myBoard, theirBoard).stream()
-                .anyMatch(board -> board.everyone().stream().map(User::getId).toList()
-                        .containsAll(List.of(call.<Integer>getArgument(0), call.<Integer>getArgument(1)))));
+        when(boardRepository.findPeersAmong(any(), any())).thenAnswer(call -> Stream.of(myBoard, theirBoard)
+                .map(board -> board.everyone().stream().map(User::getId).toList())
+                .filter(people -> people.contains(call.<Integer>getArgument(0)))
+                .flatMap(List::stream)
+                .filter(call.<Collection<Integer>>getArgument(1)::contains)
+                .collect(Collectors.toSet()));
         when(historyRepository.findByTaskOrderByChangedAtDesc(any())).thenReturn(List.of());
         when(taskRepository.save(any(Task.class))).thenAnswer(call -> call.getArgument(0));
         when(taskRepository.findMaxPosition(any(), any(), any())).thenReturn(Optional.empty());

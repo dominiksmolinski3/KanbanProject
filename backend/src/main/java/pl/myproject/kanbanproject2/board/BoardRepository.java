@@ -11,6 +11,7 @@ import pl.myproject.kanbanproject2.user.User;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 @Repository
 public interface BoardRepository extends JpaRepository<Board, Integer> {
@@ -40,12 +41,14 @@ public interface BoardRepository extends JpaRepository<Board, Integer> {
             """)
     boolean isVisibleTo(@Param("boardId") Integer boardId, @Param("userId") Integer userId);
 
-    @Query("""
-            SELECT CASE WHEN COUNT(board) > 0 THEN TRUE ELSE FALSE END FROM Board board
-            WHERE (board.owner.id = :first OR EXISTS (SELECT 1 FROM board.members member WHERE member.id = :first))
-              AND (board.owner.id = :second OR EXISTS (SELECT 1 FROM board.members member WHERE member.id = :second))
-            """)
-    boolean shareABoard(@Param("first") Integer first, @Param("second") Integer second);
+    @Query(value = """
+            WITH mine AS (
+                SELECT id FROM boards WHERE owner_id = :userId
+                UNION SELECT board_id FROM board_members WHERE user_id = :userId)
+            SELECT owner_id FROM boards WHERE id IN (SELECT id FROM mine) AND owner_id IN (:others)
+            UNION SELECT user_id FROM board_members WHERE board_id IN (SELECT id FROM mine) AND user_id IN (:others)
+            """, nativeQuery = true)
+    Set<Integer> findPeersAmong(@Param("userId") Integer userId, @Param("others") Collection<Integer> others);
 
     @Query(value = "SELECT role FROM board_members WHERE board_id = :boardId AND user_id = :userId",
             nativeQuery = true)

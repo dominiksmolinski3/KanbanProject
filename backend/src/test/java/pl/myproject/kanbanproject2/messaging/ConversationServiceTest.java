@@ -21,9 +21,11 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyList;
@@ -84,7 +86,14 @@ class ConversationServiceTest {
         for (User each : List.of(ania, bartek, celina)) {
             when(users.findById(each.getId())).thenReturn(Optional.of(each));
         }
+        when(users.findAllById(any())).thenAnswer(invocation -> Stream.of(celina, bartek, ania)
+                .filter(each -> invocation.<Collection<Integer>>getArgument(0).contains(each.getId()))
+                .toList());
         ready(ania, bartek, celina);
+    }
+
+    private void onABoardWith(Integer... people) {
+        when(boards.peersAmong(any(), anyCollection())).thenReturn(Set.of(people));
     }
 
     private void ready(User... people) {
@@ -124,7 +133,7 @@ class ConversationServiceTest {
         @Test
         @DisplayName("a direct conversation with someone from a shared board starts active for both")
         void directWithAPeer() {
-            when(boards.shareABoard(ania, 2)).thenReturn(true);
+            onABoardWith(2);
 
             var created = service.create(ania, new CreateConversationRequest(ConversationKind.DIRECT, List.of(2), null, null));
 
@@ -157,7 +166,7 @@ class ConversationServiceTest {
             Conversation existing = conversation(9, ConversationKind.DIRECT, ania);
             ConversationMember me = joined(1, existing, ania, MemberRole.ADMIN, MemberState.ACTIVE);
             when(conversations.findByDirectKey("1:2")).thenReturn(Optional.of(existing));
-            when(boards.shareABoard(ania, 2)).thenReturn(true);
+            onABoardWith(2);
             callerIs(me);
             inConversation(existing, me, joined(2, existing, bartek, MemberRole.ADMIN, MemberState.ACTIVE));
 
@@ -182,18 +191,22 @@ class ConversationServiceTest {
         @Test
         @DisplayName("someone who blocked you, or whom you blocked, looks like nobody at all")
         void blockedLooksUnknown() {
-            when(blocks.eitherBlocks(1, 2)).thenReturn(true);
+            when(blocks.blockedBy(ania)).thenReturn(Set.of(2));
+            when(blocks.blockersOf(ania)).thenReturn(Set.of(3));
 
-            assertThatThrownBy(() -> service.create(ania,
-                    new CreateConversationRequest(ConversationKind.DIRECT, List.of(2), null, null)))
-                    .hasFieldOrPropertyWithValue("identifier", ExceptionIdentifier.USER_NOT_FOUND);
+            for (Integer blocked : List.of(2, 3)) {
+                assertThatThrownBy(() -> service.create(ania,
+                        new CreateConversationRequest(ConversationKind.DIRECT, List.of(blocked), null, null)))
+                        .hasFieldOrPropertyWithValue("identifier", ExceptionIdentifier.USER_NOT_FOUND);
+            }
+            verify(rateLimiter, never()).tryConsume(any(), any(), any());
         }
 
         @Test
         @DisplayName("a peer without messages is told apart, a stranger without them is not")
         void notSetUp() {
             ready(ania);
-            when(boards.shareABoard(ania, 2)).thenReturn(true);
+            onABoardWith(2);
 
             assertThatThrownBy(() -> service.create(ania,
                     new CreateConversationRequest(ConversationKind.DIRECT, List.of(2), null, null)))
@@ -226,7 +239,7 @@ class ConversationServiceTest {
         @Test
         @DisplayName("a group starts with its creator as admin and the chosen settings, defaulting to joiners-only history")
         void group() {
-            when(boards.shareABoard(any(), any())).thenReturn(true);
+            onABoardWith(2, 3);
 
             service.create(ania, new CreateConversationRequest(ConversationKind.GROUP, List.of(2, 3), null, null));
 
@@ -240,6 +253,34 @@ class ConversationServiceTest {
             assertThat(saved.getAllValues()).extracting(ConversationMember::getRole)
                     .containsExactly(MemberRole.ADMIN, MemberRole.MEMBER, MemberRole.MEMBER);
             verify(notifier).notify(anyList(), eq(new ConversationEvent(ConversationEventType.MEMBERS, null, null, 1)));
+        }
+
+        @Test
+        @DisplayName("in a group, board peers join at once, strangers get a request, and only strangers use up the limit on reaching people")
+        void groupOfPeersAndStrangers() {
+            onABoardWith(3);
+
+            service.create(ania, new CreateConversationRequest(ConversationKind.GROUP, List.of(2, 3), null, null));
+
+            ArgumentCaptor<ConversationMember> saved = ArgumentCaptor.forClass(ConversationMember.class);
+            verify(members, times(3)).save(saved.capture());
+            assertThat(saved.getAllValues()).extracting(ConversationMember::getUser, ConversationMember::getState)
+                    .containsExactly(tuple(ania, MemberState.ACTIVE), tuple(bartek, MemberState.REQUEST),
+                            tuple(celina, MemberState.ACTIVE));
+            verify(rateLimiter).tryConsume(any(), any(), eq("messaging-reach:1"));
+        }
+
+        @Test
+        @DisplayName("a group stops at the first person who cannot be reached, and only the strangers before them use up the limit")
+        void groupStopsAtTheFirstRefusal() {
+            for (List<Integer> people : List.of(List.of(2, 99, 3), List.of(99, 2, 3))) {
+                assertThatThrownBy(() -> service.create(ania,
+                        new CreateConversationRequest(ConversationKind.GROUP, people, null, null)))
+                        .hasFieldOrPropertyWithValue("identifier", ExceptionIdentifier.USER_NOT_FOUND);
+            }
+
+            verify(rateLimiter).tryConsume(any(), any(), eq("messaging-reach:1"));
+            verify(conversations, never()).save(any());
         }
     }
 
@@ -264,7 +305,7 @@ class ConversationServiceTest {
         @Test
         @DisplayName("an admin adds people, who join from the next message on, and the group waits for a commit")
         void adminAdds() {
-            when(boards.shareABoard(any(), any())).thenReturn(true);
+            onABoardWith(2, 3);
 
             service.addMembers(ania, 5L, new AddMembersRequest(List.of(2, 3)));
 
@@ -282,7 +323,7 @@ class ConversationServiceTest {
                     .hasFieldOrPropertyWithValue("identifier", ExceptionIdentifier.NOT_CONVERSATION_ADMIN);
 
             group.configure(null, WhoCanAdd.MEMBERS);
-            when(boards.shareABoard(any(), any())).thenReturn(true);
+            onABoardWith(2, 3);
             service.addMembers(bartek, 5L, new AddMembersRequest(List.of(3)));
 
             verify(members).save(any());
