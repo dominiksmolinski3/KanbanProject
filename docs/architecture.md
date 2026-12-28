@@ -758,7 +758,9 @@ Four decisions carry the feature:
   Azurite, whose key is a published constant.
 - **A blob and a row are two systems, and the order chooses which failure is possible.** Upload
   writes the blob first and the row second, removing the blob if the row is not written;
-  delete removes the row and the blob *after* the commit. **No transaction spans a transfer**: an
+  delete removes the row and the blob *after* the commit, on a background thread (`BlobRemoval`):
+  Spring runs its after-commit callbacks before it gives the connection back, so removing the blob
+  there held one for every file on a deleted board. **No transaction spans a transfer**: an
   upload checks access and quota in one short transaction, sends the bytes with none open, and
   records the row in a second one; a download reads the row and then opens the blob. A transaction
   around the transfer held a database connection for as long as storage took, so a stalled store

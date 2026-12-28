@@ -5,17 +5,25 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import pl.myproject.kanbanproject2.board.BoardService;
+import pl.myproject.kanbanproject2.config.BlobStorageProperties;
 import pl.myproject.kanbanproject2.messaging.Conversation;
+import pl.myproject.kanbanproject2.messaging.ConversationAccess;
 import pl.myproject.kanbanproject2.messaging.ConversationKind;
 import pl.myproject.kanbanproject2.messaging.ConversationRepository;
 import pl.myproject.kanbanproject2.messaging.HistoryVisibility;
 import pl.myproject.kanbanproject2.messaging.MessageBlob;
+import pl.myproject.kanbanproject2.messaging.MessageBlobPrune;
 import pl.myproject.kanbanproject2.messaging.MessageBlobRepository;
+import pl.myproject.kanbanproject2.messaging.MessageBlobService;
 import pl.myproject.kanbanproject2.messaging.WhoCanAdd;
+import pl.myproject.kanbanproject2.storage.BlobStore;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
@@ -25,6 +33,9 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.startsWith;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
 
 @SpringJUnitConfig(DatabaseTestConfiguration.class)
 class MessageBlobPruneDatabaseTest {
@@ -96,6 +107,27 @@ class MessageBlobPruneDatabaseTest {
             release.countDown();
             pool.shutdownNow();
         }
+    }
+
+    @Test
+    @DisplayName("pruning removes the bytes once the rows are gone for good, with no transaction open")
+    void pruneHoldsNoTransaction() {
+        var prefix = "gone-" + UUID.randomUUID() + "/";
+        var group = conversation();
+        expiredBlob(group, prefix + "a");
+        expiredBlob(group, prefix + "b");
+        var inTransaction = new ArrayList<Boolean>();
+        BlobStore store = mock(BlobStore.class);
+        doAnswer(call -> {
+            assertThat(remaining(prefix)).isZero();
+            return inTransaction.add(TransactionSynchronizationManager.isActualTransactionActive());
+        }).when(store).remove(startsWith(prefix));
+        var service = new MessageBlobService(mock(ConversationAccess.class), blobs, store, mock(BoardService.class),
+                transactions, new BlobStorageProperties("", "", "files", "", 8, 1, 500, 1_073_741_824L));
+
+        new MessageBlobPrune(blobs, service, transactions).prune();
+
+        assertThat(inTransaction).containsExactly(false, false);
     }
 
     @Test

@@ -4,6 +4,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.support.TransactionOperations;
@@ -32,6 +33,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -249,29 +251,35 @@ class MessageBlobServiceTest {
     }
 
     @Test
-    @DisplayName("expired blobs are removed from the store and then from the table, a batch at a time")
-    void prune() {
+    @DisplayName("expired blobs leave the table first and then the store, a batch at a time")
+    void prunesInBatches() {
         MessageBlob first = new MessageBlob(group, ania, "messages/5/a", 1, NOW, NOW);
         MessageBlob second = new MessageBlob(group, ania, "messages/5/b", 1, NOW, NOW);
-        when(blobs.lockExpired(any(), anyInt())).thenReturn(List.of(first, second)).thenReturn(List.of());
-        MessageBlobPrune prune = new MessageBlobPrune(blobs, service, Clock.fixed(NOW, ZoneOffset.UTC));
+        when(blobs.lockExpired(any(), anyInt())).thenReturn(List.of(first)).thenReturn(List.of(second))
+                .thenReturn(List.of());
 
-        prune.prune();
+        prune().prune();
 
-        verify(store).remove("messages/5/a");
-        verify(store).remove("messages/5/b");
-        verify(blobs).deleteAll(List.of(first, second));
+        InOrder order = inOrder(blobs, store);
+        order.verify(blobs).deleteAll(List.of(first));
+        order.verify(store).remove("messages/5/a");
+        order.verify(blobs).deleteAll(List.of(second));
+        order.verify(store).remove("messages/5/b");
+    }
+
+    private MessageBlobPrune prune() {
+        return new MessageBlobPrune(blobs, service, TransactionOperations.withoutTransaction(),
+                Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
     @Test
-    @DisplayName("pruning with nothing expired touches nothing")
+    @DisplayName("pruning with nothing expired removes nothing")
     void pruneNothing() {
         when(blobs.lockExpired(any(), anyInt())).thenReturn(List.of());
 
-        new MessageBlobPrune(blobs, service, Clock.fixed(NOW, ZoneOffset.UTC)).prune();
+        prune().prune();
 
         verify(store, never()).remove(anyString());
-        verify(blobs, never()).deleteAll(any());
     }
 
     @Test

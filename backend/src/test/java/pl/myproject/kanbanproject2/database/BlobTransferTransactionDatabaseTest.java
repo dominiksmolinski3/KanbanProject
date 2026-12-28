@@ -1,5 +1,6 @@
 package pl.myproject.kanbanproject2.database;
 
+import com.zaxxer.hikari.HikariDataSource;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
@@ -21,6 +22,7 @@ import pl.myproject.kanbanproject2.board.BoardService;
 import pl.myproject.kanbanproject2.board.CreateBoardRequest;
 import pl.myproject.kanbanproject2.board.event.BoardEventPublisher;
 import pl.myproject.kanbanproject2.config.BlobStorageProperties;
+import pl.myproject.kanbanproject2.storage.BlobRemoval;
 import pl.myproject.kanbanproject2.storage.BlobStore;
 import pl.myproject.kanbanproject2.task.Task;
 import pl.myproject.kanbanproject2.task.TaskRepository;
@@ -35,19 +37,25 @@ import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
 @SpringJUnitConfig({DatabaseTestConfiguration.class, BlobTransferTransactionDatabaseTest.Beans.class})
 @Import({BoardService.class, BoardMapper.class, BoardEventPublisher.class, TaskAttachmentService.class,
-        TaskAttachmentMapper.class, AvatarService.class})
+        TaskAttachmentMapper.class, AvatarService.class, BlobRemoval.class})
 class BlobTransferTransactionDatabaseTest {
 
     private static final byte[] PNG = {(byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A};
 
     static class RecordingBlobStore implements BlobStore {
         final List<String> transfersInsideATransaction = new ArrayList<>();
+        final BlockingQueue<String> removed = new LinkedBlockingQueue<>();
+        volatile CountDownLatch removalMayFinish = new CountDownLatch(0);
         int transfers;
 
         private void record(String operation) {
@@ -76,6 +84,12 @@ class BlobTransferTransactionDatabaseTest {
 
         @Override
         public void remove(String blobName) {
+            try {
+                removalMayFinish.await(5, TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            removed.add(blobName);
         }
 
         @Override
@@ -135,6 +149,9 @@ class BlobTransferTransactionDatabaseTest {
     @Autowired
     private JdbcTemplate jdbc;
 
+    @Autowired
+    private HikariDataSource dataSource;
+
     private User owner;
     private Integer taskId;
 
@@ -183,5 +200,36 @@ class BlobTransferTransactionDatabaseTest {
         assertThat(blobStore.transfersInsideATransaction).isEmpty();
         assertThat(jdbc.queryForObject("select avatar_blob_name from users where id = ?", String.class, owner.getId()))
                 .startsWith("avatars/" + owner.getId() + "/");
+    }
+
+    @Test
+    @DisplayName("deleting a file, an avatar or a whole board is over, connection included, while storage still removes the bytes")
+    void removalsHoldNoConnection() throws Exception {
+        var alone = attachmentService.upload(owner, taskId, textFile());
+        attachmentService.upload(owner, taskId, textFile());
+        attachmentService.upload(owner, taskId, textFile());
+        avatarService.upload(owner, new MockMultipartFile("file", "me.png", "image/png", PNG));
+        Integer boardId = jdbc.queryForObject("select board_id from task where id = ?", Integer.class, taskId);
+
+        assertStorageIsNotWaitedFor(() -> attachmentService.delete(owner, taskId, alone.id()), 1);
+        assertStorageIsNotWaitedFor(() -> avatarService.delete(owner), 1);
+        assertStorageIsNotWaitedFor(() -> boardService.deleteBoard(owner, boardId), 2);
+    }
+
+    private void assertStorageIsNotWaitedFor(Runnable delete, int blobs) throws InterruptedException {
+        blobStore.removalMayFinish = new CountDownLatch(1);
+
+        delete.run();
+
+        assertThat(blobStore.removed).as("removed while the request was still running").isEmpty();
+        assertThat(dataSource.getHikariPoolMXBean().getActiveConnections()).isZero();
+        blobStore.removalMayFinish.countDown();
+        for (int i = 0; i < blobs; i++) {
+            assertThat(blobStore.removed.poll(10, TimeUnit.SECONDS)).isNotNull();
+        }
+    }
+
+    private static MockMultipartFile textFile() {
+        return new MockMultipartFile("file", "notes.txt", "text/plain", "hello".getBytes());
     }
 }
