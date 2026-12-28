@@ -11,6 +11,7 @@ import org.springframework.stereotype.Repository;
 import pl.myproject.kanbanproject2.board.Board;
 import pl.myproject.kanbanproject2.layout.column.BoardColumn;
 import pl.myproject.kanbanproject2.layout.row.Row;
+import pl.myproject.kanbanproject2.user.User;
 
 import java.time.Instant;
 import java.util.Collection;
@@ -38,6 +39,9 @@ public interface TaskRepository extends JpaRepository<Task, Integer> {
 
     @EntityGraph(attributePaths = {"board", "column", "row", "parentTask"})
     List<Task> findByBoardOrderByIdAsc(Board board);
+
+    @Query("SELECT task FROM Task task JOIN task.users assignee WHERE task.board = :board AND assignee = :assignee ORDER BY task.id")
+    List<Task> findAssignedTo(@Param("board") Board board, @Param("assignee") User assignee);
 
     @EntityGraph(attributePaths = {"board", "column", "row", "parentTask"})
     List<Task> findByBoardAndDailyFocusTrue(Board board);

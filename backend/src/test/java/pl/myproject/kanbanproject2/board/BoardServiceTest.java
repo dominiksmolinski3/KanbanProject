@@ -309,7 +309,7 @@ class BoardServiceTest {
             task.setId(5);
             task.setBoard(board);
             task.getUsers().add(member);
-            when(taskRepository.findByBoardOrderByIdAsc(board)).thenReturn(List.of(task));
+            when(taskRepository.findAssignedTo(board, member)).thenReturn(List.of(task));
             when(userRepository.findById(2)).thenReturn(Optional.of(member));
 
             boardService.removeMember(member, 10, 2);

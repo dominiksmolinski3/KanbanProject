@@ -266,10 +266,7 @@ public class BoardService {
     }
 
     private void unassignFromBoardTasks(Board board, User member) {
-        var assigned = taskRepository.findByBoardOrderByIdAsc(board).stream()
-                .filter(task -> task.getUsers() != null && task.getUsers().stream()
-                        .anyMatch(user -> user.getId().equals(member.getId())))
-                .toList();
+        var assigned = taskRepository.findAssignedTo(board, member);
         for (Task task : assigned) {
             task.getUsers().removeIf(user -> user.getId().equals(member.getId()));
         }
