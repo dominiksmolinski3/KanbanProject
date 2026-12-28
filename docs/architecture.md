@@ -1479,12 +1479,16 @@ board and the messenger both subscribe on it.** It opens with the first user and
 so opening the dock costs no second socket, sign-in or broker session. Each user subscribes again
 in its `onConnect`, and drops the handles of the connection before without unsubscribing them: a
 connection numbers its subscriptions from zero, so an old handle names somebody else's new
-subscription.
+subscription. An `ERROR` makes the page renew its session, unless it comes from a connection the page
+has already left: RabbitMQ closing its side can reach Spring before the goodbye is done.
 
 **A subscription counts as live only when the broker confirms it.** RabbitMQ takes up to a second to
 open one, and a frame published before then never reaches it. Each subscription that matters carries
 a `receipt`, and on the `RECEIPT` the board, its open panels, the list of boards and the list of
-conversations are read once more.
+conversations are read once more. Nothing unsubscribes before it either: Spring handles frames in
+parallel, so an `UNSUBSCRIBE` could overtake its `SUBSCRIBE`, and RabbitMQ answers that by closing the
+connection for the whole page. Spring's `setPreserveReceiveOrder` would keep the order, but it swallows
+what the inbound interceptors throw, so a refused session would stay open.
 
 **What the plaintext chat left behind.** The chat was the one feature
 the boards-with-members model never reached until `V18`: its destination was built out of a client

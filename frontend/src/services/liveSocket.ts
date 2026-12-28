@@ -1,4 +1,4 @@
-import { Client, type StompHeaders } from '@stomp/stompjs';
+import { Client, type IMessage } from '@stomp/stompjs';
 import { getAccessToken, isAccessTokenExpired, refreshSession } from './session';
 import { renewOrSignOut } from './apiInterceptor';
 import { socketOrigin } from './apiOrigin';
@@ -13,12 +13,38 @@ let client: Client | null = null;
 const users = new Set<LiveSocketUser>();
 let receipts = 0;
 
-// The broker drops what is published before it confirms a subscription, so act on a subscription only from here.
-export function confirmedBy(subscriber: Client, onLive: () => void): StompHeaders {
+export interface LiveSubscription {
+  unsubscribe: () => void;
+}
+
+// Act on a subscription only from onLive and UNSUBSCRIBE only after it: the broker misses or refuses anything earlier.
+export function subscribeLive(subscriber: Client, destination: string, onFrame: (frame: IMessage) => void,
+  onLive: () => void): LiveSubscription {
   receipts += 1;
   const receipt = `live-${receipts}`;
-  subscriber.watchForReceipt(receipt, onLive);
-  return { receipt };
+  let confirmed = false;
+  let wanted = true;
+  subscriber.watchForReceipt(receipt, () => {
+    confirmed = true;
+    if (wanted) {
+      onLive();
+    } else if (subscriber === client) {
+      subscription.unsubscribe();
+    }
+  });
+  const subscription = subscriber.subscribe(destination, (frame) => {
+    if (wanted) {
+      onFrame(frame);
+    }
+  }, { receipt });
+  return {
+    unsubscribe: () => {
+      wanted = false;
+      if (confirmed) {
+        subscription.unsubscribe();
+      }
+    },
+  };
 }
 
 export function joinLiveSocket(user: LiveSocketUser): Client {
@@ -54,6 +80,10 @@ export function joinLiveSocket(user: LiveSocketUser): Client {
     },
 
     onStompError: () => {
+      // Leaving a connection can end in an ERROR too, which says nothing about the session.
+      if (client !== created) {
+        return;
+      }
       [...users].forEach((each) => each.onError?.(new Error('STOMP protocol error')));
       renewOrSignOut().catch(() => {});
     },
