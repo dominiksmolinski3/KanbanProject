@@ -31,21 +31,10 @@ public class MlsWelcome {
     @Column(name = "seq", nullable = false)
     private long seq;
 
-    @Column(name = "body", nullable = false)
-    private byte[] body;
-
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
     protected MlsWelcome() {
-    }
-
-    public MlsWelcome(CryptoDevice device, Conversation conversation, long seq, byte[] body, Instant createdAt) {
-        this.device = device;
-        this.conversation = conversation;
-        this.seq = seq;
-        this.body = body.clone();
-        this.createdAt = createdAt;
     }
 
     public Long getId() {
@@ -62,10 +51,6 @@ public class MlsWelcome {
 
     public long getSeq() {
         return seq;
-    }
-
-    public byte[] getBody() {
-        return body.clone();
     }
 
     public Instant getCreatedAt() {

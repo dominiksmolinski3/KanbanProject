@@ -286,10 +286,15 @@ class MessageDeliveryServiceTest {
     @Test
     @DisplayName("welcomes are a device's own, and dropping one names the device")
     void welcomes() {
-        when(welcomes.findFor(myDevice)).thenReturn(List.of(new MlsWelcome(myDevice, group, 3, new byte[]{4}, NOW)));
+        MlsWelcomeRepository.WaitingWelcome waiting = mock(MlsWelcomeRepository.WaitingWelcome.class);
+        when(waiting.getId()).thenReturn(8L);
+        when(waiting.getConversationId()).thenReturn(5L);
+        when(waiting.getSeq()).thenReturn(3L);
+        when(waiting.getBody()).thenReturn(new byte[]{4});
+        when(welcomes.findFor(myDevice)).thenReturn(List.of(waiting));
 
-        assertThat(service.welcomes(ania, 10L)).singleElement()
-                .satisfies(welcome -> assertThat(welcome.conversationId()).isEqualTo(5L));
+        assertThat(service.welcomes(ania, 10L)).singleElement().usingRecursiveComparison()
+                .isEqualTo(new WelcomeDto(8L, 5L, 3L, new byte[]{4}));
         service.dropWelcome(ania, 10L, 8L, false);
 
         verify(welcomes).deleteForDevice(8L, myDevice);

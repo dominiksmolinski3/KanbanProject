@@ -52,6 +52,7 @@ import pl.myproject.kanbanproject2.messaging.PushQueue;
 import pl.myproject.kanbanproject2.messaging.MessagingProperties;
 import pl.myproject.kanbanproject2.messaging.MlsMessageMapper;
 import pl.myproject.kanbanproject2.messaging.MlsMessageRepository;
+import pl.myproject.kanbanproject2.messaging.MlsWelcomePrune;
 import pl.myproject.kanbanproject2.messaging.MlsWelcomeRepository;
 import pl.myproject.kanbanproject2.messaging.PostedDto;
 import pl.myproject.kanbanproject2.messaging.ReadRequest;
@@ -136,6 +137,11 @@ class ConversationsDatabaseTest {
         }
 
         @Bean
+        MlsWelcomePrune welcomePrune(MlsWelcomeRepository welcomes) {
+            return new MlsWelcomePrune(welcomes);
+        }
+
+        @Bean
         GroupRestarts groupRestarts(ConversationRepository conversations, ConversationDeviceRepository holders,
                                     ConversationMemberRepository members, ConversationLocks locks,
                                     ConversationNotifier notifier) {
@@ -190,6 +196,9 @@ class ConversationsDatabaseTest {
 
     @Autowired
     private MessageDeliveryService delivery;
+
+    @Autowired
+    private MlsWelcomePrune welcomePrune;
 
     @Autowired
     private KeyDirectory keyDirectory;
@@ -574,6 +583,48 @@ class ConversationsDatabaseTest {
 
         assertThat(statementsOf(() -> commit(ania, large, 0, random(8), many)))
                 .isEqualTo(statementsOf(() -> commit(ania, small, 0, random(8), few)));
+    }
+
+    @Test
+    @DisplayName("a welcome is stored once for all its devices, stays while one of them waits, and goes when none does")
+    void aWelcomeIsStoredOnce() {
+        Person ania = person("Ania");
+        Person joining = person("Joining");
+        Person revoked = person("Revoked");
+        Person leaving = person("Leaving");
+        ConversationDto conversation = group(ania, joining, revoked, leaving);
+        byte[] welcome = random(8);
+        commit(ania, conversation, 0, welcome, joining, revoked, leaving);
+        assertThat(storedWelcomes(conversation)).isEqualTo(1);
+
+        delivery.dropWelcome(joining.user(), joining.device().getId(), welcomesOf(joining).getFirst().id(), false);
+        revoke(revoked.device());
+        welcomePrune.prune();
+        assertThat(welcomesOf(leaving)).as("one device still waits for it")
+                .extracting(WelcomeDto::body).containsExactly(welcome);
+
+        userService.deleteUser(leaving.user().getId());
+        welcomePrune.prune();
+        assertThat(storedWelcomes(conversation)).isZero();
+    }
+
+    @Test
+    @DisplayName("a deleted conversation takes its waiting welcomes with it")
+    void welcomesGoWithTheirConversation() {
+        Person ania = person("Ania");
+        Person bartek = person("Bartek");
+        ConversationDto conversation = group(ania, bartek);
+        commit(ania, conversation, 0, random(8), bartek);
+
+        jdbc.update("delete from conversations where id = ?", conversation.id());
+
+        assertThat(storedWelcomes(conversation)).isZero();
+        assertThat(welcomesOf(bartek)).isEmpty();
+    }
+
+    private int storedWelcomes(ConversationDto conversation) {
+        return jdbc.queryForObject("select count(*) from mls_welcome_bodies where conversation_id = ?", Integer.class,
+                conversation.id());
     }
 
     private void commit(Person committer, ConversationDto conversation, long epoch, byte[] welcome, Person... added) {

@@ -1650,6 +1650,10 @@ a post-quantum OPRF appears in the IETF datatracker.
   The server recorded the device as a holder when it took the commit, so the client deletes such a
   welcome with `?rejected=true`, which forgets that holder and lets the restart below happen. A
   welcome whose directory cannot be read is kept for the next try.
+- **A welcome is stored once for all the devices a commit adds (`V47`).** `mls_welcomes` says who is
+  waiting, and `mls_welcome_bodies` holds the content, up to 1 MB, under the commit's
+  `(conversation_id, seq)`. `MlsWelcomePrune` deletes the bodies nobody waits for, hourly: a welcome
+  can also go by a cascade, and two devices joining at once would each see the other still waiting.
 - **A group nobody can reach again restarts.** `conversation_devices` records the committer and every
   welcomed device. When no live device of a current member is left in it (everyone started over, or
   the last holder left), `GroupRestarts` sets the conversation back to epoch 0 under a new group id,
