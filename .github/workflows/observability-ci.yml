@@ -108,6 +108,12 @@ jobs:
       - name: Install the ansible-core line the VM gets from apt, and the test tools
         run: pip install --require-hashes -r requirements-ci.txt
 
+      - name: Keep the collections, so a Galaxy outage does not fail the job
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.ansible/collections
+          key: ansible-collections-${{ hashFiles('ansible/requirements.yml') }}
+
       - name: Install the collections the VM installs
         run: ansible-galaxy collection install -r requirements.yml
 
