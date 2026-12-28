@@ -1231,12 +1231,13 @@ whenever it withdraws them all:
 - **REST.** `JwtService.isTokenValid` refuses a token issued before the stamp, so the next request
   is a 401. The filter already loads the account on every request, so this costs nothing extra.
 - **Sockets.** `StompSessionUsers` records each socket's token issue time at `CONNECT` and compares
-  it with the stamp, cached for five seconds like board visibility. A signed-out session's next
-  outbound frame becomes an `ERROR` (`SignedOutSessionInterceptor`), and Spring closes the socket
-  after sending one. Its next `SEND` or `SUBSCRIBE` is refused the same way. The check reads the
-  message type, not the command: a client may send a `MESSAGE` frame, and Spring routes it to the
-  controllers exactly like a `SEND`, so a socket that stayed unsubscribed (and so never got an
-  outbound frame to close it) kept posting chat as the account. The client answers a
+  it with the stamp. One query every five seconds covers everyone connected to the replica, and runs
+  only while frames flow. A signed-out session's next outbound frame becomes an `ERROR`
+  (`SignedOutSessionInterceptor`), and Spring closes the socket after sending one. Its next `SEND`
+  or `SUBSCRIBE` is refused the same way. The check reads the message type, not the command: a
+  client may send a `MESSAGE` frame, and Spring routes it to the controllers exactly like a `SEND`,
+  so a socket that stayed unsubscribed (and so never got an outbound frame to close it) kept
+  posting chat as the account. The client answers a
   STOMP error with `renewOrSignOut`: a session that still renews reconnects with its new token, and
   one that was signed out everywhere ends.
 - **Same-second issue.** `iat` has whole-second precision, so the comparison truncates the stamp

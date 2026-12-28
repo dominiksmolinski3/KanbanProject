@@ -10,28 +10,24 @@ import pl.myproject.kanbanproject2.user.UserRepository;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.stream.Collectors;
 
 @Component
 public class StompSessionUsers {
 
     static final Duration RECHECK_AFTER = Duration.ofSeconds(5);
 
-    private record Verdict(boolean holds, Instant checkedAt) {
-
-        boolean freshAt(Instant now) {
-            return checkedAt.plus(RECHECK_AFTER).isAfter(now);
-        }
-    }
-
-    private record Session(Integer userId, Instant tokenIssuedAt, AtomicReference<Verdict> signedOut) {
+    private record Session(Integer userId, Instant tokenIssuedAt, AtomicBoolean signedOut) {
     }
 
     private final Map<String, Session> sessions = new ConcurrentHashMap<>();
     private final UserRepository users;
     private final Clock clock;
+    private volatile Instant checkedAt = Instant.EPOCH;
 
     @Autowired
     public StompSessionUsers(UserRepository users) {
@@ -45,7 +41,7 @@ public class StompSessionUsers {
 
     public void register(String sessionId, Integer userId, Instant tokenIssuedAt) {
         if (sessionId != null && userId != null && tokenIssuedAt != null) {
-            sessions.put(sessionId, new Session(userId, tokenIssuedAt, new AtomicReference<>()));
+            sessions.put(sessionId, new Session(userId, tokenIssuedAt, new AtomicBoolean()));
         }
     }
 
@@ -60,12 +56,29 @@ public class StompSessionUsers {
             return false;
         }
         Instant now = clock.instant();
-        Verdict verdict = session.signedOut().updateAndGet(cached ->
-                cached != null && (cached.holds() || cached.freshAt(now))
-                        ? cached
-                        : new Verdict(JwtService.isRevoked(session.tokenIssuedAt(),
-                                users.findSessionsRevokedAt(session.userId()).orElse(null)), now));
-        return verdict.holds();
+        if (!session.signedOut().get() && !checkedRecently(now)) {
+            checkEverySession(now);
+        }
+        return session.signedOut().get();
+    }
+
+    private boolean checkedRecently(Instant now) {
+        return checkedAt.plus(RECHECK_AFTER).isAfter(now);
+    }
+
+    private synchronized void checkEverySession(Instant now) {
+        if (checkedRecently(now)) {
+            return;
+        }
+        var connected = sessions.values().stream().map(Session::userId).collect(Collectors.toSet());
+        var revokedAt = new HashMap<Integer, Instant>();
+        users.findSessionRevocations(connected).forEach(row -> revokedAt.put(row.getUserId(), row.getRevokedAt()));
+        for (Session session : sessions.values()) {
+            if (JwtService.isRevoked(session.tokenIssuedAt(), revokedAt.get(session.userId()))) {
+                session.signedOut().set(true);
+            }
+        }
+        checkedAt = now;
     }
 
     @EventListener
