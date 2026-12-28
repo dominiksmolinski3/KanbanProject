@@ -23,8 +23,9 @@ public interface UserRepository extends JpaRepository<User, Integer> {
     @Query("SELECT user FROM User user WHERE user.id = :id")
     Optional<User> findByIdForUpdate(@Param("id") Integer id);
 
-    @Query("SELECT user.sessionsRevokedAt FROM User user WHERE user.id = :id")
-    Optional<Instant> findSessionsRevokedAt(@Param("id") Integer id);
+    @Query("SELECT user.id AS userId, user.sessionsRevokedAt AS revokedAt FROM User user "
+            + "WHERE user.id IN :ids AND user.sessionsRevokedAt IS NOT NULL")
+    List<SessionRevocation> findSessionRevocations(@Param("ids") Collection<Integer> ids);
 
     @Query("SELECT u.avatarBlobName FROM User u WHERE u.avatarBlobName IN :names")
     List<String> findAvatarBlobNamesIn(@Param("names") Collection<String> names);
@@ -36,5 +37,11 @@ public interface UserRepository extends JpaRepository<User, Integer> {
 
     default Optional<User> findByEmailForUpdate(String email) {
         return findLockedUserByEmail(EmailAddresses.normalise(email));
+    }
+
+    interface SessionRevocation {
+        Integer getUserId();
+
+        Instant getRevokedAt();
     }
 }

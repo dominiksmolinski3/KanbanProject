@@ -1,5 +1,7 @@
 package pl.myproject.kanbanproject2.database;
 
+import jakarta.persistence.EntityManagerFactory;
+import org.hibernate.SessionFactory;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -9,6 +11,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
 import org.springframework.transaction.support.TransactionTemplate;
 import pl.myproject.kanbanproject2.config.security.RefreshTokenService;
+import pl.myproject.kanbanproject2.config.websocket.StompSessionUsers;
 import pl.myproject.kanbanproject2.exception.GlobalException;
 import pl.myproject.kanbanproject2.user.User;
 import pl.myproject.kanbanproject2.user.UserRepository;
@@ -16,6 +19,7 @@ import pl.myproject.kanbanproject2.user.auth.ActiveDeviceMapper;
 import pl.myproject.kanbanproject2.user.auth.DeviceContext;
 import pl.myproject.kanbanproject2.user.auth.RefreshTokenRepository;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -57,6 +61,9 @@ class RefreshTokenRotationDatabaseTest {
     @Autowired
     private JdbcTemplate jdbc;
 
+    @Autowired
+    private EntityManagerFactory entityManagerFactory;
+
     private User account() {
         return transactions.execute(status -> {
             var user = new User("someone", "rotation-" + UUID.randomUUID() + "@example.test", "hashed");
@@ -68,6 +75,26 @@ class RefreshTokenRotationDatabaseTest {
     private int liveSessions(User user) {
         return jdbc.queryForObject(
                 "select count(*) from refresh_tokens where user_id = ? and revoked_at is null", Integer.class, user.getId());
+    }
+
+    @Test
+    @DisplayName("signing out everywhere ends that account's open sockets only, and one query checks everyone connected")
+    void openSocketsAreCheckedTogether() {
+        var sockets = new StompSessionUsers(users);
+        Instant connected = Instant.now().minusSeconds(60);
+        var leaver = account();
+        var others = List.of(account(), account(), account());
+        sockets.register("leaver", leaver.getId(), connected);
+        others.forEach(other -> sockets.register("other-" + other.getId(), other.getId(), connected));
+        transactions.executeWithoutResult(status ->
+                service.revokeAllFor(users.findById(leaver.getId()).orElseThrow()));
+
+        var statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
+        statistics.clear();
+
+        assertThat(sockets.isSignedOut("leaver")).isTrue();
+        assertThat(others).noneMatch(other -> sockets.isSignedOut("other-" + other.getId()));
+        assertThat(statistics.getPrepareStatementCount()).isEqualTo(1);
     }
 
     @Test
