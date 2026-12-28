@@ -1,10 +1,10 @@
 package pl.myproject.kanbanproject2.messaging;
 
-import jakarta.transaction.Transactional;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionOperations;
 
 import java.time.Clock;
 import java.util.List;
@@ -17,33 +17,42 @@ public class MessageBlobPrune {
 
     private final MessageBlobRepository blobs;
     private final MessageBlobService service;
+    private final TransactionOperations transactions;
     private final Clock clock;
 
     @Autowired
-    public MessageBlobPrune(MessageBlobRepository blobs, MessageBlobService service) {
-        this(blobs, service, Clock.systemUTC());
+    public MessageBlobPrune(MessageBlobRepository blobs, MessageBlobService service,
+                            TransactionOperations transactions) {
+        this(blobs, service, transactions, Clock.systemUTC());
     }
 
-    MessageBlobPrune(MessageBlobRepository blobs, MessageBlobService service, Clock clock) {
+    MessageBlobPrune(MessageBlobRepository blobs, MessageBlobService service, TransactionOperations transactions,
+                     Clock clock) {
         this.blobs = blobs;
         this.service = service;
+        this.transactions = transactions;
         this.clock = clock;
     }
 
     @Scheduled(cron = "0 50 4 * * *")
-    @Transactional
     public void prune() {
         int removed = 0;
-        List<MessageBlob> batch = blobs.lockExpired(clock.instant(), BATCH);
+        List<String> batch = deleteExpiredRows();
         while (!batch.isEmpty()) {
-            batch.forEach(blob -> service.removeQuietly(blob.getBlobName()));
-            blobs.deleteAll(batch);
-            blobs.flush();
+            batch.forEach(service::removeQuietly);
             removed += batch.size();
-            batch = blobs.lockExpired(clock.instant(), BATCH);
+            batch = deleteExpiredRows();
         }
         if (removed > 0) {
             log.info("Pruned {} expired message attachment(s)", removed);
         }
+    }
+
+    private List<String> deleteExpiredRows() {
+        return transactions.execute(status -> {
+            List<MessageBlob> expired = blobs.lockExpired(clock.instant(), BATCH);
+            blobs.deleteAll(expired);
+            return expired.stream().map(MessageBlob::getBlobName).toList();
+        });
     }
 }

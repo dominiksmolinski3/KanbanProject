@@ -11,6 +11,7 @@ import org.springframework.web.multipart.MultipartFile;
 import pl.myproject.kanbanproject2.config.BlobStorageProperties;
 import pl.myproject.kanbanproject2.exception.ExceptionIdentifier;
 import pl.myproject.kanbanproject2.exception.GlobalException;
+import pl.myproject.kanbanproject2.storage.BlobRemoval;
 import pl.myproject.kanbanproject2.storage.BlobStore;
 import pl.myproject.kanbanproject2.storage.BlobStoreException;
 import pl.myproject.kanbanproject2.user.User;
@@ -78,8 +79,8 @@ class AvatarServiceTest {
     }
 
     private AvatarService serviceWith(BlobStorageProperties storageProperties, Duration readWait) {
-        return new AvatarService(users, blobStore, storageProperties, TransactionOperations.withoutTransaction(),
-                Clock.fixed(NOW, ZoneOffset.UTC), readWait);
+        return new AvatarService(users, blobStore, new BlobRemoval(blobStore, Runnable::run), storageProperties,
+                TransactionOperations.withoutTransaction(), Clock.fixed(NOW, ZoneOffset.UTC), readWait);
     }
 
     private static StoredAvatar stored(String blobName) {

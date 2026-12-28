@@ -19,6 +19,7 @@ import pl.myproject.kanbanproject2.board.event.BoardEventPublisher;
 import pl.myproject.kanbanproject2.config.BlobStorageProperties;
 import pl.myproject.kanbanproject2.exception.ExceptionIdentifier;
 import pl.myproject.kanbanproject2.exception.GlobalException;
+import pl.myproject.kanbanproject2.storage.BlobRemoval;
 import pl.myproject.kanbanproject2.storage.BlobStore;
 import pl.myproject.kanbanproject2.storage.BlobStoreException;
 import pl.myproject.kanbanproject2.task.Task;
@@ -112,6 +113,7 @@ class TaskAttachmentServiceTest {
                 tasks,
                 new TaskAttachmentMapper(),
                 blobStore,
+                new BlobRemoval(blobStore, Runnable::run),
                 tenant.boardService(),
                 boardEvents,
                 storageProperties,

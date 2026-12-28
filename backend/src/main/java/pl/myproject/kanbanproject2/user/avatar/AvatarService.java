@@ -1,16 +1,14 @@
 package pl.myproject.kanbanproject2.user.avatar;
 
 import jakarta.transaction.Transactional;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionOperations;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.multipart.MultipartFile;
 import pl.myproject.kanbanproject2.config.BlobStorageProperties;
 import pl.myproject.kanbanproject2.exception.ExceptionIdentifier;
 import pl.myproject.kanbanproject2.exception.GlobalException;
+import pl.myproject.kanbanproject2.storage.BlobRemoval;
 import pl.myproject.kanbanproject2.storage.BlobStore;
 import pl.myproject.kanbanproject2.storage.BlobStoreException;
 import pl.myproject.kanbanproject2.user.User;
@@ -22,15 +20,14 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.time.Clock;
 import java.time.Duration;
+import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.function.IntConsumer;
 
-@Slf4j
 @Transactional
 @Service
 public class AvatarService {
@@ -46,6 +43,7 @@ public class AvatarService {
 
     private final UserRepository userRepository;
     private final BlobStore blobStore;
+    private final BlobRemoval blobRemoval;
     private final TransactionOperations transactions;
     private final Clock clock;
     private final Duration readWait;
@@ -53,16 +51,17 @@ public class AvatarService {
     private final Semaphore transferPermits;
 
     @Autowired
-    public AvatarService(UserRepository userRepository, BlobStore blobStore,
+    public AvatarService(UserRepository userRepository, BlobStore blobStore, BlobRemoval blobRemoval,
                          BlobStorageProperties storageProperties, TransactionOperations transactions) {
-        this(userRepository, blobStore, storageProperties, transactions, Clock.systemUTC(), READ_WAIT);
+        this(userRepository, blobStore, blobRemoval, storageProperties, transactions, Clock.systemUTC(), READ_WAIT);
     }
 
-    AvatarService(UserRepository userRepository, BlobStore blobStore,
+    AvatarService(UserRepository userRepository, BlobStore blobStore, BlobRemoval blobRemoval,
                  BlobStorageProperties storageProperties, TransactionOperations transactions, Clock clock,
                  Duration readWait) {
         this.userRepository = userRepository;
         this.blobStore = blobStore;
+        this.blobRemoval = blobRemoval;
         this.transactions = transactions;
         this.clock = clock;
         this.readWait = readWait;
@@ -107,11 +106,11 @@ public class AvatarService {
                 return replaced;
             });
         } catch (RuntimeException e) {
-            removeQuietly(blobName);
+            blobRemoval.now(blobName);
             throw e;
         }
         if (previousBlobName != null) {
-            removeQuietly(previousBlobName);
+            blobRemoval.now(previousBlobName);
         }
     }
 
@@ -183,7 +182,7 @@ public class AvatarService {
         user.setAvatarUploadedAt(null);
         userRepository.save(user);
 
-        removeAfterCommit(blobName);
+        blobRemoval.afterCommit(List.of(blobName));
     }
 
     private User findUser(Integer userId) {
@@ -255,34 +254,5 @@ public class AvatarService {
             }
         }
         return true;
-    }
-
-    private void removeAfterCommit(String blobName) {
-        onCompletion(status -> {
-            if (status == TransactionSynchronization.STATUS_COMMITTED) {
-                removeQuietly(blobName);
-            }
-        });
-    }
-
-    private static void onCompletion(IntConsumer action) {
-        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
-            action.accept(TransactionSynchronization.STATUS_COMMITTED);
-            return;
-        }
-        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-            @Override
-            public void afterCompletion(int status) {
-                action.accept(status);
-            }
-        });
-    }
-
-    private void removeQuietly(String blobName) {
-        try {
-            blobStore.remove(blobName);
-        } catch (RuntimeException e) {
-            log.warn("Left an orphaned avatar blob behind: {} ({})", blobName, e.getMessage());
-        }
     }
 }

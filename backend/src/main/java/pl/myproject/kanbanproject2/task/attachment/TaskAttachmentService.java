@@ -3,7 +3,6 @@ package pl.myproject.kanbanproject2.task.attachment;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.transaction.Transactional;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.event.EventListener;
 import org.springframework.http.HttpRange;
@@ -11,8 +10,6 @@ import org.springframework.http.InvalidMediaTypeException;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionOperations;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
 import pl.myproject.kanbanproject2.board.Board;
@@ -22,6 +19,7 @@ import pl.myproject.kanbanproject2.board.event.BoardEventPublisher;
 import pl.myproject.kanbanproject2.config.BlobStorageProperties;
 import pl.myproject.kanbanproject2.exception.ExceptionIdentifier;
 import pl.myproject.kanbanproject2.exception.GlobalException;
+import pl.myproject.kanbanproject2.storage.BlobRemoval;
 import pl.myproject.kanbanproject2.storage.BlobStore;
 import pl.myproject.kanbanproject2.storage.BlobStoreException;
 import pl.myproject.kanbanproject2.task.Task;
@@ -36,9 +34,7 @@ import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.function.IntConsumer;
 
-@Slf4j
 @Transactional
 @Service
 public class TaskAttachmentService {
@@ -54,6 +50,7 @@ public class TaskAttachmentService {
     private final TaskRepository tasks;
     private final TaskAttachmentMapper mapper;
     private final BlobStore blobStore;
+    private final BlobRemoval blobRemoval;
     private final BoardService boardService;
     private final BoardEventPublisher boardEvents;
     private final TransactionOperations transactions;
@@ -73,19 +70,21 @@ public class TaskAttachmentService {
                                  TaskRepository tasks,
                                  TaskAttachmentMapper mapper,
                                  BlobStore blobStore,
+                                 BlobRemoval blobRemoval,
                                  BoardService boardService,
                                  BoardEventPublisher boardEvents,
                                  BlobStorageProperties storageProperties,
                                  TransactionOperations transactions,
                                  MeterRegistry meterRegistry) {
-        this(attachments, tasks, mapper, blobStore, boardService, boardEvents, storageProperties, transactions,
-                Clock.systemUTC(), meterRegistry);
+        this(attachments, tasks, mapper, blobStore, blobRemoval, boardService, boardEvents, storageProperties,
+                transactions, Clock.systemUTC(), meterRegistry);
     }
 
     TaskAttachmentService(TaskAttachmentRepository attachments,
                           TaskRepository tasks,
                           TaskAttachmentMapper mapper,
                           BlobStore blobStore,
+                          BlobRemoval blobRemoval,
                           BoardService boardService,
                           BoardEventPublisher boardEvents,
                           BlobStorageProperties storageProperties,
@@ -96,6 +95,7 @@ public class TaskAttachmentService {
         this.tasks = tasks;
         this.mapper = mapper;
         this.blobStore = blobStore;
+        this.blobRemoval = blobRemoval;
         this.boardService = boardService;
         this.boardEvents = boardEvents;
         this.transactions = transactions;
@@ -159,7 +159,7 @@ public class TaskAttachmentService {
                 return mapper.apply(saved);
             });
         } catch (RuntimeException e) {
-            removeQuietly(blobName);
+            blobRemoval.now(blobName);
             throw e;
         }
     }
@@ -225,7 +225,7 @@ public class TaskAttachmentService {
         var attachment = findAttachment(caller, taskId, attachmentId);
         boardService.requireWritable(caller, attachment.getTask().getBoard());
         attachments.delete(attachment);
-        removeAfterCommit(attachment.getBlobName());
+        blobRemoval.afterCommit(List.of(attachment.getBlobName()));
         boardEvents.attachmentsChanged(attachment.getTask().getBoard());
     }
 
@@ -243,7 +243,7 @@ public class TaskAttachmentService {
             return;
         }
         attachments.deleteAll(toDelete);
-        toDelete.forEach(attachment -> removeAfterCommit(attachment.getBlobName()));
+        blobRemoval.afterCommit(toDelete.stream().map(TaskAttachment::getBlobName).toList());
     }
 
     private Task findTask(User caller, Integer taskId) {
@@ -319,35 +319,6 @@ public class TaskAttachmentService {
                     : MediaType.APPLICATION_OCTET_STREAM;
         } catch (InvalidMediaTypeException e) {
             return MediaType.APPLICATION_OCTET_STREAM;
-        }
-    }
-
-    private void removeAfterCommit(String blobName) {
-        onCompletion(status -> {
-            if (status == TransactionSynchronization.STATUS_COMMITTED) {
-                removeQuietly(blobName);
-            }
-        });
-    }
-
-    private static void onCompletion(IntConsumer action) {
-        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
-            action.accept(TransactionSynchronization.STATUS_COMMITTED);
-            return;
-        }
-        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-            @Override
-            public void afterCompletion(int status) {
-                action.accept(status);
-            }
-        });
-    }
-
-    private void removeQuietly(String blobName) {
-        try {
-            blobStore.remove(blobName);
-        } catch (RuntimeException e) {
-            log.warn("Left an orphaned blob behind: {} ({})", blobName, e.getMessage());
         }
     }
 

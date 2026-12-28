@@ -28,6 +28,7 @@ import pl.myproject.kanbanproject2.layout.column.BoardColumn;
 import pl.myproject.kanbanproject2.layout.column.ColumnMapper;
 import pl.myproject.kanbanproject2.layout.column.ColumnRepository;
 import pl.myproject.kanbanproject2.layout.column.ColumnService;
+import pl.myproject.kanbanproject2.storage.BlobRemoval;
 import pl.myproject.kanbanproject2.storage.BlobStore;
 import pl.myproject.kanbanproject2.task.DeadlineNotifier;
 import pl.myproject.kanbanproject2.task.Task;
@@ -89,6 +90,11 @@ class ColumnDeletionDatabaseTest {
         @Bean
         MeterRegistry meterRegistry() {
             return new SimpleMeterRegistry();
+        }
+
+        @Bean
+        BlobRemoval blobRemoval(BlobStore blobStore) {
+            return new BlobRemoval(blobStore, Runnable::run);
         }
     }
 
