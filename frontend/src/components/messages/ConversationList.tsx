@@ -21,8 +21,9 @@ export default function ConversationList() {
       setSearching(false);
       return undefined;
     }
-    let current = true;
     setSearching(true);
+    if (loading) return undefined;
+    let current = true;
     const timer = setTimeout(() => {
       search(needle).then((found) => current && setHits(found), () => current && setHits([]))
         .finally(() => current && setSearching(false));
@@ -31,7 +32,7 @@ export default function ConversationList() {
       current = false;
       clearTimeout(timer);
     };
-  }, [query, search]);
+  }, [query, search, loading]);
 
   const open = (hit: ArchivedMessage) => {
     select(hit.conversationId);
