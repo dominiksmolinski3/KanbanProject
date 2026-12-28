@@ -2205,6 +2205,11 @@ nothing**, which is why `ux_board_invitations_pending` (`WHERE status = 'PENDING
 `BoardService.deleteBoard`'s lookup by board. It carries its own control case, so a parser that has
 quietly stopped matching cannot pass as a schema with nothing to find.
 
+A unique constraint counts as cover, so a key it leads with needs no index of its own. `V32` and `V37`
+added six anyway and `V44` drops them. `MigrationsBuildTheMappedSchemaTest` asks the migrated schema
+for both: no index repeating the start of another, and no foreign key left bare. The second matters
+because the parser does not follow a `DROP`.
+
 `V1__baseline_schema.sql` is the schema as `ddl-auto=update` left it, generated from the entity mappings under **Spring Boot's** naming strategies rather than Hibernate's bare defaults — that is the difference between `recipient_id` and `recipientId`, and between the `task` table and `Task`. `spring.flyway.baseline-on-migrate=true` means an environment that already has that schema is marked at V1 without re-running it, while a fresh database runs it like any other migration.
 
 `backend/db.sql` is gone. The default columns it seeded are `V3__seed_default_columns.sql`, so local development gets them by the same route as every other environment — and an init script would have left the volume non-empty, which is exactly the state `baseline-on-migrate` reads as "already migrated".
