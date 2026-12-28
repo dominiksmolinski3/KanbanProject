@@ -14,6 +14,7 @@ import pl.myproject.kanbanproject2.user.User;
 import java.time.Clock;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -251,12 +252,11 @@ class MessageDeliveryServiceTest {
         CryptoDevice outsider = device(30, celina);
         CryptoDevice emptied = device(21, bartek);
         when(devices.findLiveByIds(anyCollection())).thenReturn(List.of(bartekDevice, outsider, emptied));
-        when(claimer.claim(20L)).thenReturn(Optional.of(new byte[]{7}));
-        when(claimer.claim(21L)).thenReturn(Optional.empty());
+        when(claimer.claim(List.of(20L, 21L))).thenReturn(Map.of(20L, new byte[]{7}));
 
         assertThat(service.claim(ania, 5L, new ClaimRequest(List.of(20L, 30L, 21L))))
                 .extracting(ClaimedKeyPackageDto::deviceId).containsExactly(20L);
-        verify(claimer, never()).claim(30L);
+        verify(claimer).claim(List.of(20L, 21L));
     }
 
     @Test

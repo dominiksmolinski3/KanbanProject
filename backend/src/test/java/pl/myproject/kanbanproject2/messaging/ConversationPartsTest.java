@@ -4,6 +4,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import pl.myproject.kanbanproject2.exception.ExceptionIdentifier;
@@ -13,6 +14,7 @@ import pl.myproject.kanbanproject2.user.User;
 import java.time.Clock;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -167,17 +169,19 @@ class ConversationPartsTest {
     void claimer() {
         KeyPackageRepository keyPackages = mock(KeyPackageRepository.class);
         CryptoDevice owner = device(10, ania);
+        CryptoDevice usedUp = device(11, bartek);
         KeyPackage oneTime = new KeyPackage(owner, new byte[]{1}, new byte[]{2}, false, NOW);
-        KeyPackage lastResort = new KeyPackage(owner, new byte[]{3}, new byte[]{4}, true, NOW);
-        when(keyPackages.lockOneTime(10L)).thenReturn(Optional.of(oneTime), Optional.empty());
-        when(keyPackages.findLastResort(10L)).thenReturn(Optional.of(lastResort));
-        KeyPackageClaimer claimer = new KeyPackageClaimer(keyPackages);
+        ReflectionTestUtils.setField(oneTime, "id", 70L);
+        KeyPackage lastResort = new KeyPackage(usedUp, new byte[]{3}, new byte[]{4}, true, NOW);
+        when(keyPackages.lockOneTimePerDevice(List.of(10L, 11L, 12L))).thenReturn(List.of(oneTime));
+        when(keyPackages.findLastResorts(List.of(11L, 12L))).thenReturn(List.of(lastResort));
 
-        assertThat(claimer.claim(10L)).contains(new byte[]{2});
-        assertThat(claimer.claim(10L)).contains(new byte[]{4});
+        Map<Long, byte[]> claimed = new KeyPackageClaimer(keyPackages).claim(List.of(10L, 11L, 12L));
 
-        verify(keyPackages).delete(oneTime);
-        verify(keyPackages, never()).delete(lastResort);
+        assertThat(claimed).containsOnlyKeys(10L, 11L);
+        assertThat(claimed.get(10L)).containsExactly(2);
+        assertThat(claimed.get(11L)).containsExactly(4);
+        verify(keyPackages).deleteAllByIdInBatch(List.of(70L));
     }
 
     @Test
