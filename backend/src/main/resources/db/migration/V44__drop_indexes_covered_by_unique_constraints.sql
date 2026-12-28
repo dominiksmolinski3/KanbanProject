@@ -1,0 +1,6 @@
+DROP INDEX idx_conversation_members_conversation;
+DROP INDEX idx_mls_messages_conversation;
+DROP INDEX idx_conversation_devices_conversation;
+DROP INDEX idx_user_blocks_blocker;
+DROP INDEX idx_push_endpoints_device;
+DROP INDEX idx_push_outbox_endpoint;

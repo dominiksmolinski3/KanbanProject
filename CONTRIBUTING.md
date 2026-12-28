@@ -239,7 +239,8 @@ the test is the specification. The reasons are in [docs/architecture.md](docs/ar
   check (`StompDestinationsMatchTheClientTest`).
 - A schema change is the entity **and** a new `V<n>__*.sql` (`FlywayMigrationsMatchEntitiesTest`),
   numbered above main's highest (`migration-order.yml`, `MigrationOrderTest`). Index every foreign
-  key (`ForeignKeysAreIndexedTest`). Backfill before `NOT NULL`, as `V5` does.
+  key (`ForeignKeysAreIndexedTest`) that no unique constraint already leads with. Backfill before
+  `NOT NULL`, as `V5` does.
 - A new table with a `task_id` needs a synchronous `@EventListener` on `BoardTasksDeleting` beside
   a `deleteAllFor(Task)`, never a `@TransactionalEventListener`: nothing cascades.
 - A feature that writes blobs needs a `BlobOwner` bean, or its orphans are never swept.
