@@ -107,11 +107,19 @@ class MessageDeliveryServiceTest {
         assertThat(stored.getValue().getKind()).isEqualTo(MlsMessageKind.COMMIT);
         assertThat(stored.getValue().getEpoch()).isZero();
         assertThat(stored.getValue().getExpiresAt()).isEqualTo(NOW.plus(MessageDeliveryService.RETENTION));
-        verify(welcomes).saveAll(anyList());
-        verify(holders).record(5L, 10L);
-        verify(holders).record(5L, 20L);
+        verify(welcomes).welcomeAll(List.of(20L), 5L, 1L, new byte[]{2}, NOW);
+        verify(holders).recordAll(5L, List.of(10L, 20L));
         verify(notifier).notify(List.of(ania, bartek), new ConversationEvent(ConversationEventType.COMMIT, 5L, 1L, 1));
         verify(notifier).notify(List.of(bartek), new ConversationEvent(ConversationEventType.WELCOME, 5L, 1L, 1));
+    }
+
+    @Test
+    @DisplayName("a commit that adds no device stores no welcome, and the committer still holds the group")
+    void commitWithoutNewDevices() {
+        service.commit(ania, 5L, new CommitRequest(10L, 0L, new byte[]{1}, null, null));
+
+        verifyNoInteractions(welcomes);
+        verify(holders).recordAll(5L, List.of(10L));
     }
 
     @Test
