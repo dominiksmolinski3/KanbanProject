@@ -1,4 +1,4 @@
-import { joinLiveSocket, leaveLiveSocket } from '../../services/liveSocket';
+import { joinLiveSocket, leaveLiveSocket, subscribeLive } from '../../services/liveSocket';
 import { clientInstances } from '../../test-utils/stompMock';
 
 jest.mock('@stomp/stompjs', () => require('../../test-utils/stompMock'));
@@ -186,6 +186,19 @@ describe('the live socket', () => {
     expect(chat.onError).toHaveBeenCalledWith(expect.any(Error));
   });
 
+  it('leaves the session alone when a connection nobody uses any more ends with an ERROR', () => {
+    const board = user();
+    const left = joinLiveSocket(board);
+    leaveLiveSocket(board);
+    const next = user();
+    joinLiveSocket(next);
+
+    left.onStompError({ headers: { message: 'Connection to broker closed.' } });
+
+    expect(mockRenewOrSignOut).not.toHaveBeenCalled();
+    expect(next.onError).not.toHaveBeenCalled();
+  });
+
   it('hands a socket failure to the users that asked to hear of one', () => {
     const chat = user();
     const quiet = { onConnect: jest.fn() };
@@ -197,5 +210,50 @@ describe('the live socket', () => {
     expect(() => client.onWebSocketError(failure)).not.toThrow();
 
     expect(chat.onError).toHaveBeenCalledWith(failure);
+  });
+
+  describe('a subscription', () => {
+    const subscribed = async () => {
+      const board = user();
+      const client = joinLiveSocket(board);
+      await client.completeConnect();
+      const onFrame = jest.fn();
+      const onLive = jest.fn();
+      const handle = subscribeLive(client, '/topic/boards.7', onFrame, onLive);
+      return { board, client, onFrame, onLive, handle, sent: client.subscriptionTo('/topic/boards.7') };
+    };
+
+    it('ends at once when the broker has confirmed it', async () => {
+      const { client, onLive, handle, sent } = await subscribed();
+      client.confirm(sent);
+
+      handle.unsubscribe();
+
+      expect(onLive).toHaveBeenCalledTimes(1);
+      expect(sent.unsubscribe).toHaveBeenCalledTimes(1);
+    });
+
+    it('dropped before the confirmation ends only after it, and passes nothing on meanwhile', async () => {
+      const { client, onFrame, onLive, handle, sent } = await subscribed();
+
+      handle.unsubscribe();
+      sent.handler({ body: '{}' });
+      expect(sent.unsubscribe).not.toHaveBeenCalled();
+
+      client.confirm(sent);
+      expect(sent.unsubscribe).toHaveBeenCalledTimes(1);
+      expect(onFrame).not.toHaveBeenCalled();
+      expect(onLive).not.toHaveBeenCalled();
+    });
+
+    it('confirmed after its connection was left is not ended any more', async () => {
+      const { board, client, handle, sent } = await subscribed();
+      handle.unsubscribe();
+      leaveLiveSocket(board);
+
+      client.confirm(sent);
+
+      expect(sent.unsubscribe).not.toHaveBeenCalled();
+    });
   });
 });

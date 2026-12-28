@@ -22,7 +22,8 @@ class StompDestinationsMatchTheClientTest {
 
     private static final List<String> EXTENSIONS = List.of(".js", ".jsx", ".ts", ".tsx");
 
-    private static final Pattern SUBSCRIBE = Pattern.compile("\\.subscribe\\(\\s*(['\"`])(.*?)\\1", Pattern.DOTALL);
+    private static final Pattern SUBSCRIBE = Pattern.compile(
+            "(?:\\.subscribe\\(|\\bsubscribeLive\\([^,()]+,)\\s*(['\"`])(.*?)\\1", Pattern.DOTALL);
 
     private static final Pattern SEND = Pattern.compile("destination:\\s*(['\"`])(.*?)\\1", Pattern.DOTALL);
 
@@ -34,7 +35,7 @@ class StompDestinationsMatchTheClientTest {
         Map<String, String> subscriptions = destinations(SUBSCRIBE);
 
         assertThat(subscriptions)
-                .as("no .subscribe('...') call was found in frontend/src; this guard has gone stale")
+                .as("no subscribeLive(client, '...') call was found in frontend/src; this guard has gone stale")
                 .containsKeys("/topic/boards.7", "/user/queue/conversations");
         subscriptions.forEach((destination, site) -> assertThat(StompDestinationPolicy.allowsSubscribe(destination))
                 .as("%s subscribes to %s, which StompDestinationPolicy drops, so the screen would quietly "

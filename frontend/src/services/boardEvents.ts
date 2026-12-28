@@ -1,6 +1,6 @@
-import type { Client, StompSubscription } from '@stomp/stompjs';
+import type { Client } from '@stomp/stompjs';
 import type { Id } from '../types/api';
-import { confirmedBy, joinLiveSocket, leaveLiveSocket, type LiveSocketUser } from './liveSocket';
+import { joinLiveSocket, leaveLiveSocket, subscribeLive, type LiveSocketUser, type LiveSubscription } from './liveSocket';
 
 export interface BoardEvent {
   type: string;
@@ -9,16 +9,16 @@ export interface BoardEvent {
 
 type BoardEventHandler = (event: BoardEvent) => void;
 
-export type LiveSubscription = 'board' | 'boards';
+type Watched = 'board' | 'boards';
 
 export default class BoardEvents {
   client: Client | null = null;
-  subscription: StompSubscription | null = null;
-  boardsSubscription: StompSubscription | null = null;
+  subscription: LiveSubscription | null = null;
+  boardsSubscription: LiveSubscription | null = null;
   onBoardsChanged: (() => void) | null = null;
   boardId: Id | null = null;
   onEvent: BoardEventHandler | null = null;
-  onLive: ((subscription: LiveSubscription) => void) | null = null;
+  onLive: ((watched: Watched) => void) | null = null;
 
   private readonly socketUser: LiveSocketUser = {
     onConnect: (client) => {
@@ -30,7 +30,7 @@ export default class BoardEvents {
   };
 
   watch(boardId: Id, onEvent: BoardEventHandler, onBoardsChanged?: () => void,
-    onLive?: (subscription: LiveSubscription) => void) {
+    onLive?: (watched: Watched) => void) {
     this.onEvent = onEvent;
     this.onLive = onLive ?? null;
     this.onBoardsChanged = onBoardsChanged ?? null;
@@ -50,16 +50,16 @@ export default class BoardEvents {
       return;
     }
     if (!this.boardsSubscription) {
-      const notices = this.client.subscribe('/user/queue/boards', () => {
+      const notices = subscribeLive(this.client, '/user/queue/boards', () => {
         this.onBoardsChanged?.();
-      }, confirmedBy(this.client, () => {
+      }, () => {
         if (this.boardsSubscription === notices) {
           this.onLive?.('boards');
         }
-      }));
+      });
       this.boardsSubscription = notices;
     }
-    const topic = this.client.subscribe(`/topic/boards.${this.boardId}`, (frame) => {
+    const topic = subscribeLive(this.client, `/topic/boards.${this.boardId}`, (frame) => {
       if (!this.onEvent) {
         return;
       }
@@ -68,11 +68,11 @@ export default class BoardEvents {
       } catch {
         // A frame this client cannot read is a frame it cannot act on; the board is still correct.
       }
-    }, confirmedBy(this.client, () => {
+    }, () => {
       if (this.subscription === topic) {
         this.onLive?.('board');
       }
-    }));
+    });
     this.subscription = topic;
   }
 

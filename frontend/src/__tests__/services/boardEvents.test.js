@@ -162,6 +162,7 @@ describe('BoardEvents', () => {
   it('moves the subscription on a board switch and keeps the one connection', async () => {
     const { events, client } = await watch(7);
     const first = boardTopic(client);
+    client.confirm(first);
 
     events.watch(9, jest.fn());
 
@@ -201,6 +202,8 @@ describe('BoardEvents', () => {
     const { events, client } = await watch();
     const subscription = boardTopic(client);
     const notices = client.subscriptionTo('/user/queue/boards');
+    client.confirm(subscription);
+    client.confirm(notices);
 
     events.stop();
 
@@ -214,6 +217,7 @@ describe('BoardEvents', () => {
     const { events, client } = await watch();
     const other = { onConnect: jest.fn() };
     joinLiveSocket(other);
+    client.confirm(boardTopic(client));
 
     events.stop();
 
@@ -226,6 +230,8 @@ describe('BoardEvents', () => {
     const { events, client } = await watch();
     const subscription = boardTopic(client);
     const notices = client.subscriptionTo('/user/queue/boards');
+    client.confirm(subscription);
+    client.confirm(notices);
     client.connected = false;
 
     events.stop();

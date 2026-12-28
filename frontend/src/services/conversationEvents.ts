@@ -1,5 +1,4 @@
-import type { StompSubscription } from '@stomp/stompjs';
-import { confirmedBy, joinLiveSocket, leaveLiveSocket, type LiveSocketUser } from './liveSocket';
+import { joinLiveSocket, leaveLiveSocket, subscribeLive, type LiveSocketUser, type LiveSubscription } from './liveSocket';
 
 export type ConversationEventType = 'MESSAGE' | 'COMMIT' | 'WELCOME' | 'MEMBERS' | 'DELIVERED' | 'READ' | 'TYPING';
 
@@ -11,20 +10,20 @@ export interface ConversationEvent {
 }
 
 export function watchConversations(onEvent: (event: ConversationEvent) => void, onLive: () => void): () => void {
-  let subscription: StompSubscription | null = null;
+  let subscription: LiveSubscription | null = null;
   let connected: { connected: boolean } | null = null;
   const user: LiveSocketUser = {
     onConnect: (client) => {
       connected = client;
-      const current = client.subscribe('/user/queue/conversations', (frame) => {
+      const current = subscribeLive(client, '/user/queue/conversations', (frame) => {
         try {
           onEvent(JSON.parse(frame.body));
         } catch {
           return;
         }
-      }, confirmedBy(client, () => {
+      }, () => {
         if (subscription === current) onLive();
-      }));
+      });
       subscription = current;
     },
   };
