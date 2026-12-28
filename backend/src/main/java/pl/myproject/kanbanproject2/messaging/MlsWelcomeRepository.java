@@ -16,15 +16,20 @@ public interface MlsWelcomeRepository extends JpaRepository<MlsWelcome, Long> {
 
     @Modifying(flushAutomatically = true)
     @Query(value = """
-            INSERT INTO mls_welcomes (device_id, conversation_id, seq, body, created_at)
-            SELECT id, :conversationId, :seq, :body, :now FROM crypto_devices WHERE id IN (:deviceIds)
+            WITH shared AS (
+                INSERT INTO mls_welcome_bodies (conversation_id, seq, body) VALUES (:conversationId, :seq, :body)
+            )
+            INSERT INTO mls_welcomes (device_id, conversation_id, seq, created_at)
+            SELECT id, :conversationId, :seq, :now FROM crypto_devices WHERE id IN (:deviceIds)
             """, nativeQuery = true)
     int welcomeAll(@Param("deviceIds") Collection<Long> deviceIds, @Param("conversationId") Long conversationId,
                    @Param("seq") long seq, @Param("body") byte[] body, @Param("now") Instant now);
 
-    @Query("SELECT welcome FROM MlsWelcome welcome JOIN FETCH welcome.conversation "
+    @Query("SELECT welcome.id AS id, shared.conversationId AS conversationId, shared.seq AS seq, shared.body AS body "
+            + "FROM MlsWelcome welcome JOIN MlsWelcomeBody shared "
+            + "ON shared.conversationId = welcome.conversation.id AND shared.seq = welcome.seq "
             + "WHERE welcome.device = :device ORDER BY welcome.id")
-    List<MlsWelcome> findFor(@Param("device") CryptoDevice device);
+    List<WaitingWelcome> findFor(@Param("device") CryptoDevice device);
 
     @Query("SELECT welcome.conversation.id FROM MlsWelcome welcome WHERE welcome.id = :id AND welcome.device = :device")
     Optional<Long> findConversationId(@Param("id") Long id, @Param("device") CryptoDevice device);
@@ -40,4 +45,19 @@ public interface MlsWelcomeRepository extends JpaRepository<MlsWelcome, Long> {
     @Modifying(flushAutomatically = true)
     @Query("DELETE FROM MlsWelcome welcome WHERE welcome.device IN :devices")
     int deleteAllFor(@Param("devices") Collection<CryptoDevice> devices);
+
+    @Modifying
+    @Query("DELETE FROM MlsWelcomeBody shared WHERE NOT EXISTS (SELECT 1 FROM MlsWelcome welcome "
+            + "WHERE welcome.conversation.id = shared.conversationId AND welcome.seq = shared.seq)")
+    int deleteBodiesNobodyWaitsFor();
+
+    interface WaitingWelcome {
+        Long getId();
+
+        Long getConversationId();
+
+        long getSeq();
+
+        byte[] getBody();
+    }
 }
