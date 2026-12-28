@@ -133,14 +133,18 @@ public class MessageDeliveryService {
     public List<ClaimedKeyPackageDto> claim(User caller, Long conversationId, ClaimRequest request) {
         ConversationMember me = access.requireMember(caller, conversationId);
         Set<Integer> memberIds = memberIds(me.getConversation());
+        List<CryptoDevice> theirs = devices.findLiveByIds(new LinkedHashSet<>(request.deviceIds())).stream()
+                .filter(device -> memberIds.contains(device.getUser().getId()))
+                .toList();
+        Map<Long, byte[]> packages = claimer.claim(theirs.stream().map(CryptoDevice::getId).toList());
         List<ClaimedKeyPackageDto> claimed = new ArrayList<>();
-        for (CryptoDevice device : devices.findLiveByIds(new LinkedHashSet<>(request.deviceIds()))) {
-            if (!memberIds.contains(device.getUser().getId())) {
-                continue;
+        for (CryptoDevice device : theirs) {
+            byte[] data = packages.get(device.getId());
+            if (data == null) {
+                log.warn("Messaging device {} has no key package left to claim", device.getId());
+            } else {
+                claimed.add(new ClaimedKeyPackageDto(device.getId(), device.getUser().getId(), data));
             }
-            claimer.claim(device.getId()).ifPresentOrElse(
-                    data -> claimed.add(new ClaimedKeyPackageDto(device.getId(), device.getUser().getId(), data)),
-                    () -> log.warn("Messaging device {} has no key package left to claim", device.getId()));
         }
         return claimed;
     }

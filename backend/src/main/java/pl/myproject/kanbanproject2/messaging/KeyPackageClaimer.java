@@ -4,7 +4,10 @@ import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
-import java.util.Optional;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 
 @Component
 @RequiredArgsConstructor
@@ -13,12 +16,20 @@ public class KeyPackageClaimer {
     private final KeyPackageRepository keyPackages;
 
     @Transactional
-    public Optional<byte[]> claim(Long deviceId) {
-        Optional<KeyPackage> oneTime = keyPackages.lockOneTime(deviceId);
-        if (oneTime.isPresent()) {
-            keyPackages.delete(oneTime.get());
-            return Optional.of(oneTime.get().getData());
+    public Map<Long, byte[]> claim(Collection<Long> deviceIds) {
+        if (deviceIds.isEmpty()) {
+            return Map.of();
         }
-        return keyPackages.findLastResort(deviceId).map(KeyPackage::getData);
+        Map<Long, byte[]> claimed = new HashMap<>();
+        List<KeyPackage> oneTime = keyPackages.lockOneTimePerDevice(deviceIds);
+        oneTime.forEach(keyPackage -> claimed.put(keyPackage.getDevice().getId(), keyPackage.getData()));
+        keyPackages.deleteAllByIdInBatch(oneTime.stream().map(KeyPackage::getId).toList());
+
+        List<Long> usedUp = deviceIds.stream().filter(id -> !claimed.containsKey(id)).toList();
+        if (!usedUp.isEmpty()) {
+            keyPackages.findLastResorts(usedUp)
+                    .forEach(keyPackage -> claimed.put(keyPackage.getDevice().getId(), keyPackage.getData()));
+        }
+        return claimed;
     }
 }

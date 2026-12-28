@@ -9,7 +9,6 @@ import pl.myproject.kanbanproject2.user.User;
 
 import java.util.Collection;
 import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
 
 @Repository
@@ -45,17 +44,21 @@ public interface KeyPackageRepository extends JpaRepository<KeyPackage, Long> {
     int deleteOfRevokedDevices();
 
     @Query(value = """
-            SELECT * FROM key_packages
-            WHERE device_id = :deviceId AND last_resort = false
-            ORDER BY id
-            LIMIT 1
-            FOR UPDATE SKIP LOCKED
+            SELECT unused.* FROM crypto_devices device
+            CROSS JOIN LATERAL (
+                SELECT * FROM key_packages
+                WHERE device_id = device.id AND last_resort = false
+                ORDER BY id
+                LIMIT 1
+                FOR UPDATE SKIP LOCKED
+            ) unused
+            WHERE device.id IN (:deviceIds)
             """, nativeQuery = true)
-    Optional<KeyPackage> lockOneTime(@Param("deviceId") Long deviceId);
+    List<KeyPackage> lockOneTimePerDevice(@Param("deviceIds") Collection<Long> deviceIds);
 
-    @Query("SELECT keyPackage FROM KeyPackage keyPackage WHERE keyPackage.device.id = :deviceId "
-            + "AND keyPackage.lastResort = true")
-    Optional<KeyPackage> findLastResort(@Param("deviceId") Long deviceId);
+    @Query("SELECT keyPackage FROM KeyPackage keyPackage WHERE keyPackage.device.id IN :deviceIds "
+            + "AND keyPackage.lastResort = true ORDER BY keyPackage.id")
+    List<KeyPackage> findLastResorts(@Param("deviceIds") Collection<Long> deviceIds);
 
     interface DeviceKeyPackageCount {
         Long getDeviceId();

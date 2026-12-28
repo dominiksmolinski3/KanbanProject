@@ -68,7 +68,6 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
-import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.UUID;
@@ -81,6 +80,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.eq;
@@ -94,6 +94,7 @@ import static org.mockito.Mockito.when;
 class ConversationsDatabaseTest {
 
     private static final int RACERS = 8;
+    private static final byte LAST_RESORT = 99;
 
     @Configuration
     static class Beans {
@@ -299,30 +300,96 @@ class ConversationsDatabaseTest {
     }
 
     @Test
-    @DisplayName("claims racing for one device's key packages never hand out a one-time package twice")
+    @DisplayName("claims racing for the same devices' key packages never hand out a one-time package twice")
     void claimsSkipLockedPackages() throws Exception {
         Person ania = person("Ania");
         Person bartek = person("Bartek");
-        ConversationDto conversation = group(ania, bartek);
-        transactions.executeWithoutResult(status -> {
-            for (int i = 0; i < 5; i++) {
-                keyPackages.save(new KeyPackage(bartek.device(), random(32), new byte[]{(byte) i}, false, Instant.now()));
-            }
-            keyPackages.save(new KeyPackage(bartek.device(), random(32), new byte[]{99}, true, Instant.now()));
-        });
-
-        List<Future<List<ClaimedKeyPackageDto>>> results = race(RACERS, () ->
-                delivery.claim(ania.user(), conversation.id(), new ClaimRequest(List.of(bartek.device().getId()))));
-
-        List<Byte> handedOut = Collections.synchronizedList(new ArrayList<>());
-        for (Future<List<ClaimedKeyPackageDto>> result : results) {
-            result.get().forEach(claimed -> handedOut.add(claimed.keyPackage()[0]));
+        Person celina = person("Celina");
+        ConversationDto conversation = group(ania, bartek, celina);
+        for (Person person : List.of(bartek, celina)) {
+            givePackages(person, 0, 1, 2, 3, 4);
+            giveLastResort(person);
         }
-        List<Byte> oneTime = handedOut.stream().filter(value -> value != 99).toList();
-        assertThat(handedOut).hasSize(RACERS);
-        assertThat(new HashSet<>(oneTime)).hasSize(oneTime.size()).hasSize(5);
-        assertThat(jdbc.queryForObject("select count(*) from key_packages where device_id = ?", Integer.class,
-                bartek.device().getId())).isEqualTo(1);
+
+        List<Future<List<ClaimedKeyPackageDto>>> results = race(RACERS, () -> claim(ania, conversation, bartek, celina));
+
+        for (Person person : List.of(bartek, celina)) {
+            List<Byte> handedOut = new ArrayList<>();
+            for (Future<List<ClaimedKeyPackageDto>> result : results) {
+                result.get().stream().filter(claimed -> claimed.deviceId().equals(person.device().getId()))
+                        .forEach(claimed -> handedOut.add(claimed.keyPackage()[0]));
+            }
+            List<Byte> oneTime = handedOut.stream().filter(value -> value != LAST_RESORT).toList();
+            assertThat(handedOut).hasSize(RACERS);
+            assertThat(new HashSet<>(oneTime)).hasSize(oneTime.size()).hasSize(5);
+            assertThat(packagesOf(person)).containsExactly(LAST_RESORT);
+        }
+    }
+
+    @Test
+    @DisplayName("each device claimed gives its own oldest one-time package, or its last-resort one, which it keeps")
+    void eachDeviceGivesOnePackage() {
+        Person ania = person("Ania");
+        Person stocked = person("Stocked");
+        Person usedUp = person("Used up");
+        Person empty = person("Empty");
+        Person bystander = person("Bystander");
+        ConversationDto conversation = group(ania, stocked, usedUp, empty, bystander);
+        giveLastResort(stocked);
+        givePackages(stocked, 1, 2, 3);
+        giveLastResort(usedUp);
+        givePackages(bystander, 4);
+
+        List<ClaimedKeyPackageDto> claimed = claim(ania, conversation, stocked, usedUp, empty);
+
+        assertThat(claimed).extracting(ClaimedKeyPackageDto::deviceId, ClaimedKeyPackageDto::userId,
+                each -> each.keyPackage()[0]).containsExactlyInAnyOrder(
+                tuple(stocked.device().getId(), stocked.user().getId(), (byte) 1),
+                tuple(usedUp.device().getId(), usedUp.user().getId(), LAST_RESORT));
+        assertThat(packagesOf(stocked)).containsExactly(LAST_RESORT, (byte) 2, (byte) 3);
+        assertThat(packagesOf(usedUp)).containsExactly(LAST_RESORT);
+        assertThat(packagesOf(bystander)).containsExactly((byte) 4);
+    }
+
+    @Test
+    @DisplayName("claiming from many devices costs no more statements than claiming from a few")
+    void claimsAreMadeTogether() {
+        Person ania = person("Ania");
+        Person[] few = people(4);
+        Person[] many = people(12);
+        for (Person[] devices : List.of(few, many)) {
+            for (int i = 0; i < devices.length; i++) {
+                giveLastResort(devices[i]);
+                if (i % 2 == 0) givePackages(devices[i], 1);
+            }
+        }
+        ConversationDto small = group(ania, few);
+        ConversationDto large = group(ania, many);
+
+        assertThat(statementsOf(() -> claim(ania, large, many))).isEqualTo(statementsOf(() -> claim(ania, small, few)));
+    }
+
+    private void givePackages(Person person, int... contents) {
+        transactions.executeWithoutResult(status -> {
+            for (int content : contents) {
+                keyPackages.save(new KeyPackage(person.device(), random(32), new byte[]{(byte) content}, false, Instant.now()));
+            }
+        });
+    }
+
+    private void giveLastResort(Person person) {
+        transactions.executeWithoutResult(status ->
+                keyPackages.save(new KeyPackage(person.device(), random(32), new byte[]{LAST_RESORT}, true, Instant.now())));
+    }
+
+    private List<Byte> packagesOf(Person person) {
+        return jdbc.query("select data from key_packages where device_id = ? order by id",
+                (row, number) -> row.getBytes(1)[0], person.device().getId());
+    }
+
+    private List<ClaimedKeyPackageDto> claim(Person claimer, ConversationDto conversation, Person... from) {
+        return delivery.claim(claimer.user(), conversation.id(),
+                new ClaimRequest(Arrays.stream(from).map(person -> person.device().getId()).toList()));
     }
 
     @Test
