@@ -56,6 +56,7 @@ import pl.myproject.kanbanproject2.messaging.MlsWelcomeRepository;
 import pl.myproject.kanbanproject2.messaging.PostedDto;
 import pl.myproject.kanbanproject2.messaging.ReadRequest;
 import pl.myproject.kanbanproject2.messaging.UserBlockRepository;
+import pl.myproject.kanbanproject2.messaging.WelcomeDto;
 import pl.myproject.kanbanproject2.messaging.WelcomeMapper;
 import pl.myproject.kanbanproject2.user.User;
 import pl.myproject.kanbanproject2.task.TaskRepository;
@@ -536,6 +537,52 @@ class ConversationsDatabaseTest {
         assertThat(delivery.keyLog(ania.user(), bartek.user().getId(), null)).hasSize(2);
         assertThat(jdbc.queryForObject("select needs_commit from conversations where id = ?", Boolean.class,
                 conversation.id())).isTrue();
+    }
+
+    @Test
+    @DisplayName("every device a commit adds gets the welcome and holds the group from then on, once however often it is added")
+    void addedDevicesAreWelcomed() {
+        Person ania = person("Ania");
+        Person bartek = person("Bartek");
+        Person celina = person("Celina");
+        Person waiting = person("Waiting");
+        ConversationDto conversation = group(ania, bartek, celina, waiting);
+        byte[] first = random(8);
+        byte[] second = random(8);
+
+        commit(ania, conversation, 0, first, bartek, celina);
+        commit(ania, conversation, 1, second, bartek);
+
+        assertThat(welcomesOf(bartek)).extracting(WelcomeDto::conversationId, WelcomeDto::seq, WelcomeDto::body)
+                .containsExactly(tuple(conversation.id(), 1L, first), tuple(conversation.id(), 2L, second));
+        assertThat(welcomesOf(celina)).extracting(WelcomeDto::conversationId, WelcomeDto::seq, WelcomeDto::body)
+                .containsExactly(tuple(conversation.id(), 1L, first));
+        assertThat(welcomesOf(waiting)).isEmpty();
+        assertThat(jdbc.queryForList("select device_id from conversation_devices where conversation_id = ?", Long.class,
+                conversation.id())).containsExactlyInAnyOrder(ania.device().getId(), bartek.device().getId(),
+                celina.device().getId());
+    }
+
+    @Test
+    @DisplayName("a commit that adds many devices costs no more statements than one that adds a few")
+    void devicesAreWelcomedTogether() {
+        Person ania = person("Ania");
+        Person[] few = people(2);
+        Person[] many = people(12);
+        ConversationDto small = group(ania, few);
+        ConversationDto large = group(ania, many);
+
+        assertThat(statementsOf(() -> commit(ania, large, 0, random(8), many)))
+                .isEqualTo(statementsOf(() -> commit(ania, small, 0, random(8), few)));
+    }
+
+    private void commit(Person committer, ConversationDto conversation, long epoch, byte[] welcome, Person... added) {
+        delivery.commit(committer.user(), conversation.id(), new CommitRequest(committer.device().getId(), epoch,
+                random(8), welcome, Arrays.stream(added).map(person -> person.device().getId()).toList()));
+    }
+
+    private List<WelcomeDto> welcomesOf(Person person) {
+        return delivery.welcomes(person.user(), person.device().getId());
     }
 
     @Test

@@ -21,6 +21,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 @Slf4j
 @Service
@@ -163,11 +164,11 @@ public class MessageDeliveryService {
         conversations.save(conversation);
         messages.save(new MlsMessage(conversation, seq, request.epoch(), MlsMessageKind.COMMIT, sender, request.body(),
                 now, now.plus(RETENTION)));
-        holders.record(conversationId, sender.getId());
-        welcomed.forEach(device -> holders.record(conversationId, device.getId()));
-        welcomes.saveAll(welcomed.stream()
-                .map(device -> new MlsWelcome(device, conversation, seq, request.welcome(), now))
-                .toList());
+        List<Long> welcomedIds = welcomed.stream().map(CryptoDevice::getId).toList();
+        holders.recordAll(conversationId, Stream.concat(Stream.of(sender.getId()), welcomedIds.stream()).toList());
+        if (!welcomed.isEmpty()) {
+            welcomes.welcomeAll(welcomedIds, conversationId, seq, request.welcome(), now);
+        }
         List<User> everyone = everyone(conversation);
         notifier.notify(everyone,
                 new ConversationEvent(ConversationEventType.COMMIT, conversationId, seq, caller.getId()));
