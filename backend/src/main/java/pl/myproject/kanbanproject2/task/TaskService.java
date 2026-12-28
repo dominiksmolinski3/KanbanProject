@@ -62,7 +62,7 @@ public class TaskService {
         boardService.requireWritable(caller, board);
         TaskLabels.requireValid(request.labels());
         var column = request.column() != null ? findColumn(caller, board, request.column().id()) : null;
-        var row = request.row() != null ? findRow(caller, board, request.row().id()) : null;
+        var row = findSwimlane(caller, board, request.row());
         if (column != null) {
             requireColumnStillThere(column);
         }
@@ -207,8 +207,7 @@ public class TaskService {
         }
 
         if (request.row().isPresent()) {
-            var row = request.row().get();
-            existingTask.setRow(row == null ? null : findRow(caller, board, row.id()));
+            existingTask.setRow(findSwimlane(caller, board, request.row().get()));
         }
 
         if (request.labels().isPresent()) {
@@ -558,6 +557,12 @@ public class TaskService {
         }
         boardService.requireSameBoard(board, column.getBoard());
         return column;
+    }
+
+    private Row findSwimlane(User caller, Board board, IdRef requested) {
+        return requested != null
+                ? findRow(caller, board, requested.id())
+                : rowRepository.findFirstByBoardOrderByPositionAscIdAsc(board).orElse(null);
     }
 
     private Row findRow(User caller, Board board, Integer id) {

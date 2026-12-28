@@ -5,6 +5,7 @@ import org.hibernate.SessionFactory;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.openapitools.jackson.nullable.JsonNullable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -24,8 +25,19 @@ import pl.myproject.kanbanproject2.layout.row.Row;
 import pl.myproject.kanbanproject2.layout.row.RowMapper;
 import pl.myproject.kanbanproject2.layout.row.RowRepository;
 import pl.myproject.kanbanproject2.layout.row.RowService;
+import pl.myproject.kanbanproject2.task.CreateTaskRequest;
+import pl.myproject.kanbanproject2.task.DeadlineNotifier;
+import pl.myproject.kanbanproject2.task.IdRef;
+import pl.myproject.kanbanproject2.task.PatchTaskRequest;
 import pl.myproject.kanbanproject2.task.Task;
+import pl.myproject.kanbanproject2.task.TaskDto;
+import pl.myproject.kanbanproject2.task.TaskMapper;
 import pl.myproject.kanbanproject2.task.TaskRepository;
+import pl.myproject.kanbanproject2.task.TaskService;
+import pl.myproject.kanbanproject2.task.activity.TaskActivityRecorder;
+import pl.myproject.kanbanproject2.task.attachment.TaskAttachmentService;
+import pl.myproject.kanbanproject2.task.comment.TaskCommentService;
+import pl.myproject.kanbanproject2.task.history.TaskColumnHistoryMapper;
 import pl.myproject.kanbanproject2.user.User;
 import pl.myproject.kanbanproject2.user.UserMapper;
 import pl.myproject.kanbanproject2.user.UserRepository;
@@ -33,6 +45,7 @@ import pl.myproject.kanbanproject2.user.UserService;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
@@ -43,14 +56,27 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @SpringJUnitConfig(DatabaseTestConfiguration.class)
-@Import({RowService.class, RowMapper.class, BoardService.class, BoardMapper.class, UserService.class, UserMapper.class})
+@Import({RowService.class, RowMapper.class, BoardService.class, BoardMapper.class, UserService.class, UserMapper.class,
+        TaskService.class, TaskMapper.class, TaskColumnHistoryMapper.class, TaskActivityRecorder.class})
 class SwimlaneCardsDatabaseTest {
+
+    @MockitoBean
+    private DeadlineNotifier deadlineNotifier;
+
+    @MockitoBean
+    private TaskAttachmentService attachmentService;
+
+    @MockitoBean
+    private TaskCommentService commentService;
 
     @MockitoBean
     private BoardEventPublisher boardEvents;
 
     @Autowired
     private RowService rowService;
+
+    @Autowired
+    private TaskService taskService;
 
     @Autowired
     private BoardService boardService;
@@ -197,6 +223,65 @@ class SwimlaneCardsDatabaseTest {
                 assertThat(count("select count(distinct row_id) from task where board_id = ?", board)).isEqualTo(1);
             }
         }
+    }
+
+    @Test
+    @DisplayName("a card added without a swimlane joins the end of the first one, where it can be reordered")
+    void aCardAddedWithoutASwimlaneJoinsTheFirst() {
+        rowService.createRow(owner, boardId, new CreateRowRequest("Later", 5, null));
+        Integer first = rowService.createRow(owner, boardId, new CreateRowRequest("First", 1, null)).id();
+        TaskDto named = taskService.addTask(owner, boardId, newCard(new IdRef(first)));
+
+        TaskDto unnamed = taskService.addTask(owner, boardId, newCard(null));
+
+        assertThat(unnamed.rowId()).isEqualTo(first);
+        assertThat(unnamed.position()).isGreaterThan(named.position());
+        assertThat(taskService.reorderTasks(owner, List.of(unnamed.id(), named.id())))
+                .extracting(TaskDto::id).containsExactly(unnamed.id(), named.id());
+    }
+
+    @Test
+    @DisplayName("clearing a card's swimlane moves it to the first one, and leaves it without one only on a board that has none")
+    void aClearedSwimlaneIsTheFirst() {
+        Integer first = lane(boardId, "First");
+        Integer card = card(lane(boardId, "Second"));
+
+        assertThat(taskService.patchTask(owner, card, withoutSwimlane()).rowId()).isEqualTo(first);
+
+        boardId = board();
+        assertThat(taskService.patchTask(owner, card(null), withoutSwimlane()).rowId()).isNull();
+    }
+
+    @Test
+    @DisplayName("a swimlane deleted without naming another hands its cards to the first one left, and the last one to none")
+    void aPlainDeleteHandsTheCardsOver() {
+        Integer doomed = lane(boardId, "Doomed");
+        Integer kept = lane(boardId, "Kept");
+        lane(boardId, "Also kept");
+        Integer card = card(doomed);
+        int before = count("select version from task where id = ?", card);
+
+        rowService.deleteRow(owner, doomed);
+
+        assertThat(count("select count(*) from rows where id = ?", doomed)).isZero();
+        assertThat(count("select row_id from task where id = ?", card)).isEqualTo(kept);
+        assertThat(count("select version from task where id = ?", card)).isGreaterThan(before);
+
+        boardId = board();
+        Integer only = lane(boardId, "Only");
+        Integer last = card(only);
+
+        rowService.deleteRow(owner, only);
+
+        assertThat(count("select count(*) from task where id = ? and row_id is null", last)).isEqualTo(1);
+    }
+
+    private static CreateTaskRequest newCard(IdRef lane) {
+        return new CreateTaskRequest("card", null, null, null, null, null, lane);
+    }
+
+    private static PatchTaskRequest withoutSwimlane() {
+        return new PatchTaskRequest(null, null, null, null, null, null, JsonNullable.of(null), null);
     }
 
     @Test

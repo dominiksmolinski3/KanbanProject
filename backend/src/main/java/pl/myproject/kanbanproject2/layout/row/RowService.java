@@ -81,6 +81,12 @@ public class RowService {
         var row = findRow(caller, id);
         boardService.requireWritable(caller, row.getBoard());
 
+        var remaining = rowRepository.findFirstByBoardAndIdNotOrderByPositionAscIdAsc(row.getBoard(), id);
+        if (remaining.isPresent()) {
+            handOver(row, remaining.get());
+            return;
+        }
+
         taskRepository.detachFromRow(row);
         if (row.getTasks() != null) {
             row.getTasks().clear();
@@ -98,9 +104,13 @@ public class RowService {
         var target = findRow(caller, targetId);
         boardService.requireWritable(caller, row.getBoard());
         boardService.requireSameBoard(row.getBoard(), target.getBoard());
+        handOver(row, target);
+    }
 
-        var locked = rowRepository.lockAllForDelete(List.of(id, targetId));
-        for (Integer wanted : List.of(id, targetId)) {
+    private void handOver(Row row, Row target) {
+        var both = List.of(row.getId(), target.getId());
+        var locked = rowRepository.lockAllForDelete(both);
+        for (Integer wanted : both) {
             if (!locked.contains(wanted)) {
                 throw rowNotFound(wanted);
             }

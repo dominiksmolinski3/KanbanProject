@@ -75,7 +75,7 @@ class TaskServiceRequestBindingTest {
     }
 
     @Test
-    @DisplayName("an explicitly null row detaches the task from its swimlane")
+    @DisplayName("an explicitly null row leaves the task without a swimlane on a board that has none")
     void clearsTheRowWhenItIsSentAsNull() {
         Task task = existingTask(1);
         task.setRow(row(9));
