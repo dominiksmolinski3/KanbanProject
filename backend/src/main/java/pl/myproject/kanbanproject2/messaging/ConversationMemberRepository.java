@@ -27,6 +27,14 @@ public interface ConversationMemberRepository extends JpaRepository<Conversation
             + "WHERE member.conversation IN :conversations ORDER BY member.joinedAt, member.id")
     List<ConversationMember> findAllIn(@Param("conversations") Collection<Conversation> conversations);
 
+    @Query("SELECT member.user FROM ConversationMember member "
+            + "WHERE member.conversation = :conversation AND EXISTS ("
+            + "SELECT message.id FROM MlsMessage message WHERE message.conversation = member.conversation "
+            + "AND message.sender = member.user AND message.kind = :kind "
+            + "AND message.seq > :after AND message.seq <= :upTo)")
+    List<User> findAuthorsIn(@Param("conversation") Conversation conversation, @Param("kind") MlsMessageKind kind,
+                             @Param("after") long after, @Param("upTo") long upTo);
+
     @Query("SELECT DISTINCT other.user FROM ConversationMember other WHERE other.conversation.id IN "
             + "(SELECT mine.conversation.id FROM ConversationMember mine WHERE mine.user = :user)")
     List<User> findCompanionsOf(@Param("user") User user);

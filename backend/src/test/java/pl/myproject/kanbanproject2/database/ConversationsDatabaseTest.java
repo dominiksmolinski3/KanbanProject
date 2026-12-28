@@ -2,6 +2,7 @@ package pl.myproject.kanbanproject2.database;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Bean;
@@ -21,6 +22,7 @@ import pl.myproject.kanbanproject2.messaging.ConversationAccess;
 import pl.myproject.kanbanproject2.messaging.ConversationAccounts;
 import pl.myproject.kanbanproject2.messaging.ConversationDto;
 import pl.myproject.kanbanproject2.messaging.ConversationDeviceRepository;
+import pl.myproject.kanbanproject2.messaging.ConversationEvent;
 import pl.myproject.kanbanproject2.messaging.ConversationKind;
 import pl.myproject.kanbanproject2.messaging.ConversationLocks;
 import pl.myproject.kanbanproject2.messaging.ConversationMapper;
@@ -72,7 +74,12 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.atLeast;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 
 @SpringJUnitConfig({DatabaseTestConfiguration.class, ConversationsDatabaseTest.Beans.class})
 class ConversationsDatabaseTest {
@@ -87,8 +94,13 @@ class ConversationsDatabaseTest {
         }
 
         @Bean
-        ConversationNotifier conversationNotifier() {
-            return new ConversationNotifier(mock(SimpMessagingTemplate.class));
+        SimpMessagingTemplate messagingTemplate() {
+            return mock(SimpMessagingTemplate.class);
+        }
+
+        @Bean
+        ConversationNotifier conversationNotifier(SimpMessagingTemplate messagingTemplate) {
+            return new ConversationNotifier(messagingTemplate);
         }
 
         @Bean
@@ -176,6 +188,9 @@ class ConversationsDatabaseTest {
 
     @Autowired
     private BoardService boards;
+
+    @Autowired
+    private SimpMessagingTemplate messagingTemplate;
 
     @Autowired
     private UserRepository users;
@@ -316,6 +331,49 @@ class ConversationsDatabaseTest {
         assertThat(delivery.messages(celina.user(), conversation.id(), 0L, 100)).isEmpty();
         assertThat(delivery.messages(bartek.user(), conversation.id(), 1L, 2)).extracting(message -> message.seq())
                 .containsExactly(2L, 3L);
+    }
+
+    @Test
+    @DisplayName("a receipt goes to the authors of the messages it passed, not to the whole group")
+    void receiptsGoToTheAuthors() {
+        Person ania = person("Ania");
+        Person bartek = person("Bartek");
+        Person celina = person("Celina");
+        Person darek = person("Darek");
+        ConversationDto conversation = group(ania, bartek, celina, darek);
+        delivery.commit(ania.user(), conversation.id(), new CommitRequest(ania.device().getId(), 0L, random(8), null, null));
+        delivery.post(ania.user(), conversation.id(), new MessageRequest(ania.device().getId(), 1L, random(8)));
+        delivery.post(ania.user(), conversation.id(), new MessageRequest(ania.device().getId(), 1L, random(8)));
+        delivery.post(bartek.user(), conversation.id(), new MessageRequest(bartek.device().getId(), 1L, random(8)));
+
+        assertThat(toldWhen(() -> conversations.markRead(darek.user(), conversation.id(), new ReadRequest(1L))))
+                .as("only the commit was passed, and nobody sees a receipt on that")
+                .containsExactly(darek.user().getUsername());
+        assertThat(toldWhen(() -> conversations.markRead(darek.user(), conversation.id(), new ReadRequest(2L))))
+                .containsExactlyInAnyOrder(ania.user().getUsername(), darek.user().getUsername());
+        assertThat(toldWhen(() -> conversations.markDelivered(darek.user(), conversation.id(), new ReadRequest(3L))))
+                .containsExactly(ania.user().getUsername());
+        assertThat(toldWhen(() -> conversations.markDelivered(darek.user(), conversation.id(), new ReadRequest(4L))))
+                .as("Ania already heard about hers")
+                .containsExactly(bartek.user().getUsername());
+        assertThat(toldWhen(() -> conversations.markRead(darek.user(), conversation.id(), new ReadRequest(4L))))
+                .as("read is told from the last read position, however far delivery already got")
+                .containsExactlyInAnyOrder(ania.user().getUsername(), bartek.user().getUsername(),
+                        darek.user().getUsername());
+
+        conversations.removeMember(ania.user(), conversation.id(), bartek.user().getId());
+        assertThat(toldWhen(() -> conversations.markRead(celina.user(), conversation.id(), new ReadRequest(4L))))
+                .as("someone who left hears nothing more, even about their own messages")
+                .containsExactlyInAnyOrder(ania.user().getUsername(), celina.user().getUsername());
+    }
+
+    private List<String> toldWhen(Runnable receipt) {
+        clearInvocations(messagingTemplate);
+        receipt.run();
+        ArgumentCaptor<String> told = ArgumentCaptor.forClass(String.class);
+        verify(messagingTemplate, atLeast(0))
+                .convertAndSendToUser(told.capture(), eq(ConversationNotifier.QUEUE), any(ConversationEvent.class));
+        return told.getAllValues();
     }
 
     @Test

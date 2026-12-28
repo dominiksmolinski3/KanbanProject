@@ -420,10 +420,11 @@ class ConversationServiceTest {
         }
 
         @Test
-        @DisplayName("the read position only moves forward, and never past the last message")
+        @DisplayName("the read position only moves forward, never past the last message, and tells the author and the reader")
         void reading() {
             group.take(MlsMessageKind.COMMIT, NOW);
             group.take(MlsMessageKind.APPLICATION, NOW);
+            when(members.findAuthorsIn(group, MlsMessageKind.APPLICATION, 0L, 2L)).thenReturn(List.of(ania));
 
             assertThatThrownBy(() -> service.markRead(bartek, 5L, new ReadRequest(3L)))
                     .hasFieldOrPropertyWithValue("identifier", ExceptionIdentifier.INVALID_CONVERSATION_REQUEST);
@@ -436,10 +437,11 @@ class ConversationServiceTest {
         }
 
         @Test
-        @DisplayName("delivery only moves forward, never past the last message, tells everyone, and does not count as read")
+        @DisplayName("delivery only moves forward, never past the last message, tells the author, and does not count as read")
         void delivering() {
             group.take(MlsMessageKind.COMMIT, NOW);
             group.take(MlsMessageKind.APPLICATION, NOW);
+            when(members.findAuthorsIn(group, MlsMessageKind.APPLICATION, 0L, 2L)).thenReturn(List.of(ania));
 
             assertThatThrownBy(() -> service.markDelivered(bartek, 5L, new ReadRequest(3L)))
                     .hasFieldOrPropertyWithValue("identifier", ExceptionIdentifier.INVALID_CONVERSATION_REQUEST);
@@ -448,7 +450,7 @@ class ConversationServiceTest {
 
             assertThat(other.getDeliveredSeq()).isEqualTo(2L);
             assertThat(other.getReadSeq()).isZero();
-            verify(notifier).notify(List.of(ania, bartek),
+            verify(notifier).notify(List.of(ania),
                     new ConversationEvent(ConversationEventType.DELIVERED, 5L, 2L, 2));
         }
     }
