@@ -50,7 +50,7 @@ function Task({ task, columnId, rowId }: TaskProps) {
       readOnly={kanban.readOnly}
       members={kanban.activeBoard?.members || NO_MEMBERS}
       heldByKeyboard={kanban.keyboardMove.isHeld(task.id)}
-      linkRole={linkRoleOf(task, kanban.tasks ?? [], kanban.linkFocusId ?? null)}
+      linkRole={linkRoleOf(task, kanban.linkFocusTask)}
     />
   );
 }

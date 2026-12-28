@@ -929,7 +929,8 @@ components.
 so a card that read it was drawn again on each drag and each edit. `Task` reads the context and hands
 a memoised `TaskCard` only what that card shows, with its actions from
 [cardActions.ts](../frontend/src/context/kanban/cardActions.ts), whose functions keep one identity
-and call the latest render's. A component drawn per card must not call `useKanban` itself.
+and call the latest render's. A component drawn per card must not call `useKanban` itself, and what
+every card needs is worked out once in the context (`linkFocusTask`, the card being held).
 
 **The service layer is TypeScript, and every request goes through one of a few helpers.**
 [http.ts](../frontend/src/services/http.ts) holds `getJson`, `postJson`, `patchJson`, `putJson`,

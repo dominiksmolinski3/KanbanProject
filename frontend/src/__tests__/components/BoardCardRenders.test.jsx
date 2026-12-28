@@ -97,6 +97,21 @@ describe('how much of the board one change redraws', () => {
     expect([...new Set(drawn)].sort()).toEqual([1, 2]);
   });
 
+  it('picking a child up by keyboard marks its parent, and letting go clears the mark', async () => {
+    const grip = card(2).querySelector('.task-grip');
+
+    await act(async () => { fireEvent.keyDown(grip, { key: ' ' }); });
+    await settle();
+
+    expect(card(1)).toHaveClass('linked-parent');
+    expect(container.querySelectorAll('.linked-parent, .linked-child')).toHaveLength(1);
+
+    await act(async () => { fireEvent.keyDown(grip, { key: 'Escape' }); });
+    await settle();
+
+    expect(card(1)).not.toHaveClass('linked-parent');
+  });
+
   it('a live event that changed one card redraws that card', async () => {
     const changed = copy(TASKS);
     changed[6].title = 'Renamed';

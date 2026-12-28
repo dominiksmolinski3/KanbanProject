@@ -37,6 +37,9 @@ function useKanbanValue(boardContents: boolean) {
   const keyboardMoveRaw = useKeyboardMove({ columns: data.columns, rows: data.rows, moveTask: taskActions.moveTask });
   const [draggedTaskId, setDraggedTaskId] = useState<LooseId | null>(null);
   const linkFocusId = draggedTaskId ?? keyboardMoveRaw.held?.taskId ?? null;
+  const linkFocusTask = linkFocusId === null
+    ? null
+    : data.tasks.find(task => String(task.id) === String(linkFocusId)) ?? null;
 
   const keyboardMove = {
     ...keyboardMoveRaw,
@@ -92,7 +95,7 @@ function useKanbanValue(boardContents: boolean) {
     setDailyFocusOnly,
     dragAndDrop,
     keyboardMove,
-    linkFocusId,
+    linkFocusTask,
     setDraggedTaskId
   };
 }
