@@ -24,6 +24,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 @RequiredArgsConstructor
 @Transactional
@@ -329,7 +330,11 @@ public class BoardService {
 
     public boolean shareABoard(User caller, Integer userId) {
         return caller != null && caller.getId() != null && userId != null
-                && boardRepository.shareABoard(caller.getId(), userId);
+                && !peersAmong(caller, List.of(userId)).isEmpty();
+    }
+
+    public Set<Integer> peersAmong(User caller, Collection<Integer> userIds) {
+        return boardRepository.findPeersAmong(caller.getId(), userIds);
     }
 
     public Collection<User> peersOf(User caller) {

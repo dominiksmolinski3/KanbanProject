@@ -1,5 +1,8 @@
 package pl.myproject.kanbanproject2.database;
 
+import jakarta.persistence.EntityManagerFactory;
+import org.hibernate.SessionFactory;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -15,6 +18,7 @@ import pl.myproject.kanbanproject2.board.BoardService;
 import pl.myproject.kanbanproject2.config.security.ratelimit.AuthRateLimiter;
 import pl.myproject.kanbanproject2.exception.ExceptionIdentifier;
 import pl.myproject.kanbanproject2.exception.GlobalException;
+import pl.myproject.kanbanproject2.messaging.AddMembersRequest;
 import pl.myproject.kanbanproject2.messaging.ClaimRequest;
 import pl.myproject.kanbanproject2.messaging.ClaimedKeyPackageDto;
 import pl.myproject.kanbanproject2.messaging.CommitRequest;
@@ -62,6 +66,8 @@ import pl.myproject.kanbanproject2.user.UserService;
 import java.security.SecureRandom;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
@@ -72,14 +78,17 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeast;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 @SpringJUnitConfig({DatabaseTestConfiguration.class, ConversationsDatabaseTest.Beans.class})
 class ConversationsDatabaseTest {
@@ -210,6 +219,9 @@ class ConversationsDatabaseTest {
     @Autowired
     private JdbcTemplate jdbc;
 
+    @Autowired
+    private EntityManagerFactory entityManagerFactory;
+
     private record Person(User user, CryptoDevice device) {
     }
 
@@ -231,11 +243,15 @@ class ConversationsDatabaseTest {
         return bytes;
     }
 
+    @BeforeEach
+    void everyoneSharesABoard() {
+        when(boards.peersAmong(any(), anyCollection()))
+                .thenAnswer(call -> new HashSet<>(call.<Collection<Integer>>getArgument(1)));
+    }
+
     private ConversationDto group(Person creator, Person... others) {
-        org.mockito.Mockito.when(boards.shareABoard(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any()))
-                .thenReturn(true);
         return conversations.create(creator.user(), new CreateConversationRequest(ConversationKind.GROUP,
-                java.util.Arrays.stream(others).map(other -> other.user().getId()).toList(), null, null)).conversation();
+                Arrays.stream(others).map(other -> other.user().getId()).toList(), null, null)).conversation();
     }
 
     private static <T> List<Future<T>> race(int racers, Callable<T> work) throws InterruptedException {
@@ -327,10 +343,43 @@ class ConversationsDatabaseTest {
 
         Person celina = person("Celina");
         conversations.addMembers(ania.user(), conversation.id(),
-                new pl.myproject.kanbanproject2.messaging.AddMembersRequest(List.of(celina.user().getId())));
+                new AddMembersRequest(List.of(celina.user().getId())));
         assertThat(delivery.messages(celina.user(), conversation.id(), 0L, 100)).isEmpty();
         assertThat(delivery.messages(bartek.user(), conversation.id(), 1L, 2)).extracting(message -> message.seq())
                 .containsExactly(2L, 3L);
+    }
+
+    @Test
+    @DisplayName("starting a group and adding people looks everyone up together, so each extra person costs only their own row")
+    void peopleAreLookedUpTogether() {
+        Person ania = person("Ania");
+        Person[] few = people(2);
+        Person[] many = people(12);
+
+        assertThat(statementsOf(() -> group(ania, many)) - statementsOf(() -> group(ania, few))).isEqualTo(10);
+
+        Person bartek = person("Bartek");
+        ConversationDto gainsMany = group(ania, bartek);
+        ConversationDto gainsFew = group(ania, bartek);
+        assertThat(statementsOf(() -> add(ania, gainsMany, many)) - statementsOf(() -> add(ania, gainsFew, few)))
+                .isEqualTo(10);
+        assertThat(conversations.get(ania.user(), gainsMany.id()).members()).hasSize(14);
+    }
+
+    private Person[] people(int count) {
+        return IntStream.range(0, count).mapToObj(i -> person("Person " + i)).toArray(Person[]::new);
+    }
+
+    private void add(Person admin, ConversationDto conversation, Person... joining) {
+        conversations.addMembers(admin.user(), conversation.id(),
+                new AddMembersRequest(Arrays.stream(joining).map(each -> each.user().getId()).toList()));
+    }
+
+    private long statementsOf(Runnable work) {
+        var statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
+        statistics.clear();
+        work.run();
+        return statistics.getPrepareStatementCount();
     }
 
     @Test

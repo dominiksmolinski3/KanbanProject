@@ -17,6 +17,7 @@ import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -25,6 +26,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 @Slf4j
@@ -144,7 +146,7 @@ public class ConversationService {
             if (others.size() != 1) {
                 throw invalid("A direct conversation is between exactly two people");
             }
-            Reachable other = reachable(caller, others.iterator().next());
+            Reachable other = reachable(caller, others).getFirst();
             String key = directKey(caller.getId(), other.user().getId());
             var existing = conversations.findByDirectKey(key);
             if (existing.isPresent()) {
@@ -159,7 +161,7 @@ public class ConversationService {
             log.info("Account {} started direct conversation {}", caller.getId(), conversation.getId());
             return new Created(announce(caller, me), true);
         }
-        List<Reachable> reached = others.stream().map(id -> reachable(caller, id)).toList();
+        List<Reachable> reached = reachable(caller, others);
         Conversation conversation = conversations.save(new Conversation(ConversationKind.GROUP, null, groupId(),
                 Objects.requireNonNullElse(request.historyVisibility(), HistoryVisibility.JOINED),
                 Objects.requireNonNullElse(request.whoCanAdd(), WhoCanAdd.MEMBERS), caller, now));
@@ -219,13 +221,12 @@ public class ConversationService {
         if (current.size() + joining.size() > MAX_MEMBERS) {
             throw invalid("A conversation can have at most " + MAX_MEMBERS + " people");
         }
-        Instant now = clock.instant();
-        for (Integer id : joining) {
-            Reachable other = reachable(caller, id);
-            members.save(new ConversationMember(conversation, other.user(), MemberRole.MEMBER,
-                    other.peer() ? MemberState.ACTIVE : MemberState.REQUEST, now));
-        }
         if (!joining.isEmpty()) {
+            Instant now = clock.instant();
+            for (Reachable other : reachable(caller, joining)) {
+                members.save(new ConversationMember(conversation, other.user(), MemberRole.MEMBER,
+                        other.peer() ? MemberState.ACTIVE : MemberState.REQUEST, now));
+            }
             conversation.requireCommit();
             conversations.save(conversation);
         }
@@ -332,8 +333,7 @@ public class ConversationService {
     @Transactional
     public List<ContactDto> contacts(User caller) {
         access.requireEnabled();
-        Set<Integer> hidden = new HashSet<>(blocks.blockedBy(caller));
-        hidden.addAll(blocks.blockersOf(caller));
+        Set<Integer> hidden = blockedEitherWay(caller);
         hidden.add(caller.getId());
         List<User> peers = boards.peersOf(caller).stream().filter(user -> !hidden.contains(user.getId())).toList();
         Set<Integer> ready = readyAmong(peers.stream().map(User::getId).toList());
@@ -467,19 +467,24 @@ public class ConversationService {
     }
 
     private ConversationDto announce(User caller, ConversationMember me) {
-        notifier.notify(everyone(me.getConversation()),
+        List<ConversationMember> roster = members.findAllIn(List.of(me.getConversation()));
+        notifier.notify(roster.stream().map(ConversationMember::getUser).toList(),
                 event(ConversationEventType.MEMBERS, me.getConversation(), caller));
-        return view(caller, me);
+        return view(caller, me, roster);
     }
 
     private ConversationDto view(User caller, ConversationMember me) {
+        return view(caller, me, members.findAllIn(List.of(me.getConversation())));
+    }
+
+    private ConversationDto view(User caller, ConversationMember me, List<ConversationMember> roster) {
         long unread = messages.countUnread(caller, MlsMessageKind.APPLICATION).stream()
                 .filter(count -> count.getConversationId().equals(me.getConversation().getId()))
                 .mapToLong(MlsMessageRepository.UnreadCount::getUnread)
                 .findFirst()
                 .orElse(0L);
         Integer boardId = me.getConversation().getBoardId();
-        return mapper.apply(new ConversationView(me, members.findAllIn(List.of(me.getConversation())), unread,
+        return mapper.apply(new ConversationView(me, roster, unread,
                 boardId == null ? null : boards.namesOf(List.of(boardId)).get(boardId)));
     }
 
@@ -487,26 +492,40 @@ public class ConversationService {
         return members.findAllIn(List.of(conversation)).stream().map(ConversationMember::getUser).toList();
     }
 
-    private Reachable reachable(User caller, Integer userId) {
-        User target = users.findById(userId).orElseThrow(ConversationService::userNotFound);
-        boolean peer = boards.shareABoard(caller, userId);
-        if (blocks.eitherBlocks(caller.getId(), userId)) {
-            throw userNotFound();
-        }
-        if (readyAmong(List.of(userId)).isEmpty()) {
-            if (peer) {
-                throw new GlobalException(ExceptionIdentifier.RECIPIENT_NOT_SET_UP,
-                        "This person has not set up encrypted messages yet");
+    private List<Reachable> reachable(User caller, Collection<Integer> userIds) {
+        Map<Integer, User> found = users.findAllById(userIds).stream()
+                .collect(Collectors.toMap(User::getId, Function.identity()));
+        Set<Integer> peers = boards.peersAmong(caller, userIds);
+        Set<Integer> blocked = blockedEitherWay(caller);
+        Set<Integer> ready = readyAmong(userIds);
+        List<Reachable> reached = new ArrayList<>();
+        for (Integer id : userIds) {
+            boolean peer = peers.contains(id);
+            if (!found.containsKey(id) || blocked.contains(id)) {
+                throw userNotFound();
             }
-            throw userNotFound();
+            if (!ready.contains(id)) {
+                if (peer) {
+                    throw new GlobalException(ExceptionIdentifier.RECIPIENT_NOT_SET_UP,
+                            "This person has not set up encrypted messages yet");
+                }
+                throw userNotFound();
+            }
+            if (!peer) {
+                charge(caller);
+            }
+            reached.add(new Reachable(found.get(id), peer));
         }
-        if (!peer) {
-            charge(caller);
-        }
-        return new Reachable(target, peer);
+        return reached;
     }
 
-    private Set<Integer> readyAmong(List<Integer> userIds) {
+    private Set<Integer> blockedEitherWay(User caller) {
+        Set<Integer> people = new HashSet<>(blocks.blockedBy(caller));
+        people.addAll(blocks.blockersOf(caller));
+        return people;
+    }
+
+    private Set<Integer> readyAmong(Collection<Integer> userIds) {
         if (userIds.isEmpty()) {
             return Set.of();
         }

@@ -18,6 +18,7 @@ import pl.myproject.kanbanproject2.user.UserRepository;
 
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -84,5 +85,31 @@ class BoardListDatabaseTest {
         List<BoardDto> listed = transactions.execute(status -> boardService.myBoards(newcomer));
 
         assertThat(listed).isEmpty();
+    }
+
+    @Test
+    @DisplayName("the people you share a board with are its owner and its members, whichever of them you are, and nobody else")
+    void peersShareABoard() {
+        var me = account("me");
+        var myGuest = account("my-guest");
+        var myHost = account("my-host");
+        var fellowGuest = account("fellow-guest");
+        var stranger = account("stranger");
+        var strangersGuest = account("strangers-guest");
+        board(me, "Mine", myGuest, BoardRole.VIEWER);
+        Integer hosted = board(myHost, "Theirs", me, BoardRole.MEMBER);
+        transactions.executeWithoutResult(status -> boardService.addAcceptedMember(
+                boards.findWithMembersById(hosted).orElseThrow(), fellowGuest, BoardRole.MEMBER));
+        board(stranger, "Elsewhere", strangersGuest, BoardRole.MEMBER);
+        List<Integer> everyone = Stream.of(myGuest, myHost, fellowGuest, stranger, strangersGuest)
+                .map(User::getId).toList();
+
+        assertThat(boardService.peersAmong(me, everyone))
+                .containsExactlyInAnyOrder(myGuest.getId(), myHost.getId(), fellowGuest.getId());
+        assertThat(boardService.peersAmong(me, List.of(myHost.getId(), stranger.getId())))
+                .containsExactly(myHost.getId());
+        assertThat(boardService.peersAmong(stranger, List.of(me.getId(), myGuest.getId()))).isEmpty();
+        assertThat(boardService.shareABoard(me, fellowGuest.getId())).isTrue();
+        assertThat(boardService.shareABoard(me, stranger.getId())).isFalse();
     }
 }
