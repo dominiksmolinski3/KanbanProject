@@ -1702,7 +1702,9 @@ a post-quantum OPRF appears in the IETF datatracker.
   /conversations/{id}/delivered` and `/read`, both only moving forward), shared with the other
   members. A device syncs conversations with news in the background and reports what it decrypted.
   Your message shows sent, delivered or read by the lowest position among the people who were there
-  when it was sent.
+  when it was sent. Only an author sees that, so the live frame goes to the authors of the messages the
+  position just passed, and for a read to the reader's own devices, whose unread count changed.
+  Telling every member made one message in a group of 20 about 780 frames.
 - **Typing goes over REST**, `POST /conversations/{id}/typing`, relayed as a frame and never stored.
   Every frame on `/user/queue/conversations` is `{type, conversationId, seq, userId}`.
 

@@ -16,6 +16,7 @@ import pl.myproject.kanbanproject2.user.UserRepository;
 import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -282,25 +283,33 @@ public class ConversationService {
     @Transactional
     public void markDelivered(User caller, Long conversationId, ReadRequest request) {
         ConversationMember me = requirePosition(caller, conversationId, request);
-        if (request.seq() <= me.getDeliveredSeq()) {
+        long before = me.getDeliveredSeq();
+        if (request.seq() <= before) {
             return;
         }
         me.deliveredUpTo(request.seq());
         members.save(me);
-        notifier.notify(everyone(me.getConversation()), new ConversationEvent(ConversationEventType.DELIVERED,
-                conversationId, request.seq(), caller.getId()));
+        notifier.notify(authorsBetween(me.getConversation(), before, request.seq()),
+                new ConversationEvent(ConversationEventType.DELIVERED, conversationId, request.seq(), caller.getId()));
     }
 
     @Transactional
     public void markRead(User caller, Long conversationId, ReadRequest request) {
         ConversationMember me = requirePosition(caller, conversationId, request);
-        if (request.seq() <= me.getReadSeq()) {
+        long before = me.getReadSeq();
+        if (request.seq() <= before) {
             return;
         }
         me.readUpTo(request.seq());
         members.save(me);
-        notifier.notify(everyone(me.getConversation()), new ConversationEvent(ConversationEventType.READ,
-                conversationId, request.seq(), caller.getId()));
+        List<User> told = new ArrayList<>(authorsBetween(me.getConversation(), before, request.seq()));
+        told.add(caller);
+        notifier.notify(told,
+                new ConversationEvent(ConversationEventType.READ, conversationId, request.seq(), caller.getId()));
+    }
+
+    private List<User> authorsBetween(Conversation conversation, long after, long upTo) {
+        return members.findAuthorsIn(conversation, MlsMessageKind.APPLICATION, after, upTo);
     }
 
     private ConversationMember requirePosition(User caller, Long conversationId, ReadRequest request) {
