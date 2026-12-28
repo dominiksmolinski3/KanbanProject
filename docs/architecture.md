@@ -1880,12 +1880,13 @@ Six decisions carry it, and none of them is visible from the destination name:
   The board check runs once, at `SUBSCRIBE`, and RabbitMQ keeps relaying to the subscription after
   that. A member removed from a board, or everyone on a board that was deleted, went on receiving
   its chat and its live-sync frames until the socket closed. `BoardFrameAccessInterceptor` sits on
-  the client *outbound* channel and asks `BoardService.isVisibleTo` before a board frame is
-  written to a session. It is dropped, not refused, for the reason a refused subscription is.
-  `StompSessionUsers` records each session's user at `CONNECT` and caches the answer per session
-  and board for five seconds (`VISIBILITY_TTL`), so a busy board costs one query per subscriber
-  every five seconds rather than one per frame, and access ends at most five seconds after the
-  removal. Each replica holds only its own sessions, which is all it needs: a socket's frames
+  the client *outbound* channel and asks `BoardViewers` before a board frame is written to a
+  session. It is dropped, not refused, for the reason a refused subscription is.
+  `StompSessionUsers` records each session's user at `CONNECT`, and `BoardViewers` keeps who may see
+  a board for five seconds (`RECHECK_AFTER`), so a busy board costs one query every five seconds
+  however many people have it open, and access ends at most five seconds after the removal. An
+  accepted subscription adds its user to that list, or somebody who has just joined would get
+  nothing until it is read again. Each replica holds only its own sessions, which is all it needs: a socket's frames
   leave through the replica that holds it.
 - **A change to the boards themselves goes to each person, not to the board.** A rename, a deletion,
   a member joining or leaving, or an ownership handoff changes what people see in their board list,

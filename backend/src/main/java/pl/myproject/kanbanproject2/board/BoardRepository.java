@@ -34,12 +34,12 @@ public interface BoardRepository extends JpaRepository<Board, Integer> {
     @EntityGraph(attributePaths = {"owner", "members"})
     Optional<Board> findWithMembersById(Integer id);
 
-    @Query("""
-            SELECT CASE WHEN COUNT(board) > 0 THEN TRUE ELSE FALSE END FROM Board board
-            LEFT JOIN board.members member
-            WHERE board.id = :boardId AND (board.owner.id = :userId OR member.id = :userId)
-            """)
-    boolean isVisibleTo(@Param("boardId") Integer boardId, @Param("userId") Integer userId);
+    @Query(value = """
+            SELECT user_id FROM board_members WHERE board_id = :boardId
+            UNION
+            SELECT owner_id FROM boards WHERE id = :boardId AND owner_id IS NOT NULL
+            """, nativeQuery = true)
+    List<Integer> findViewerIds(@Param("boardId") Integer boardId);
 
     @Query(value = """
             WITH mine AS (

@@ -56,6 +56,21 @@ class BoardListDatabaseTest {
     }
 
     @Test
+    @DisplayName("a board's viewers are its owner and its members, each once, and a board that is gone has none")
+    void theViewersOfABoard() {
+        var owner = account("owner");
+        var guest = account("guest");
+        Integer shared = board(owner, "Shared", guest, BoardRole.VIEWER);
+        board(guest, "Elsewhere", account("stranger"), BoardRole.MEMBER);
+
+        assertThat(boardService.viewerIds(shared)).containsExactlyInAnyOrder(owner.getId(), guest.getId());
+
+        transactions.executeWithoutResult(status -> boardService.removeMember(owner, shared, guest.getId()));
+        assertThat(boardService.viewerIds(shared)).containsExactly(owner.getId());
+        assertThat(boardService.viewerIds(Integer.MAX_VALUE)).isEmpty();
+    }
+
+    @Test
     @DisplayName("the board list gives each board its own roles, the same ones the single-board read gives")
     void theListCarriesEachBoardsRoles() {
         var owner = account("owner");

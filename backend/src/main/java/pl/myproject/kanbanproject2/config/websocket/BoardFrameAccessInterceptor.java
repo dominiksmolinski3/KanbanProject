@@ -9,7 +9,6 @@ import org.springframework.messaging.simp.SimpMessageHeaderAccessor;
 import org.springframework.messaging.simp.SimpMessageType;
 import org.springframework.messaging.support.ChannelInterceptor;
 import org.springframework.stereotype.Component;
-import pl.myproject.kanbanproject2.board.BoardService;
 
 @Component
 @RequiredArgsConstructor
@@ -17,7 +16,7 @@ import pl.myproject.kanbanproject2.board.BoardService;
 public class BoardFrameAccessInterceptor implements ChannelInterceptor {
 
     private final StompSessionUsers sessionUsers;
-    private final BoardService boardService;
+    private final BoardViewers boardViewers;
 
     @Override
     public Message<?> preSend(@NonNull Message<?> message, @NonNull MessageChannel channel) {
@@ -32,9 +31,7 @@ public class BoardFrameAccessInterceptor implements ChannelInterceptor {
 
         String sessionId = SimpMessageHeaderAccessor.getSessionId(headers);
         Integer userId = sessionUsers.userOf(sessionId);
-        boolean visible = sessionUsers.stillSees(sessionId, boardId,
-                () -> boardService.isVisibleTo(userId, boardId));
-        if (!visible) {
+        if (userId != null && !boardViewers.includes(boardId, userId)) {
             log.debug("Withheld a frame on board {} from session {}, whose user no longer sees it", boardId, sessionId);
             return null;
         }
