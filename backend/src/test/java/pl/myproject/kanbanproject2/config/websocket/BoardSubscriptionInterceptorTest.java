@@ -36,6 +36,9 @@ class BoardSubscriptionInterceptorTest {
     @Mock
     private BoardService boardService;
 
+    @Mock
+    private BoardViewers boardViewers;
+
     private SimpleMeterRegistry meterRegistry;
     private BoardSubscriptionInterceptor interceptor;
 
@@ -44,7 +47,7 @@ class BoardSubscriptionInterceptorTest {
     @BeforeEach
     void setUp() {
         meterRegistry = new SimpleMeterRegistry();
-        interceptor = new BoardSubscriptionInterceptor(boardService, meterRegistry);
+        interceptor = new BoardSubscriptionInterceptor(boardService, boardViewers, meterRegistry);
     }
 
     @Test
@@ -54,6 +57,7 @@ class BoardSubscriptionInterceptorTest {
 
         assertThat(interceptor.preSend(message, CHANNEL)).isSameAs(message);
         verify(boardService).requireVisible(eq(caller), eq(7));
+        verify(boardViewers).admit(7, caller.getId());
     }
 
     @Test
@@ -65,6 +69,7 @@ class BoardSubscriptionInterceptorTest {
         assertThat(interceptor.preSend(subscribe("/topic/boards.9", authenticated()), CHANNEL))
                 .as("the frame reached the broker, so the topic is open to any signed-in account")
                 .isNull();
+        verifyNoInteractions(boardViewers);
         assertThat(meterRegistry.get(BoardSubscriptionInterceptor.DROPPED_COUNTER)
                 .tags("reason", "not-visible").counter().count())
                 .isEqualTo(1.0);

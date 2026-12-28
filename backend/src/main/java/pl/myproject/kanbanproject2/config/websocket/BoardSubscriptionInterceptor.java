@@ -28,6 +28,7 @@ public class BoardSubscriptionInterceptor implements ChannelInterceptor {
     static final String DROPPED_COUNTER = "kanban.board.subscription.dropped";
 
     private final BoardService boardService;
+    private final BoardViewers boardViewers;
     private final MeterRegistry meterRegistry;
 
     @Override
@@ -59,6 +60,7 @@ public class BoardSubscriptionInterceptor implements ChannelInterceptor {
             return null;
         }
 
+        boardViewers.admit(boardId, caller.getId());
         return message;
     }
 

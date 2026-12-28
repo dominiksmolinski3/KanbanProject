@@ -109,7 +109,7 @@ class SignedOutSessionInterceptorTest {
         }
         verify(users, times(1)).findSessionsRevokedAt(4);
 
-        now.set(now.get().plus(StompSessionUsers.VISIBILITY_TTL).plus(Duration.ofMillis(1)));
+        now.set(now.get().plus(StompSessionUsers.RECHECK_AFTER).plus(Duration.ofMillis(1)));
         assertThat(sessionUsers.isSignedOut("s1")).isTrue();
         now.set(now.get().plusSeconds(60));
         assertThat(sessionUsers.isSignedOut("s1")).isTrue();
