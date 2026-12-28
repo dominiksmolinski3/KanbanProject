@@ -50,7 +50,10 @@ function fakeMessenger(overrides = {}) {
     acceptWelcomes: jest.fn(async () => []),
     sync: jest.fn(async () => ({ outcome: 'synced', items: [], cursor: 9 })),
     settle: jest.fn(async () => null),
-    send: jest.fn(async (_conversation, payload) => (payload.t === 'text' ? [message(10, payload.id, 1, payload.text)] : [])),
+    send: jest.fn(async (target, payload) => ({
+      items: payload.t === 'text' ? [message(10, payload.id, 1, payload.text)] : [],
+      seq: target.lastSeq + 1, createdAt: '2026-11-19T10:05:00Z',
+    })),
     rename: jest.fn(),
     checkTrust: jest.fn(async () => []),
     trustPaused: jest.fn(async () => false),
@@ -119,7 +122,9 @@ describe('mentions', () => {
     expect(screen.getAllByRole('option')[0]).toHaveAttribute('aria-selected', 'true');
   });
 
-  test('highlights a mention of the reader and marks the chat in the list', async () => {
+  test('highlights a mention of the reader and marks the chat in the list until it is read', async () => {
+    let read;
+    messagesApi.markRead.mockReturnValue(new Promise((resolve) => { read = resolve; }));
     const messenger = fakeMessenger({
       history: jest.fn(async () => [message(9, 'm9', 2, 'Look @Ania Nowak', { mentions: [1] })]),
     });
@@ -128,6 +133,10 @@ describe('mentions', () => {
     const mark = await screen.findByText('@Ania Nowak');
     expect(mark.tagName).toBe('MARK');
     expect(screen.getByRole('img', { name: 'messages.list.mentioned' })).toBeInTheDocument();
+
+    await waitFor(() => expect(read).toBeDefined());
+    await act(async () => read());
+    await waitFor(() => expect(screen.queryByRole('img', { name: 'messages.list.mentioned' })).not.toBeInTheDocument());
   });
 });
 

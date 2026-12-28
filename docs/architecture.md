@@ -1707,6 +1707,12 @@ a post-quantum OPRF appears in the IETF datatracker.
   Telling every member made one message in a group of 20 about 780 frames.
 - **Typing goes over REST**, `POST /conversations/{id}/typing`, relayed as a frame and never stored.
   Every frame on `/user/queue/conversations` is `{type, conversationId, seq, userId}`.
+- **The conversation list is loaded once and then kept up by those frames.** `listUpdates.ts` applies a
+  message, or your own delivered or read position, to the cached list. Every load returns all members of
+  all conversations, and it used to run two or three times per message for everyone in the chat. The list
+  is loaded again when a frame does not fit (a skipped `seq`, an unknown chat or author, a load already
+  under way), for `COMMIT` and `MEMBERS`, on reconnecting, and with the first news after five minutes,
+  because a changed name or avatar is announced by nothing.
 
 ### Board channels (phase 3)
 

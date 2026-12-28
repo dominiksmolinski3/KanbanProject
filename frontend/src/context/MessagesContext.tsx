@@ -1,8 +1,9 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from './AuthContext';
+import { withMessage, withOwnDelivery, withOwnRead } from './messages/listUpdates';
 import { CONVERSATIONS_KEY } from './messages/queryKeys';
-import { createMessenger, isGone, LOG_UNVERIFIED, textPayload, type Messenger, type SyncOutcome } from './messages/messenger';
+import { createMessenger, isGone, LOG_UNVERIFIED, textPayload, type Messenger, type Sent, type SyncOutcome } from './messages/messenger';
 import { messagesApi, type Conversation, type ConversationSettings, type MemberRole, type NewConversation } from '../services/messagesApi';
 import { watchConversations, type ConversationEvent } from '../services/conversationEvents';
 import { newMessageId, type FileRef } from '../crypto/payload';
@@ -14,6 +15,7 @@ const ARCHIVE_PAGE = 200;
 const TYPING_MS = 5000;
 const TYPING_THROTTLE_MS = 3000;
 export const TRUST_CHECK_MS = 60_000;
+export const LIST_MAX_AGE_MS = 5 * 60_000;
 
 export type ThreadState = SyncOutcome | 'loading' | 'failed';
 
@@ -156,7 +158,12 @@ export function MessagesProvider({ children, messenger: given, initialConversati
   const selectedRef = useRef(selectedId);
   selectedRef.current = selectedId;
 
-  const list = useQuery({ queryKey: CONVERSATIONS_KEY, queryFn: messagesApi.list, enabled });
+  const listLoadedAt = useRef(0);
+  const loadList = () => {
+    listLoadedAt.current = Date.now();
+    return messagesApi.list();
+  };
+  const list = useQuery({ queryKey: CONVERSATIONS_KEY, queryFn: loadList, enabled });
   const [receipts, setReceipts] = useState<Receipts>({});
   const conversations = useMemo(
     () => (list.data ?? []).map((conversation) => withReceipts(conversation, receipts)),
@@ -167,6 +174,16 @@ export function MessagesProvider({ children, messenger: given, initialConversati
   const selected = conversations.find((conversation) => conversation.id === selectedId) ?? null;
 
   const refreshList = useCallback(() => queryClient.invalidateQueries({ queryKey: CONVERSATIONS_KEY }), [queryClient]);
+
+  const updateList = useCallback((change: (known: Conversation[]) => Conversation[] | null) => {
+    const known = queryClient.getQueryData<Conversation[]>(CONVERSATIONS_KEY);
+    // A load already under way may have read the server before this change, so it cannot be trusted to include it.
+    const loading = queryClient.isFetching({ queryKey: CONVERSATIONS_KEY }) > 0;
+    const usable = !loading && Date.now() - listLoadedAt.current < LIST_MAX_AGE_MS;
+    const next = known && usable ? change(known) : null;
+    if (next) queryClient.setQueryData(CONVERSATIONS_KEY, next);
+    else void refreshList();
+  }, [queryClient, refreshList]);
 
   const syncOne = useCallback(async (conversation: Conversation) => {
     try {
@@ -182,9 +199,10 @@ export function MessagesProvider({ children, messenger: given, initialConversati
 
   const markRead = useCallback((conversation: Conversation) => {
     if (conversation.lastSeq > conversation.me.readSeq && document.visibilityState !== 'hidden') {
-      messagesApi.markRead(conversation.id, conversation.lastSeq).then(refreshList, () => undefined);
+      messagesApi.markRead(conversation.id, conversation.lastSeq)
+        .then(() => updateList((known) => withOwnRead(known, conversation.id, conversation.lastSeq)), () => undefined);
     }
-  }, [refreshList]);
+  }, [updateList]);
 
   const loaded = useRef(new Set<number>());
   const selectedKey = selected ? `${selected.id}:${selected.epoch}:${selected.lastSeq}` : null;
@@ -233,6 +251,7 @@ export function MessagesProvider({ children, messenger: given, initialConversati
   }, [selectedKey, rosterVersion, messenger, syncOne, markRead]);
 
   const delivering = useRef(new Set<number>());
+  const [deliveryRound, setDeliveryRound] = useState(0);
   const behindKey = conversations
     .filter((each) => each.id !== selectedId && each.lastSeq > each.me.deliveredSeq)
     .map((each) => `${each.id}:${each.lastSeq}`)
@@ -248,14 +267,19 @@ export function MessagesProvider({ children, messenger: given, initialConversati
         .then((result) => {
           dispatch({ type: 'merge', conversationId: conversation.id, items: result.items });
           if (result.outcome === 'synced' && result.cursor > conversation.me.deliveredSeq) {
-            return messagesApi.markDelivered(conversation.id, result.cursor).then(refreshList);
+            return messagesApi.markDelivered(conversation.id, result.cursor)
+              .then(() => updateList((known) => withOwnDelivery(known, conversation.id, result.cursor)));
           }
           return undefined;
         })
         .catch(() => undefined)
-        .finally(() => delivering.current.delete(conversation.id));
+        .finally(() => {
+          delivering.current.delete(conversation.id);
+          const now = conversationsRef.current.find((each) => each.id === conversation.id);
+          if (now && now.lastSeq > conversation.lastSeq) setDeliveryRound((round) => round + 1);
+        });
     });
-  }, [behindKey, messenger, refreshList]);
+  }, [behindKey, deliveryRound, messenger, updateList]);
 
   const settling = useRef(new Set<number>());
   const pendingKey = conversations.filter((each) => each.needsCommit).map((each) => `${each.id}:${each.epoch}`).join(',');
@@ -290,10 +314,22 @@ export function MessagesProvider({ children, messenger: given, initialConversati
       void messenger.acceptWelcomes().then(refreshList);
       return;
     }
-    if ((event.type === 'READ' || event.type === 'DELIVERED') && conversationId !== null && event.userId !== null
-      && event.seq !== null && event.userId !== userId) {
-      const key = receiptKey(conversationId, event.userId);
-      const { seq, type } = event;
+    const { seq, type, userId: actor } = event;
+    if (userId === null || conversationId === null || seq === null || actor === null) {
+      void refreshList();
+      return;
+    }
+    if (type === 'MESSAGE') {
+      const at = new Date().toISOString();
+      updateList((known) => withMessage(known, { conversationId, seq, senderId: actor, at }, userId));
+      return;
+    }
+    if ((type === 'READ' || type === 'DELIVERED') && actor === userId) {
+      updateList((known) => (type === 'READ' ? withOwnRead : withOwnDelivery)(known, conversationId, seq));
+      return;
+    }
+    if (type === 'READ' || type === 'DELIVERED') {
+      const key = receiptKey(conversationId, actor);
       setReceipts((known) => ({
         ...known,
         [key]: {
@@ -304,7 +340,7 @@ export function MessagesProvider({ children, messenger: given, initialConversati
       return;
     }
     void refreshList();
-  }, [messenger, refreshList, userId]);
+  }, [messenger, refreshList, updateList, userId]);
 
   useEffect(() => {
     if (userId === null || !enabled) return undefined;
@@ -347,16 +383,18 @@ export function MessagesProvider({ children, messenger: given, initialConversati
   const sendPayload = useCallback(async (payload: Parameters<Messenger['send']>[1]) => {
     const conversation = conversationsRef.current.find((each) => each.id === selectedRef.current);
     if (!conversation) return;
-    let items;
+    let sent: Sent;
     try {
-      items = await messenger.send(conversation, payload);
+      sent = await messenger.send(conversation, payload);
     } catch (error) {
       if ((error as { code?: string }).code === LOG_UNVERIFIED) setTrustPaused(true);
       throw error;
     }
+    const { items, seq, createdAt } = sent;
     dispatch({ type: 'merge', conversationId: conversation.id, items });
-    void refreshList();
-  }, [messenger, refreshList]);
+    updateList((known) => (userId === null ? null
+      : withMessage(known, { conversationId: conversation.id, seq, senderId: userId, at: createdAt }, userId)));
+  }, [messenger, updateList, userId]);
 
   const select = useCallback((conversationId: number | null) => setSelectedId(conversationId), []);
 
