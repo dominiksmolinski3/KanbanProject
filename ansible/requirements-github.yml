@@ -1,5 +1,5 @@
 ---
-# Used when the Galaxy install of requirements.yml fails: the same releases from GitHub, by commit.
+# Installed first: the releases in requirements.yml, from GitHub by commit. Galaxy is the fallback.
 # Installed with --no-deps, so a collection's dependencies are listed here too.
 collections:
   - name: https://github.com/ansible-collections/community.general.git

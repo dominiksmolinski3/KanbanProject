@@ -110,9 +110,9 @@ jobs:
 
       - name: Install the collections the VM installs
         run: |
-          ansible-galaxy collection install -r requirements.yml || {
-            echo "::warning::Galaxy install failed; installing the pinned commits from GitHub"
-            ansible-galaxy collection install -r requirements-github.yml --no-deps
+          ansible-galaxy collection install -r requirements-github.yml --no-deps || {
+            echo "::warning::GitHub install failed; installing from Galaxy"
+            ansible-galaxy collection install -r requirements.yml
           }
 
       - name: Lint the playbook
