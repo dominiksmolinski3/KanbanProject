@@ -49,6 +49,10 @@ pinned in `requirements.yml` and runs the playbook locally, so the VM only ever 
 on GitHub. A second converge must report `changed=0`. The full log is
 `/var/log/kanban-converge.log` on the VM.
 
+The collections come from their GitHub repositories, pinned by commit, so neither the VM nor CI needs
+`galaxy.ansible.com`. They are installed with `--no-deps`: a collection that needs another one only gets it
+when that one is listed in `requirements.yml` too.
+
 `monitoring-converge.yml` runs it on every push to `main` that touches `ansible/` or `observability/`, then
 checks that a second converge changes nothing. `monitoring-drift.yml` still checks nightly for changes made
 by hand.
