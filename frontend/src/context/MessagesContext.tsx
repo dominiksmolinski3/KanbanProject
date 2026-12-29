@@ -404,9 +404,12 @@ export function MessagesProvider({ children, messenger: given, initialConversati
     .filter((each) => each.me.state === 'ACTIVE' && !each.me.muted && !each.me.archived)
     .reduce((total, each) => total + each.unread, 0);
 
+  const searchableKey = conversations.filter((each) => each.me.state === 'ACTIVE').map((each) => each.id)
+    .sort((a, b) => a - b).join(',');
+
   const search = useCallback((query: string) => messenger.search(query,
-    conversationsRef.current.filter((each) => each.me.state === 'ACTIVE').map((each) => each.id), SEARCH_LIMIT),
-  [messenger]);
+    searchableKey.split(',').filter(Boolean).map(Number), SEARCH_LIMIT),
+  [messenger, searchableKey]);
 
   const reloadArchive = useCallback(async () => {
     await Promise.all([...loaded.current].map(async (conversationId) => {

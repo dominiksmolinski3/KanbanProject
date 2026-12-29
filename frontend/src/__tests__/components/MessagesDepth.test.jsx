@@ -3,6 +3,7 @@ import '@testing-library/jest-dom';
 import { MemoryRouter } from 'react-router-dom';
 import { MessagesProvider, useMessages } from '../../context/MessagesContext';
 import { messagesApi } from '../../services/messagesApi';
+import { watchConversations } from '../../services/conversationEvents';
 import { downloadFile, uploadFiles } from '../../context/messages/files';
 import ConversationList from '../../components/messages/ConversationList';
 import Thread from '../../components/messages/Thread';
@@ -337,6 +338,56 @@ describe('searching messages', () => {
     fireEvent.change(await screen.findByPlaceholderText('messages.list.search'), { target: { value: 'road' } });
 
     expect(await screen.findByText('messages.list.noResults')).toBeInTheDocument();
+  });
+
+  const pastTheSearchDelay = () => act(() => new Promise((resolve) => { setTimeout(resolve, 350); }));
+  const searchBeforeTheListLoads = () => {
+    let loadList;
+    messagesApi.list.mockReturnValueOnce(new Promise((resolve) => { loadList = () => resolve([group()]); }));
+    const messenger = fakeMessenger({
+      search: jest.fn(async (query, conversationIds) => (conversationIds.includes(6) ? [hit] : [])),
+    });
+    renderThread(messenger);
+    fireEvent.change(screen.getByPlaceholderText('messages.list.search'), { target: { value: 'road' } });
+    return () => act(async () => loadList());
+  };
+
+  test('finds a message searched for before the conversations have loaded', async () => {
+    const loadList = searchBeforeTheListLoads();
+    await pastTheSearchDelay();
+
+    await loadList();
+
+    expect(await screen.findByText('The roadmap draft')).toBeInTheDocument();
+  });
+
+  test('does not say nothing was found while the conversations are still loading', async () => {
+    searchBeforeTheListLoads();
+
+    await pastTheSearchDelay();
+
+    expect(screen.getByText('messages.list.searching')).toBeInTheDocument();
+    expect(screen.queryByText('messages.list.noResults')).not.toBeInTheDocument();
+  });
+
+  test('searches again when a conversation is added, and not when a message only reorders the list', async () => {
+    const messenger = fakeMessenger({ search: jest.fn(async () => [hit]) });
+    messagesApi.list.mockResolvedValueOnce([group(), group({ id: 7 })]);
+    renderThread(messenger);
+    await screen.findByLabelText('messages.composer.label');
+    fireEvent.change(screen.getByPlaceholderText('messages.list.search'), { target: { value: 'road' } });
+    await screen.findByText('The roadmap draft');
+    const announce = watchConversations.mock.calls.at(-1)[0];
+
+    await act(async () => announce({ type: 'MESSAGE', conversationId: 7, seq: 10, userId: 2 }));
+    await pastTheSearchDelay();
+    expect(messenger.search.mock.calls).toEqual([['road', [6, 7], 50]]);
+
+    messagesApi.list.mockResolvedValue([group({ id: 8 }), group({ id: 7 }), group()]);
+    await act(async () => announce({ type: 'WELCOME', conversationId: 8, seq: null, userId: null }));
+
+    await waitFor(() => expect(messenger.search).toHaveBeenLastCalledWith('road', [6, 7, 8], 50));
+    expect(messenger.search).toHaveBeenCalledTimes(2);
   });
 });
 
