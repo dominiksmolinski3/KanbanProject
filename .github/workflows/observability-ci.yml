@@ -109,7 +109,11 @@ jobs:
         run: pip install --require-hashes -r requirements-ci.txt
 
       - name: Install the collections the VM installs
-        run: ansible-galaxy collection install -r requirements.yml --no-deps
+        run: |
+          ansible-galaxy collection install -r requirements.yml || {
+            echo "::warning::Galaxy install failed; installing the pinned commits from GitHub"
+            ansible-galaxy collection install -r requirements-github.yml --no-deps
+          }
 
       - name: Lint the playbook
         run: ansible-lint --profile production
