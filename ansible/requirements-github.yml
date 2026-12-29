@@ -1,0 +1,21 @@
+---
+# Installed first: the releases in requirements.yml, from GitHub by commit. Galaxy is the fallback.
+# Installed with --no-deps, so a collection's dependencies are listed here too.
+collections:
+  - name: https://github.com/ansible-collections/community.general.git
+    type: git
+    version: b41dd19c92463768653ed51345b4403fef7e9cc3  # 11.4.9
+  - name: https://github.com/ansible-collections/community.crypto.git
+    type: git
+    version: 173ea95bcb245d68367c3c2aa26a941812ffebbb  # 2.26.9
+  - name: https://github.com/ansible-collections/ansible.posix.git
+    type: git
+    version: e98d9a0756458be1ac710988498000973889075c  # 2.2.2
+  # Only Molecule's docker driver uses it.
+  - name: https://github.com/ansible-collections/community.docker.git
+    type: git
+    version: 17c6f4c23060670f3c41752c2da97d476c5b8dba  # 4.8.9
+  # community.docker needs it; --no-deps installs only what is listed.
+  - name: https://github.com/ansible-collections/community.library_inventory_filtering.git
+    type: git
+    version: 5f70dd8678885157cb186e8b64382a30cab3e12f  # 1.1.5

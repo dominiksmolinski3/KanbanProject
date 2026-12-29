@@ -49,6 +49,9 @@ pinned in `requirements.yml` and runs the playbook locally, so the VM only ever 
 on GitHub. A second converge must report `changed=0`. The full log is
 `/var/log/kanban-converge.log` on the VM.
 
+The VM and CI install `requirements-github.yml`: each collection from its GitHub repository, pinned by commit.
+If that fails they install the same releases from Galaxy with `requirements.yml`. Change both files together.
+
 `monitoring-converge.yml` runs it on every push to `main` that touches `ansible/` or `observability/`, then
 checks that a second converge changes nothing. `monitoring-drift.yml` still checks nightly for changes made
 by hand.

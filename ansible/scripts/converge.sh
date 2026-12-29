@@ -39,7 +39,8 @@ git clone -q "$repository" /opt/kanban-config
 git -C /opt/kanban-config checkout -q "$commit"
 cd /opt/kanban-config
 export ANSIBLE_COLLECTIONS_PATH=/opt/kanban-collections ANSIBLE_COLLECTIONS_SCAN_SYS_PATH=false
-ansible-galaxy collection install -r ansible/requirements.yml -p /opt/kanban-collections >/dev/null
+ansible-galaxy collection install -r ansible/requirements-github.yml --no-deps -p /opt/kanban-collections >/dev/null ||
+  ansible-galaxy collection install -r ansible/requirements.yml -p /opt/kanban-collections >/dev/null
 export ANSIBLE_DISPLAY_OK_HOSTS=false ANSIBLE_DISPLAY_SKIPPED_HOSTS=false ANSIBLE_NOCOLOR=1
 ansible-playbook -c local -i localhost, \
   -e key_vault_name=$key_vault_name -e identity_client_id=$identity_client_id \
