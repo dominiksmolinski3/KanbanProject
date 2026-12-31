@@ -586,9 +586,25 @@ describe('Devices: encrypted messaging keys', () => {
       await ready();
 
       await waitFor(() => expect(cryptoApi.uploadKeyPackages).toHaveBeenCalledWith(3, packages));
-      expect(mockVault.prepareKeyPackages).toHaveBeenCalledWith(95);
+      expect(mockVault.prepareKeyPackages).toHaveBeenCalledWith(95, 1, false);
       await waitFor(() => expect(warn).toHaveBeenCalledWith('[Messaging] Could not top up key packages:', 'offline'));
       warn.mockRestore();
+    });
+
+    test('uploads packages for the hybrid suite once the server keeps a stock per suite', async () => {
+      const stocked = [{ suite: 1, keyPackages: 100, lastResort: true }];
+      cryptoApi.status.mockResolvedValue(status({ identity: identity(), pin: pin(), devices: [device({ suites: stocked })] }));
+      const packages = [{ ref: new Uint8Array([1]), data: new Uint8Array([2]), lastResort: true, suite: 16 }];
+      mockVault.prepareKeyPackages.mockResolvedValueOnce(packages);
+      cryptoApi.uploadKeyPackages.mockImplementationOnce(async () => {
+        cryptoApi.status.mockResolvedValue(status({ identity: identity(), pin: pin(),
+          devices: [device({ suites: [...stocked, { suite: 16, keyPackages: 100, lastResort: true }] })] }));
+      });
+
+      await ready();
+
+      await waitFor(() => expect(cryptoApi.uploadKeyPackages).toHaveBeenCalledWith(3, packages));
+      expect(mockVault.prepareKeyPackages.mock.calls).toEqual([[100, 16, true]]);
     });
 
     test('an Ed25519-only identity gains its ML-DSA key once, signing every device the account can name', async () => {

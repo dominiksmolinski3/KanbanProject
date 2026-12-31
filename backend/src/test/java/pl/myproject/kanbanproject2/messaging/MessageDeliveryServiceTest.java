@@ -48,6 +48,7 @@ class MessageDeliveryServiceTest {
     private IdentityKeyRepository identities;
     private KeyLogRepository keyLog;
     private KeyPackageClaimer claimer;
+    private KeyPackageRepository keyPackages;
     private ConversationDeviceRepository holders;
     private GroupRestarts restarts;
     private BoardService boards;
@@ -73,14 +74,15 @@ class MessageDeliveryServiceTest {
         identities = mock(IdentityKeyRepository.class);
         keyLog = mock(KeyLogRepository.class);
         claimer = mock(KeyPackageClaimer.class);
+        keyPackages = mock(KeyPackageRepository.class);
         holders = mock(ConversationDeviceRepository.class);
         restarts = mock(GroupRestarts.class);
         boards = mock(BoardService.class);
         notifier = mock(ConversationNotifier.class);
         push = mock(PushQueue.class);
         service = new MessageDeliveryService(access, mock(ConversationRepository.class), locks, members, messages,
-                welcomes, devices, identities, keyLog, claimer, holders, restarts, boards, notifier, new MlsMessageMapper(),
-                new WelcomeMapper(), new KeyLogEntryMapper(), push, Clock.fixed(NOW, ZoneOffset.UTC));
+                welcomes, devices, identities, keyLog, claimer, keyPackages, holders, restarts, boards, notifier,
+                new MlsMessageMapper(), new WelcomeMapper(), new KeyLogEntryMapper(), push, Clock.fixed(NOW, ZoneOffset.UTC));
 
         group = conversation(5, ConversationKind.GROUP, ania);
         me = member(1, group, ania, MemberRole.ADMIN, MemberState.ACTIVE, NOW);
@@ -120,6 +122,35 @@ class MessageDeliveryServiceTest {
 
         verifyNoInteractions(welcomes);
         verify(holders).recordAll(5L, List.of(10L));
+    }
+
+    @Test
+    @DisplayName("the first commit chooses the suite, and later commits and messages must come from that group")
+    void firstCommitChoosesTheSuite() {
+        service.commit(ania, 5L, new CommitRequest(10L, 0L, new byte[]{1}, null, null, 16));
+
+        assertThat(group.getSuite()).isEqualTo(MlsSuite.X25519_ML_KEM_768);
+        assertThatThrownBy(() -> service.commit(ania, 5L, new CommitRequest(10L, 1L, new byte[]{1}, null, null)))
+                .hasFieldOrPropertyWithValue("identifier", ExceptionIdentifier.STALE_EPOCH);
+        assertThatThrownBy(() -> service.post(ania, 5L, new MessageRequest(10L, 1L, new byte[]{1})))
+                .hasFieldOrPropertyWithValue("identifier", ExceptionIdentifier.STALE_EPOCH);
+        assertThat(service.post(ania, 5L, new MessageRequest(10L, 1L, new byte[]{1}, 16)).seq()).isEqualTo(2L);
+        assertThat(service.commit(ania, 5L, new CommitRequest(10L, 1L, new byte[]{1}, null, null, 16)).epoch())
+                .isEqualTo(2L);
+    }
+
+    @Test
+    @DisplayName("a group that restarts keeps its suite: a weaker or unknown one is refused")
+    void noStepBack() {
+        service.commit(ania, 5L, new CommitRequest(10L, 0L, new byte[]{1}, null, null, 16));
+        group.restart(new byte[]{9});
+
+        assertThatThrownBy(() -> service.commit(ania, 5L, new CommitRequest(10L, 0L, new byte[]{1}, null, null)))
+                .hasFieldOrPropertyWithValue("identifier", ExceptionIdentifier.STALE_EPOCH);
+        assertThatThrownBy(() -> service.commit(ania, 5L, new CommitRequest(10L, 0L, new byte[]{1}, null, null, 99)))
+                .hasFieldOrPropertyWithValue("identifier", ExceptionIdentifier.INVALID_CONVERSATION_REQUEST);
+        assertThat(group.getSuite()).isEqualTo(MlsSuite.X25519_ML_KEM_768);
+        assertThat(group.getEpoch()).isZero();
     }
 
     @Test
@@ -260,11 +291,11 @@ class MessageDeliveryServiceTest {
         CryptoDevice outsider = device(30, celina);
         CryptoDevice emptied = device(21, bartek);
         when(devices.findLiveByIds(anyCollection())).thenReturn(List.of(bartekDevice, outsider, emptied));
-        when(claimer.claim(List.of(20L, 21L))).thenReturn(Map.of(20L, new byte[]{7}));
+        when(claimer.claim(List.of(20L, 21L), MlsSuite.X25519)).thenReturn(Map.of(20L, new byte[]{7}));
 
         assertThat(service.claim(ania, 5L, new ClaimRequest(List.of(20L, 30L, 21L))))
                 .extracting(ClaimedKeyPackageDto::deviceId).containsExactly(20L);
-        verify(claimer).claim(List.of(20L, 21L));
+        verify(claimer).claim(List.of(20L, 21L), MlsSuite.X25519);
     }
 
     @Test
@@ -291,9 +322,9 @@ class MessageDeliveryServiceTest {
         when(waiting.getConversationId()).thenReturn(5L);
         when(waiting.getSeq()).thenReturn(3L);
         when(waiting.getBody()).thenReturn(new byte[]{4});
-        when(welcomes.findFor(myDevice)).thenReturn(List.of(waiting));
+        when(welcomes.findFor(myDevice, List.of(1, 16))).thenReturn(List.of(waiting));
 
-        assertThat(service.welcomes(ania, 10L)).singleElement().usingRecursiveComparison()
+        assertThat(service.welcomes(ania, 10L, List.of(1, 16))).singleElement().usingRecursiveComparison()
                 .isEqualTo(new WelcomeDto(8L, 5L, 3L, new byte[]{4}));
         service.dropWelcome(ania, 10L, 8L, false);
 

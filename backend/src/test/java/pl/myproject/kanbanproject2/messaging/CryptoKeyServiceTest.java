@@ -19,6 +19,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -159,7 +160,7 @@ class CryptoKeyServiceTest {
             when(devices.findLiveFor(caller)).thenReturn(List.of(signedIn, signedOut));
             when(sessions.findByUserAndRevokedAtIsNullAndExpiresAtAfterOrderByIssuedAtDesc(caller, NOW))
                     .thenReturn(List.of(session(12L, caller, chain)));
-            when(keyPackages.countOneTimeByDevice(anyList())).thenReturn(List.of(count(3L, 97)));
+            when(keyPackages.countByDeviceAndSuite(anyList())).thenReturn(List.of(count(3L, 1, 97), count(3L, 16, 40)));
 
             CryptoStatusDto status = service.status(caller);
 
@@ -168,6 +169,8 @@ class CryptoKeyServiceTest {
             assertThat(status.devices()).extracting(CryptoDeviceDto::id, CryptoDeviceDto::sessionId,
                             CryptoDeviceDto::label, CryptoDeviceDto::keyPackages)
                     .containsExactly(Tuple.tuple(3L, 12L, "Old agent", 97L), Tuple.tuple(4L, null, "Old agent", 0L));
+            assertThat(status.devices().getFirst().suites()).containsExactly(new SuiteKeyPackagesDto(1, 97, true),
+                    new SuiteKeyPackagesDto(16, 40, true));
         }
 
         @Test
@@ -196,7 +199,7 @@ class CryptoKeyServiceTest {
             assertThat(service.status(caller).historyBackup()).isEqualTo(new HistoryBackupDto(1, 42, NOW));
         }
 
-        private KeyPackageRepository.DeviceKeyPackageCount count(Long deviceId, long available) {
+        private KeyPackageRepository.DeviceKeyPackageCount count(Long deviceId, int suite, long oneTime) {
             return new KeyPackageRepository.DeviceKeyPackageCount() {
                 @Override
                 public Long getDeviceId() {
@@ -204,8 +207,18 @@ class CryptoKeyServiceTest {
                 }
 
                 @Override
-                public long getAvailable() {
-                    return available;
+                public int getSuite() {
+                    return suite;
+                }
+
+                @Override
+                public long getOneTime() {
+                    return oneTime;
+                }
+
+                @Override
+                public long getLastResorts() {
+                    return 1;
                 }
             };
         }
@@ -333,8 +346,6 @@ class CryptoKeyServiceTest {
         @DisplayName("attaches the device to the caller's sign-in, labels it, replaces any earlier device there")
         @SuppressWarnings("unchecked")
         void registers() {
-            when(keyPackages.countByDeviceAndLastResortFalse(any())).thenReturn(1L);
-
             CryptoDeviceDto registered = service.registerDevice(caller,
                     request(identityKeys.signDevice(deviceKey, credential), List.of(upload(1, false), upload(2, true))),
                     AGENT);
@@ -346,7 +357,7 @@ class CryptoKeyServiceTest {
             assertThat(saved.getValue().getSessionChain()).isEqualTo(chain);
             verify(keyPackages).deleteAllOnChain(chain);
             verify(devices).revokeOnChain(chain, NOW);
-            verify(keyPackages).deleteLastResortOf(saved.getValue());
+            verify(keyPackages).deleteLastResortsOf(saved.getValue(), Set.of(1));
             var stored = ArgumentCaptor.forClass(List.class);
             verify(keyPackages).saveAll(stored.capture());
             assertThat((List<KeyPackage>) stored.getValue()).extracting(KeyPackage::isLastResort)
@@ -495,30 +506,46 @@ class CryptoKeyServiceTest {
         @Test
         @DisplayName("adds them to a live device of the caller's, marks it seen and answers with the spare count")
         void adds() {
-            when(keyPackages.countByDeviceAndLastResortFalse(device)).thenReturn(10L, 12L);
+            when(keyPackages.countByDeviceAndSuiteAndLastResortFalse(device, 1)).thenReturn(10L, 12L);
 
             KeyPackageCountDto count = service.uploadKeyPackages(caller, 3L,
                     new KeyPackagesRequest(List.of(upload(1, false), upload(2, false))));
 
             assertThat(count.available()).isEqualTo(12L);
             assertThat(device.getLastSeenAt()).isEqualTo(NOW);
-            verify(keyPackages, never()).deleteLastResortOf(any());
+            verify(keyPackages, never()).deleteLastResortsOf(any(), any());
         }
 
         @Test
         @DisplayName("a new last-resort package replaces the old one")
         void replacesTheLastResort() {
-            when(keyPackages.countByDeviceAndLastResortFalse(device)).thenReturn(0L);
+            when(keyPackages.countByDeviceAndSuiteAndLastResortFalse(device, 1)).thenReturn(0L);
 
             service.uploadKeyPackages(caller, 3L, new KeyPackagesRequest(List.of(upload(1, true))));
 
-            verify(keyPackages).deleteLastResortOf(device);
+            verify(keyPackages).deleteLastResortsOf(device, Set.of(1));
+        }
+
+        @Test
+        @DisplayName("each suite has its own last resort and its own cap")
+        void suitesAreCountedApart() {
+            when(keyPackages.countByDeviceAndSuiteAndLastResortFalse(device, 1)).thenReturn(200L);
+            KeyPackageUpload hybrid = new KeyPackageUpload(new byte[]{1}, new byte[]{1}, false, 16);
+            KeyPackageUpload hybridLast = new KeyPackageUpload(new byte[]{2}, new byte[]{1}, true, 16);
+            KeyPackageUpload anotherLast = new KeyPackageUpload(new byte[]{3}, new byte[]{1}, true, 16);
+
+            service.uploadKeyPackages(caller, 3L, new KeyPackagesRequest(List.of(hybrid, hybridLast)));
+
+            verify(keyPackages).deleteLastResortsOf(device, Set.of(16));
+            assertThatThrownBy(() -> service.uploadKeyPackages(caller, 3L,
+                    new KeyPackagesRequest(List.of(hybridLast, anotherLast))))
+                    .extracting("identifier").isEqualTo(ExceptionIdentifier.INVALID_KEY_PACKAGES);
         }
 
         @Test
         @DisplayName("stops a device hoarding more than the cap")
         void capsTheTotal() {
-            when(keyPackages.countByDeviceAndLastResortFalse(device)).thenReturn(199L);
+            when(keyPackages.countByDeviceAndSuiteAndLastResortFalse(device, 1)).thenReturn(199L);
 
             assertThatThrownBy(() -> service.uploadKeyPackages(caller, 3L,
                     new KeyPackagesRequest(List.of(upload(1, false), upload(2, false)))))

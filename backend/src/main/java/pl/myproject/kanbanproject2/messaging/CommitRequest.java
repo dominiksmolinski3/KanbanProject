@@ -11,5 +11,10 @@ public record CommitRequest(
         @NotNull @PositiveOrZero Long epoch,
         @NotNull @Size(min = 1, max = MessageDeliveryService.MAX_HANDSHAKE_BYTES) byte[] body,
         @Size(max = MessageDeliveryService.MAX_HANDSHAKE_BYTES) byte[] welcome,
-        @Size(max = MessageDeliveryService.MAX_CLAIM) List<@NotNull Long> welcomeDeviceIds) {
+        @Size(max = MessageDeliveryService.MAX_CLAIM) List<@NotNull Long> welcomeDeviceIds,
+        Integer suite) {
+
+    public CommitRequest(Long deviceId, Long epoch, byte[] body, byte[] welcome, List<Long> welcomeDeviceIds) {
+        this(deviceId, epoch, body, welcome, welcomeDeviceIds, null);
+    }
 }

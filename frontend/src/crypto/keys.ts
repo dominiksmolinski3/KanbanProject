@@ -14,8 +14,10 @@ import {
 } from 'ts-mls';
 import { ml_dsa65 } from '@noble/post-quantum/ml-dsa.js';
 import { buffer, concat, randomBytes, toHex, utf8 } from './bytes';
+import { CLASSIC_SUITE, HYBRID_SUITE } from './constants';
+import { hybridSuite } from './hybridSuite';
 
-export const CIPHERSUITE = 'MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519';
+const CLASSIC_SUITE_NAME = 'MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519';
 
 export const GROUP_NAME_EXTENSION = 0xf0a1;
 
@@ -59,6 +61,7 @@ export interface KeyPackageUpload {
   ref: Uint8Array;
   data: Uint8Array;
   lastResort: boolean;
+  suite: number;
 }
 
 export interface KeyPackagePrivate {
@@ -71,14 +74,30 @@ export interface GeneratedKeyPackage {
   secret: KeyPackagePrivate;
 }
 
-let suite: Promise<CiphersuiteImpl> | null = null;
+const suites = new Map<number, Promise<CiphersuiteImpl>>();
 
-export const ciphersuite = (): Promise<CiphersuiteImpl> =>
-  (suite ??= getCiphersuiteImpl(CIPHERSUITE));
+async function loadSuite(id: number): Promise<CiphersuiteImpl> {
+  if (id === CLASSIC_SUITE) return getCiphersuiteImpl(CLASSIC_SUITE_NAME);
+  if (id === HYBRID_SUITE) return hybridSuite(await ciphersuite());
+  throw new Error(`Unknown cipher suite ${id}`);
+}
+
+export function ciphersuite(id = CLASSIC_SUITE): Promise<CiphersuiteImpl> {
+  let suite = suites.get(id);
+  if (!suite) {
+    suite = loadSuite(id);
+    suites.set(id, suite);
+  }
+  return suite;
+}
 
 export const messagingCapabilities = (): Capabilities => {
   const capabilities = defaultCapabilities();
-  return { ...capabilities, extensions: [...capabilities.extensions, GROUP_NAME_EXTENSION] };
+  return {
+    ...capabilities,
+    ciphersuites: [...capabilities.ciphersuites, HYBRID_SUITE],
+    extensions: [...capabilities.extensions, GROUP_NAME_EXTENSION],
+  };
 };
 
 export async function seal(key: CryptoKey, plaintext: Uint8Array, associated: Uint8Array): Promise<Uint8Array> {
@@ -230,9 +249,9 @@ export async function createDevice(userId: number, identity: Uint8Array):
   };
 }
 
-export async function createKeyPackages(device: DeviceSecrets, count: number, lastResort: boolean, now = Date.now()):
-  Promise<GeneratedKeyPackage[]> {
-  const impl = await ciphersuite();
+export async function createKeyPackages(device: DeviceSecrets, count: number, lastResort: boolean, suite = CLASSIC_SUITE,
+  now = Date.now()): Promise<GeneratedKeyPackage[]> {
+  const impl = await ciphersuite(suite);
   const credential: Credential = { credentialType: defaultCredentialTypes.basic, identity: device.credential };
   const seconds = Math.floor(now / 1000);
   const lifetime = { notBefore: BigInt(seconds - 3600), notAfter: BigInt(seconds + KEY_PACKAGE_LIFETIME_SECONDS) };
@@ -252,6 +271,7 @@ export async function createKeyPackages(device: DeviceSecrets, count: number, la
           keyPackage: publicPackage, wireformat: wireformats.mls_key_package, version: protocolVersions.mls10,
         }),
         lastResort,
+        suite,
       },
       secret: { initPrivateKey: privatePackage.initPrivateKey, hpkePrivateKey: privatePackage.hpkePrivateKey },
     });

@@ -28,8 +28,8 @@ public interface MlsWelcomeRepository extends JpaRepository<MlsWelcome, Long> {
     @Query("SELECT welcome.id AS id, shared.conversationId AS conversationId, shared.seq AS seq, shared.body AS body "
             + "FROM MlsWelcome welcome JOIN MlsWelcomeBody shared "
             + "ON shared.conversationId = welcome.conversation.id AND shared.seq = welcome.seq "
-            + "WHERE welcome.device = :device ORDER BY welcome.id")
-    List<WaitingWelcome> findFor(@Param("device") CryptoDevice device);
+            + "WHERE welcome.device = :device AND welcome.conversation.suite IN :suites ORDER BY welcome.id")
+    List<WaitingWelcome> findFor(@Param("device") CryptoDevice device, @Param("suites") Collection<Integer> suites);
 
     @Query("SELECT welcome.conversation.id FROM MlsWelcome welcome WHERE welcome.id = :id AND welcome.device = :device")
     Optional<Long> findConversationId(@Param("id") Long id, @Param("device") CryptoDevice device);

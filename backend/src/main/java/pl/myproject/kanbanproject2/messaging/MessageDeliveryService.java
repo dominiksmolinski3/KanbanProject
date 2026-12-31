@@ -49,6 +49,7 @@ public class MessageDeliveryService {
     private final IdentityKeyRepository identities;
     private final KeyLogRepository keyLog;
     private final KeyPackageClaimer claimer;
+    private final KeyPackageRepository keyPackages;
     private final ConversationDeviceRepository holders;
     private final GroupRestarts restarts;
     private final BoardService boards;
@@ -65,19 +66,20 @@ public class MessageDeliveryService {
                                   ConversationMemberRepository members, MlsMessageRepository messages,
                                   MlsWelcomeRepository welcomes, CryptoDeviceRepository devices,
                                   IdentityKeyRepository identities, KeyLogRepository keyLog,
-                                  KeyPackageClaimer claimer, ConversationDeviceRepository holders,
+                                  KeyPackageClaimer claimer, KeyPackageRepository keyPackages,
+                                  ConversationDeviceRepository holders,
                                   GroupRestarts restarts, BoardService boards, ConversationNotifier notifier,
                                   MlsMessageMapper messageMapper, WelcomeMapper welcomeMapper,
                                   KeyLogEntryMapper keyLogMapper, PushQueue push) {
-        this(access, conversations, locks, members, messages, welcomes, devices, identities, keyLog, claimer, holders,
-                restarts, boards, notifier, messageMapper, welcomeMapper, keyLogMapper, push, Clock.systemUTC());
+        this(access, conversations, locks, members, messages, welcomes, devices, identities, keyLog, claimer,
+                keyPackages, holders, restarts, boards, notifier, messageMapper, welcomeMapper, keyLogMapper, push, Clock.systemUTC());
     }
 
     MessageDeliveryService(ConversationAccess access, ConversationRepository conversations,
                            ConversationLocks locks, ConversationMemberRepository members, MlsMessageRepository messages,
                            MlsWelcomeRepository welcomes, CryptoDeviceRepository devices,
                            IdentityKeyRepository identities, KeyLogRepository keyLog, KeyPackageClaimer claimer,
-                           ConversationDeviceRepository holders, GroupRestarts restarts, BoardService boards,
+                           KeyPackageRepository keyPackages, ConversationDeviceRepository holders, GroupRestarts restarts, BoardService boards,
                            ConversationNotifier notifier, MlsMessageMapper messageMapper,
                            WelcomeMapper welcomeMapper, KeyLogEntryMapper keyLogMapper, PushQueue push, Clock clock) {
         this.access = access;
@@ -90,6 +92,7 @@ public class MessageDeliveryService {
         this.identities = identities;
         this.keyLog = keyLog;
         this.claimer = claimer;
+        this.keyPackages = keyPackages;
         this.holders = holders;
         this.restarts = restarts;
         this.boards = boards;
@@ -110,12 +113,17 @@ public class MessageDeliveryService {
         Map<Integer, IdentityKey> identityKeys = identities.findAllById(people.stream().map(User::getId).toList())
                 .stream()
                 .collect(Collectors.toMap(IdentityKey::getUserId, identity -> identity));
+        List<CryptoDevice> all = devices.findAllOf(people);
+        Map<Long, List<Integer>> suites = all.isEmpty() ? Map.of() : keyPackages.findClaimableSuites(all).stream()
+                .collect(Collectors.groupingBy(KeyPackageRepository.DeviceSuite::getDeviceId,
+                        Collectors.mapping(KeyPackageRepository.DeviceSuite::getSuite, Collectors.toList())));
         Map<Integer, List<DirectoryDeviceDto>> byUser = new LinkedHashMap<>();
-        for (CryptoDevice device : devices.findAllOf(people)) {
+        for (CryptoDevice device : all) {
             byUser.computeIfAbsent(device.getUser().getId(), id -> new ArrayList<>())
                     .add(new DirectoryDeviceDto(device.getId(), device.getSignatureKey(), device.getCredential(),
                             device.getIdentitySignature(), device.getRevokedAt() != null,
-                            device.getIdentitySignatureMlDsa()));
+                            device.getIdentitySignatureMlDsa(),
+                            suites.getOrDefault(device.getId(), List.of())));
         }
         return people.stream()
                 .map(person -> {
@@ -137,7 +145,8 @@ public class MessageDeliveryService {
         List<CryptoDevice> theirs = devices.findLiveByIds(new LinkedHashSet<>(request.deviceIds())).stream()
                 .filter(device -> memberIds.contains(device.getUser().getId()))
                 .toList();
-        Map<Long, byte[]> packages = claimer.claim(theirs.stream().map(CryptoDevice::getId).toList());
+        Map<Long, byte[]> packages = claimer.claim(theirs.stream().map(CryptoDevice::getId).toList(),
+                MlsSuite.of(request.suite()));
         List<ClaimedKeyPackageDto> claimed = new ArrayList<>();
         for (CryptoDevice device : theirs) {
             byte[] data = packages.get(device.getId());
@@ -155,11 +164,13 @@ public class MessageDeliveryService {
         ConversationMember me = access.requireMember(caller, conversationId);
         CryptoDevice sender = access.requireOwnDevice(caller, request.deviceId());
         Conversation conversation = locks.lock(conversationId);
-        if (conversation.getEpoch() != request.epoch()) {
+        MlsSuite suite = MlsSuite.of(request.suite());
+        if (conversation.getEpoch() != request.epoch() || !conversation.accepts(suite)) {
             throw staleEpoch();
         }
         List<CryptoDevice> welcomed = welcomedDevices(conversation, request);
         Instant now = clock.instant();
+        conversation.use(suite);
         long seq = conversation.take(MlsMessageKind.COMMIT, now);
         conversations.save(conversation);
         messages.save(new MlsMessage(conversation, seq, request.epoch(), MlsMessageKind.COMMIT, sender, request.body(),
@@ -195,7 +206,8 @@ public class MessageDeliveryService {
                     "A message can be at most " + MAX_MESSAGE_BYTES / 1024 + " KB");
         }
         Conversation conversation = locks.lock(conversationId);
-        if (conversation.isNeedsCommit() || conversation.getEpoch() != request.epoch()) {
+        if (conversation.isNeedsCommit() || conversation.getEpoch() != request.epoch()
+                || !conversation.accepts(MlsSuite.of(request.suite()))) {
             throw staleEpoch();
         }
         Instant now = clock.instant();
@@ -230,10 +242,10 @@ public class MessageDeliveryService {
     }
 
     @Transactional
-    public List<WelcomeDto> welcomes(User caller, Long deviceId) {
+    public List<WelcomeDto> welcomes(User caller, Long deviceId, List<Integer> suites) {
         access.requireEnabled();
         CryptoDevice device = access.requireOwnDevice(caller, deviceId);
-        return welcomes.findFor(device).stream().map(welcomeMapper).toList();
+        return welcomes.findFor(device, suites).stream().map(welcomeMapper).toList();
     }
 
     @Transactional

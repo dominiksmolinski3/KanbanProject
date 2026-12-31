@@ -25,6 +25,6 @@ public class ConversationMapper implements Function<ConversationView, Conversati
                                 member.getJoinedAt(), member.getJoinedSeq(), member.getDeliveredSeq(),
                                 member.getReadSeq()))
                         .toList(),
-                conversation.getDisappearAfterSeconds());
+                conversation.getDisappearAfterSeconds(), conversation.getSuite().id());
     }
 }

@@ -1,6 +1,7 @@
 import { decode, mlsMessageDecoder, wireformats, type ClientState } from 'ts-mls';
 import type { Archive, ArchiveRecord } from './archive';
 import { buffer, concat, fromBase64, toBase64, utf8 } from './bytes';
+import { CLASSIC_SUITE, isStronger } from './constants';
 import { openIdentityKey, openKeyPackage, openStoredDevice, keyPackageKey, type OpenedDevice } from './deviceVault';
 import {
   commitChanges,
@@ -12,7 +13,9 @@ import {
   foundGroup,
   groupEpoch,
   groupName,
+  groupSuite,
   joinFromWelcome,
+  messageGroupId,
   receive,
   roster,
   type CredentialCheck,
@@ -57,6 +60,7 @@ export interface DirectoryDevice {
   identitySignature: string;
   revoked: boolean;
   identitySignatureMlDsa?: string | null;
+  suites?: number[];
 }
 
 export interface DirectoryMember {
@@ -102,6 +106,7 @@ export interface ArchivedMessage {
 
 export interface GroupStatus {
   hasGroup: boolean;
+  suite: number | null;
   epoch: number;
   cursor: number;
   name: string | null;
@@ -115,12 +120,14 @@ export interface PlannedChanges {
 
 export interface CommitRequestBody {
   groupId?: string;
+  suite?: number;
   keyPackages: { deviceId: number; keyPackage: string }[];
   name?: string | null;
 }
 
 export interface PreparedCommitBody {
   epoch: number;
+  suite: number;
   commit: string;
   welcome: string | null;
   welcomeDeviceIds: number[];
@@ -188,6 +195,13 @@ export class NoKeyPackageError extends Error {
   }
 }
 
+export class WeakerSuiteError extends Error {
+  constructor() {
+    super('WeakerSuite');
+    this.name = 'WeakerSuiteError';
+  }
+}
+
 interface StoredGroup {
   sealed: Uint8Array;
   cursor: number;
@@ -207,6 +221,7 @@ interface TrustedDevice {
   credential: string;
   signatureKey: Uint8Array;
   live: boolean;
+  suites: number[];
 }
 
 interface Trusted {
@@ -384,7 +399,7 @@ export function createMessagingEngine(store: KeyStore, archive: Archive, lock: L
         }
         if (holds) {
           byCredential.set(credential, { userId: member.userId, deviceId: device.id, credential, signatureKey,
-            live: !device.revoked });
+            live: !device.revoked, suites: device.suites ?? [] });
         }
       }
     }
@@ -401,6 +416,9 @@ export function createMessagingEngine(store: KeyStore, archive: Archive, lock: L
   };
 
   const permissive: CredentialCheck = () => true;
+
+  // Every device has suite 1 packages; an older server does not say so.
+  const canJoin = (device: TrustedDevice, suite: number) => suite === CLASSIC_SUITE || device.suites.includes(suite);
 
   async function loadGroup(opened: OpenedDevice, conversationId: number):
     Promise<{ state: ClientState; cursor: number; groupId: Uint8Array } | null> {
@@ -586,9 +604,10 @@ export function createMessagingEngine(store: KeyStore, archive: Archive, lock: L
       return lock(async () => {
         const opened = await openStoredDevice(store);
         const group = await loadGroup(opened, conversationId);
-        if (!group) return { hasGroup: false, epoch: -1, cursor: 0, name: null, roster: [] };
+        if (!group) return { hasGroup: false, suite: null, epoch: -1, cursor: 0, name: null, roster: [] };
         return {
           hasGroup: true,
+          suite: groupSuite(group.state),
           epoch: groupEpoch(group.state),
           cursor: group.cursor,
           name: groupName(group.state),
@@ -608,19 +627,20 @@ export function createMessagingEngine(store: KeyStore, archive: Archive, lock: L
         const wanted = [...trusted.byCredential.values()].filter((device) => device.live);
         const wantedCredentials = new Set(wanted.map((device) => device.credential));
         return {
-          addDeviceIds: wanted.filter((device) => device.credential !== own && !present.has(device.credential))
+          addDeviceIds: wanted.filter((device) => device.credential !== own && !present.has(device.credential)
+            && canJoin(device, groupSuite(group.state)))
             .map((device) => device.deviceId),
           removals: [...present].filter((credential) => credential !== own && !wantedCredentials.has(credential)).length,
         };
       });
     },
 
-    async liveDeviceIds(directory: DirectoryMember[]): Promise<number[]> {
+    async liveDeviceIds(directory: DirectoryMember[], suite = CLASSIC_SUITE): Promise<number[]> {
       return lock(async () => {
         const opened = await openStoredDevice(store);
         const own = ownCredential(opened);
         return [...(await trust(directory)).byCredential.values()]
-          .filter((device) => device.live && device.credential !== own)
+          .filter((device) => device.live && device.credential !== own && canJoin(device, suite))
           .map((device) => device.deviceId);
       });
     },
@@ -633,10 +653,11 @@ export function createMessagingEngine(store: KeyStore, archive: Archive, lock: L
         const check = checkFor(trusted);
         const group = await loadGroup(opened, conversationId);
         let state: ClientState;
-        if (group) {
+        if (request.groupId) {
+          state = await foundGroup(fromBase64(request.groupId), signerOf(opened),
+            request.name ?? (group && groupName(group.state)), check, request.suite);
+        } else if (group) {
           state = group.state;
-        } else if (request.groupId) {
-          state = await foundGroup(fromBase64(request.groupId), signerOf(opened), request.name ?? null, check);
         } else {
           throw new NoGroupError();
         }
@@ -650,6 +671,7 @@ export function createMessagingEngine(store: KeyStore, archive: Archive, lock: L
           const credential = identity ? text(identity) : '';
           const device = trusted.byCredential.get(credential);
           if (!device || !device.live || device.deviceId !== claimed.deviceId || present.has(credential)
+            || keyPackage.cipherSuite !== groupSuite(state)
             || !same(device.signatureKey, keyPackage.leafNode.signaturePublicKey)) {
             continue;
           }
@@ -663,7 +685,7 @@ export function createMessagingEngine(store: KeyStore, archive: Archive, lock: L
             return credential !== own && !trusted.byCredential.get(credential)?.live;
           })
           .map((leaf) => leaf.leafIndex);
-        const rename = group && request.name != null && request.name !== groupName(state) ? request.name : undefined;
+        const rename = !request.groupId && request.name != null && request.name !== groupName(state) ? request.name : undefined;
         const epoch = groupEpoch(state);
         const prepared = await commitChanges(state, { add: adds, remove: removals, name: rename }, check);
         await store.put(pendingKey(conversationId), {
@@ -674,6 +696,7 @@ export function createMessagingEngine(store: KeyStore, archive: Archive, lock: L
         } satisfies PendingCommit);
         return {
           epoch,
+          suite: groupSuite(state),
           commit: toBase64(prepared.commit),
           welcome: prepared.welcome ? toBase64(prepared.welcome) : null,
           welcomeDeviceIds: prepared.welcome ? welcomeDeviceIds : [],
@@ -712,6 +735,8 @@ export function createMessagingEngine(store: KeyStore, archive: Archive, lock: L
             hpkePrivateKey: keyPackage.hpkePrivateKey,
             signaturePrivateKey: opened.secrets.signKey,
           }, checkFor(await trust(directory)));
+          const group = await loadGroup(opened, conversationId);
+          if (group && isStronger(groupSuite(group.state), groupSuite(state))) throw new WeakerSuiteError();
           await saveGroup(opened, conversationId, state, seq);
           await store.put(pendingKey(conversationId), null);
           if (!keyPackage.lastResort) await store.put(keyPackageKey(secret.newMember), null);
@@ -737,14 +762,20 @@ export function createMessagingEngine(store: KeyStore, archive: Archive, lock: L
         for (const message of [...messages].sort((a, b) => a.seq - b.seq)) {
           if (message.seq <= cursor) continue;
           const body = fromBase64(message.body);
+          const adopted = message.kind === 'COMMIT' ? await openPending(opened, conversationId) : null;
+          const ours = adopted?.pending.epoch === message.epoch && same(adopted.pending.commit, body);
+          const from = messageGroupId(body);
+          if (from && !ours && !same(from, state.groupContext.groupId)) {
+            cursor = message.seq;
+            continue;
+          }
           if (message.kind === 'COMMIT') {
-            if (message.epoch !== groupEpoch(state)) {
+            if (message.epoch !== groupEpoch(state) && !(ours && !same(adopted.pending.groupId, state.groupContext.groupId))) {
               cursor = message.seq;
               continue;
             }
             let next: ClientState;
-            const adopted = await openPending(opened, conversationId);
-            if (adopted && adopted.pending.epoch === message.epoch && same(adopted.pending.commit, body)) {
+            if (ours) {
               next = adopted.state;
             } else {
               try {
@@ -797,7 +828,8 @@ export function createMessagingEngine(store: KeyStore, archive: Archive, lock: L
       });
     },
 
-    async encryptPayload(conversationId: number, payload: Payload): Promise<{ epoch: number; body: string }> {
+    async encryptPayload(conversationId: number, payload: Payload):
+      Promise<{ epoch: number; suite: number; body: string }> {
       return lock(async () => {
         const opened = await openStoredDevice(store);
         const group = await loadGroup(opened, conversationId);
@@ -810,7 +842,7 @@ export function createMessagingEngine(store: KeyStore, archive: Archive, lock: L
         const encrypted = await encrypt(group.state,
           encodeEnvelope({ payload: stamped, credential: ownCredential(opened), signature }), permissive);
         await saveGroup(opened, conversationId, encrypted.state, group.cursor);
-        return { epoch: groupEpoch(group.state), body: toBase64(encrypted.body) };
+        return { epoch: groupEpoch(group.state), suite: groupSuite(group.state), body: toBase64(encrypted.body) };
       });
     },
 

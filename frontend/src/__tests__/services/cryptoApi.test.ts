@@ -69,7 +69,7 @@ describe('cryptoApi', () => {
       credential: bytes(2),
       identitySignature: bytes(3),
       identitySignatureMlDsa: bytes(6),
-      keyPackages: [{ ref: bytes(4), data: bytes(5), lastResort: true }],
+      keyPackages: [{ ref: bytes(4), data: bytes(5), lastResort: true, suite: 16 }],
     });
 
     expect(sent(0)).toEqual({
@@ -81,7 +81,7 @@ describe('cryptoApi', () => {
         credential: 'Ag==',
         identitySignature: 'Aw==',
         identitySignatureMlDsa: 'Bg==',
-        keyPackages: [{ ref: 'BA==', data: 'BQ==', lastResort: true }],
+        keyPackages: [{ ref: 'BA==', data: 'BQ==', lastResort: true, suite: 16 }],
       },
     });
   });
@@ -89,14 +89,14 @@ describe('cryptoApi', () => {
   test('attaches, forgets and refills one device', async () => {
     await cryptoApi.attachSession(3, 20);
     await cryptoApi.forgetDevice(3);
-    await cryptoApi.uploadKeyPackages(3, [{ ref: bytes(4), data: bytes(5), lastResort: false }]);
+    await cryptoApi.uploadKeyPackages(3, [{ ref: bytes(4), data: bytes(5), lastResort: false, suite: 1 }]);
 
     expect(sent(0)).toEqual({ path: '/api/crypto/devices/3/session', method: 'POST', body: { sessionId: 20 } });
     expect(sent(1)).toEqual({ path: '/api/crypto/devices/3', method: 'DELETE', body: undefined });
     expect(sent(2)).toEqual({
       path: '/api/crypto/devices/3/key-packages',
       method: 'POST',
-      body: { keyPackages: [{ ref: 'BA==', data: 'BQ==', lastResort: false }] },
+      body: { keyPackages: [{ ref: 'BA==', data: 'BQ==', lastResort: false, suite: 1 }] },
     });
   });
   test('downloads the history backup with its version, and reads a missing one as none', async () => {

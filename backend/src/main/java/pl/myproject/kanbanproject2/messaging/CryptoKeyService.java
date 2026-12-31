@@ -14,12 +14,14 @@ import pl.myproject.kanbanproject2.user.auth.RefreshTokenRepository;
 import java.nio.ByteBuffer;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 @Slf4j
 @Service
@@ -172,7 +174,7 @@ public class CryptoKeyService {
         keyDirectory.deviceAdded(device, now);
         log.info("Registered messaging device {} for user {} (replaced {})", device.getId(), caller.getId(), replaced);
         return deviceMapper.apply(new LiveCryptoDevice(device, request.sessionId(),
-                keyPackages.countByDeviceAndLastResortFalse(device)));
+                suitesOf(List.of(device)).getOrDefault(device.getId(), List.of())));
     }
 
     @Transactional
@@ -229,7 +231,7 @@ public class CryptoKeyService {
         device.attachTo(chain, label(userAgent), now);
         devices.save(device);
         return deviceMapper.apply(new LiveCryptoDevice(device, request.sessionId(),
-                keyPackages.countByDeviceAndLastResortFalse(device)));
+                suitesOf(List.of(device)).getOrDefault(device.getId(), List.of())));
     }
 
     @Transactional
@@ -250,16 +252,21 @@ public class CryptoKeyService {
         CryptoDevice device = requireLiveDevice(caller, deviceId);
         requireDistinct(request.keyPackages());
         requireAtMostOneLastResort(request.keyPackages());
-        long oneTime = request.keyPackages().stream().filter(upload -> !upload.lastResort()).count();
-        if (keyPackages.countByDeviceAndLastResortFalse(device) + oneTime > MAX_ONE_TIME_PACKAGES) {
-            throw new GlobalException(ExceptionIdentifier.INVALID_KEY_PACKAGES,
-                    "A device can have at most " + MAX_ONE_TIME_PACKAGES + " key packages");
-        }
+        Map<MlsSuite, Long> oneTime = request.keyPackages().stream()
+                .filter(upload -> !upload.lastResort())
+                .collect(Collectors.groupingBy(upload -> MlsSuite.of(upload.suite()), Collectors.counting()));
+        oneTime.forEach((suite, added) -> {
+            if (keyPackages.countByDeviceAndSuiteAndLastResortFalse(device, suite.id()) + added
+                    > MAX_ONE_TIME_PACKAGES) {
+                throw new GlobalException(ExceptionIdentifier.INVALID_KEY_PACKAGES,
+                        "A device can have at most " + MAX_ONE_TIME_PACKAGES + " key packages for one cipher suite");
+            }
+        });
         Instant now = clock.instant();
         store(device, request.keyPackages(), now);
         device.seenAt(now);
         devices.save(device);
-        return new KeyPackageCountDto(keyPackages.countByDeviceAndLastResortFalse(device));
+        return new KeyPackageCountDto(keyPackages.countByDeviceAndSuiteAndLastResortFalse(device, MlsSuite.X25519.id()));
     }
 
     private List<CryptoDeviceDto> liveDevices(User caller, Instant now) {
@@ -273,13 +280,10 @@ public class CryptoKeyService {
         for (RefreshToken token : liveSessions) {
             sessionByChain.putIfAbsent(token.getChainId(), token.getId());
         }
-        Map<Long, Long> available = new HashMap<>();
-        for (KeyPackageRepository.DeviceKeyPackageCount count : keyPackages.countOneTimeByDevice(live)) {
-            available.put(count.getDeviceId(), count.getAvailable());
-        }
+        Map<Long, List<SuiteKeyPackagesDto>> suites = suitesOf(live);
         return live.stream()
                 .map(device -> new LiveCryptoDevice(device, sessionByChain.get(device.getSessionChain()),
-                        available.getOrDefault(device.getId(), 0L)))
+                        suites.getOrDefault(device.getId(), List.of())))
                 .map(deviceMapper)
                 .toList();
     }
@@ -302,12 +306,26 @@ public class CryptoKeyService {
                         "Messaging device not found"));
     }
 
+    private Map<Long, List<SuiteKeyPackagesDto>> suitesOf(List<CryptoDevice> live) {
+        Map<Long, List<SuiteKeyPackagesDto>> suites = new HashMap<>();
+        for (KeyPackageRepository.DeviceKeyPackageCount count : keyPackages.countByDeviceAndSuite(live)) {
+            suites.computeIfAbsent(count.getDeviceId(), id -> new ArrayList<>())
+                    .add(new SuiteKeyPackagesDto(count.getSuite(), count.getOneTime(), count.getLastResorts() > 0));
+        }
+        return suites;
+    }
+
     private void store(CryptoDevice device, List<KeyPackageUpload> uploads, Instant now) {
-        if (uploads.stream().anyMatch(KeyPackageUpload::lastResort)) {
-            keyPackages.deleteLastResortOf(device);
+        Set<Integer> replaced = uploads.stream()
+                .filter(KeyPackageUpload::lastResort)
+                .map(upload -> MlsSuite.of(upload.suite()).id())
+                .collect(Collectors.toSet());
+        if (!replaced.isEmpty()) {
+            keyPackages.deleteLastResortsOf(device, replaced);
         }
         keyPackages.saveAll(uploads.stream()
-                .map(upload -> new KeyPackage(device, upload.ref(), upload.data(), upload.lastResort(), now))
+                .map(upload -> new KeyPackage(device, upload.ref(), upload.data(), upload.lastResort(),
+                        MlsSuite.of(upload.suite()), now))
                 .toList());
     }
 
@@ -364,9 +382,12 @@ public class CryptoKeyService {
     }
 
     private static void requireAtMostOneLastResort(List<KeyPackageUpload> uploads) {
-        if (uploads.stream().filter(KeyPackageUpload::lastResort).count() > 1) {
-            throw new GlobalException(ExceptionIdentifier.INVALID_KEY_PACKAGES,
-                    "A device can have only one last-resort key package");
+        Set<MlsSuite> seen = new HashSet<>();
+        for (KeyPackageUpload upload : uploads) {
+            if (upload.lastResort() && !seen.add(MlsSuite.of(upload.suite()))) {
+                throw new GlobalException(ExceptionIdentifier.INVALID_KEY_PACKAGES,
+                        "A device can have only one last-resort key package for a cipher suite");
+            }
         }
     }
 }

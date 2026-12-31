@@ -33,17 +33,22 @@ public class KeyPackage {
     @Column(name = "last_resort", nullable = false)
     private boolean lastResort;
 
+    @Column(name = "suite", nullable = false)
+    private int suite;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
     protected KeyPackage() {
     }
 
-    public KeyPackage(CryptoDevice device, byte[] ref, byte[] data, boolean lastResort, Instant createdAt) {
+    public KeyPackage(CryptoDevice device, byte[] ref, byte[] data, boolean lastResort, MlsSuite suite,
+                      Instant createdAt) {
         this.device = device;
         this.ref = ref.clone();
         this.data = data.clone();
         this.lastResort = lastResort;
+        this.suite = suite.id();
         this.createdAt = createdAt;
     }
 
@@ -65,6 +70,10 @@ public class KeyPackage {
 
     public boolean isLastResort() {
         return lastResort;
+    }
+
+    public MlsSuite getSuite() {
+        return MlsSuite.of(suite);
     }
 
     public Instant getCreatedAt() {

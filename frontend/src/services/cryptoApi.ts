@@ -8,6 +8,12 @@ const API_BASE_URL = '/api';
 export const PIN_EVALUATOR_VERSION = 'v1';
 const HISTORY_BACKUP = `${API_BASE_URL}/crypto/history-backup`;
 
+export interface SuiteKeyPackages {
+  suite: number;
+  keyPackages: number;
+  lastResort: boolean;
+}
+
 export interface MessagingDevice {
   id: number;
   sessionId: number | null;
@@ -17,6 +23,7 @@ export interface MessagingDevice {
   lastSeenAt: string;
   keyPackages: number;
   credential?: string | null;
+  suites?: SuiteKeyPackages[];
 }
 
 export interface MessagingIdentity {
@@ -71,6 +78,7 @@ const packageBody = (packages: KeyPackageUpload[]) => packages.map((keyPackage) 
   ref: toBase64(keyPackage.ref),
   data: toBase64(keyPackage.data),
   lastResort: keyPackage.lastResort,
+  suite: keyPackage.suite,
 }));
 
 const identityBody = (identity: CreatedIdentity, recoveryWrap: Uint8Array | null) => ({

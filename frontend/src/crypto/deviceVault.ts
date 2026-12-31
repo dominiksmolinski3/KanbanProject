@@ -1,5 +1,5 @@
 import { fromBase64, toBase64, utf8 } from './bytes';
-import { ONE_TIME_PACKAGES } from './constants';
+import { CLASSIC_SUITE, ONE_TIME_PACKAGES } from './constants';
 import {
   bindIdentity,
   createDevice,
@@ -328,9 +328,10 @@ export function createDeviceVault(store: KeyStore) {
       return device;
     },
 
-    async prepareKeyPackages(count: number): Promise<KeyPackageUpload[]> {
+    async prepareKeyPackages(count: number, suite = CLASSIC_SUITE, lastResort = false): Promise<KeyPackageUpload[]> {
       const { stored, secrets } = await storedDevice();
-      const packages = await createKeyPackages(secrets, count, false);
+      const packages = await createKeyPackages(secrets, count, false, suite);
+      if (lastResort) packages.push(...await createKeyPackages(secrets, 1, true, suite));
       await keepPackages(stored.storageKey, packages);
       return packages.map((generated) => generated.upload);
     },

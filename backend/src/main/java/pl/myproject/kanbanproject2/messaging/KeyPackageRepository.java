@@ -14,15 +14,23 @@ import java.util.UUID;
 @Repository
 public interface KeyPackageRepository extends JpaRepository<KeyPackage, Long> {
 
-    long countByDeviceAndLastResortFalse(CryptoDevice device);
+    long countByDeviceAndSuiteAndLastResortFalse(CryptoDevice device, int suite);
 
-    @Query("SELECT keyPackage.device.id AS deviceId, COUNT(keyPackage) AS available FROM KeyPackage keyPackage "
-            + "WHERE keyPackage.device IN :devices AND keyPackage.lastResort = false GROUP BY keyPackage.device.id")
-    List<DeviceKeyPackageCount> countOneTimeByDevice(@Param("devices") Collection<CryptoDevice> devices);
+    @Query("SELECT keyPackage.device.id AS deviceId, keyPackage.suite AS suite, "
+            + "SUM(CASE WHEN keyPackage.lastResort = true THEN 0 ELSE 1 END) AS oneTime, "
+            + "SUM(CASE WHEN keyPackage.lastResort = true THEN 1 ELSE 0 END) AS lastResorts "
+            + "FROM KeyPackage keyPackage WHERE keyPackage.device IN :devices "
+            + "GROUP BY keyPackage.device.id, keyPackage.suite ORDER BY keyPackage.suite")
+    List<DeviceKeyPackageCount> countByDeviceAndSuite(@Param("devices") Collection<CryptoDevice> devices);
+
+    @Query("SELECT DISTINCT keyPackage.device.id AS deviceId, keyPackage.suite AS suite FROM KeyPackage keyPackage "
+            + "WHERE keyPackage.device IN :devices AND keyPackage.lastResort = true ORDER BY keyPackage.suite")
+    List<DeviceSuite> findClaimableSuites(@Param("devices") Collection<CryptoDevice> devices);
 
     @Modifying(flushAutomatically = true)
-    @Query("DELETE FROM KeyPackage keyPackage WHERE keyPackage.device = :device AND keyPackage.lastResort = true")
-    int deleteLastResortOf(@Param("device") CryptoDevice device);
+    @Query("DELETE FROM KeyPackage keyPackage WHERE keyPackage.device = :device AND keyPackage.lastResort = true "
+            + "AND keyPackage.suite IN :suites")
+    int deleteLastResortsOf(@Param("device") CryptoDevice device, @Param("suites") Collection<Integer> suites);
 
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("DELETE FROM KeyPackage keyPackage WHERE keyPackage.device.id IN "
@@ -47,22 +55,32 @@ public interface KeyPackageRepository extends JpaRepository<KeyPackage, Long> {
             SELECT unused.* FROM crypto_devices device
             CROSS JOIN LATERAL (
                 SELECT * FROM key_packages
-                WHERE device_id = device.id AND last_resort = false
+                WHERE device_id = device.id AND suite = :suite AND last_resort = false
                 ORDER BY id
                 LIMIT 1
                 FOR UPDATE SKIP LOCKED
             ) unused
             WHERE device.id IN (:deviceIds)
             """, nativeQuery = true)
-    List<KeyPackage> lockOneTimePerDevice(@Param("deviceIds") Collection<Long> deviceIds);
+    List<KeyPackage> lockOneTimePerDevice(@Param("deviceIds") Collection<Long> deviceIds, @Param("suite") int suite);
 
     @Query("SELECT keyPackage FROM KeyPackage keyPackage WHERE keyPackage.device.id IN :deviceIds "
-            + "AND keyPackage.lastResort = true ORDER BY keyPackage.id")
-    List<KeyPackage> findLastResorts(@Param("deviceIds") Collection<Long> deviceIds);
+            + "AND keyPackage.suite = :suite AND keyPackage.lastResort = true ORDER BY keyPackage.id")
+    List<KeyPackage> findLastResorts(@Param("deviceIds") Collection<Long> deviceIds, @Param("suite") int suite);
 
     interface DeviceKeyPackageCount {
         Long getDeviceId();
 
-        long getAvailable();
+        int getSuite();
+
+        long getOneTime();
+
+        long getLastResorts();
+    }
+
+    interface DeviceSuite {
+        Long getDeviceId();
+
+        int getSuite();
     }
 }

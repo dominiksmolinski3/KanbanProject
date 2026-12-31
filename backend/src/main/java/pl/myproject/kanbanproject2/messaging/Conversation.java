@@ -36,6 +36,9 @@ public class Conversation {
     @Column(name = "epoch", nullable = false)
     private long epoch;
 
+    @Column(name = "suite", nullable = false)
+    private int suite = MlsSuite.X25519.id();
+
     @Column(name = "next_seq", nullable = false)
     private long nextSeq;
 
@@ -107,6 +110,15 @@ public class Conversation {
         this.needsCommit = false;
     }
 
+    /** Only a new group can change the suite, and never to a weaker one. */
+    public boolean accepts(MlsSuite offered) {
+        return epoch == 0 ? offered.compareTo(getSuite()) >= 0 : offered == getSuite();
+    }
+
+    public void use(MlsSuite chosen) {
+        this.suite = chosen.id();
+    }
+
     public void requireCommit() {
         this.needsCommit = true;
     }
@@ -148,6 +160,10 @@ public class Conversation {
 
     public long getEpoch() {
         return epoch;
+    }
+
+    public MlsSuite getSuite() {
+        return MlsSuite.of(suite);
     }
 
     public long getNextSeq() {

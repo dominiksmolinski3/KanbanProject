@@ -33,18 +33,10 @@ async function loadClient() {
     input: path.join(here, 'client.ts'),
     platform: 'node',
     resolve: { modules: [path.join(frontend, 'node_modules')] },
-    plugins: [{
-      name: 'swap-ts-mls',
-      resolveId(id, importer) {
-        if (id === 'real-ts-mls') return this.resolve('ts-mls', importer, { skipSelf: true });
-        return id === 'ts-mls' && !importer.endsWith('draftSuite.ts') ? path.join(here, 'tsMls.ts') : null;
-      },
-    }],
   });
   const dir = mkdtempSync(path.join(tmpdir(), 'openmls-interop-'));
   try {
     await bundle.write({ dir, format: 'esm', entryFileNames: 'client.mjs' });
-    process.env.INTEROP_SUITE = options.suite;
     return await import(pathToFileURL(path.join(dir, 'client.mjs')));
   } finally {
     await bundle.close();
@@ -105,7 +97,7 @@ function openMlsDevice({ ask }) {
   };
 }
 
-async function clientDevice(client) {
+async function clientDevice(client, suite) {
   const name = newName();
   const trustAll = () => true;
   const { signKey, publicKey } = await (await client.ciphersuite()).signature.keygen();
@@ -123,10 +115,10 @@ async function clientDevice(client) {
     library: 'ts-mls',
     title: () => client.groupName(state),
     keyPackage: async () => {
-      [generated] = await client.createKeyPackages(signer, 1, false);
+      [generated] = await client.createKeyPackages(signer, 1, false, suite);
       return hex(generated.upload.data);
     },
-    create: async (id, title) => keep(await client.foundGroup(unhex(id), signer, title, trustAll)),
+    create: async (id, title) => keep(await client.foundGroup(unhex(id), signer, title, trustAll, suite)),
     join: async (welcome) => keep(await client.joinFromWelcome(unhex(welcome),
       client.decodeKeyPackage(generated.upload.data), { ...generated.secret, signaturePrivateKey: signKey }, trustAll)),
     epoch: async () => `${client.groupEpoch(state)}:${hex(state.keySchedule.epochAuthenticator)}`,
@@ -225,7 +217,7 @@ async function scenario(founder, make, pick, steps, progress) {
       await add(from, [['ts-mls', 'openmls'][pick(2)]]);
     } else if (action === 2 && members.length > 4) {
       await remove(from, members.filter((member) => member !== from)[pick(members.length - 1)]);
-    } else if (action === 3 && from.rename && founder === 'openmls') {
+    } else if (action === 3 && from.rename) {
       await rename(from, `Name ${step}`);
     } else {
       progress.at(`${from.library} updates its keys`);
@@ -243,7 +235,7 @@ const counts = {};
 let where = '';
 const progress = { at: (what) => { where = what; }, done: (what) => { counts[what] = (counts[what] ?? 0) + 1; } };
 const peer = startPeer();
-const make = (library) => library === 'ts-mls' ? clientDevice(client) : openMlsDevice(peer);
+const make = (library) => library === 'ts-mls' ? clientDevice(client, SUITES[options.suite]) : openMlsDevice(peer);
 try {
   const pick = generator(Number(options.seed));
   for (const founder of ['ts-mls', 'openmls']) await scenario(founder, make, pick, Number(options.steps), progress);

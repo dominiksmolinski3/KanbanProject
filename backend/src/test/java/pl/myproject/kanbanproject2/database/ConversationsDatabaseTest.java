@@ -53,6 +53,7 @@ import pl.myproject.kanbanproject2.messaging.MessagingProperties;
 import pl.myproject.kanbanproject2.messaging.MlsMessageMapper;
 import pl.myproject.kanbanproject2.messaging.MlsMessageRepository;
 import pl.myproject.kanbanproject2.messaging.MlsWelcomePrune;
+import pl.myproject.kanbanproject2.messaging.MlsSuite;
 import pl.myproject.kanbanproject2.messaging.MlsWelcomeRepository;
 import pl.myproject.kanbanproject2.messaging.PostedDto;
 import pl.myproject.kanbanproject2.messaging.ReadRequest;
@@ -161,10 +162,11 @@ class ConversationsDatabaseTest {
                                                       MlsMessageRepository messages, MlsWelcomeRepository welcomes,
                                                       CryptoDeviceRepository devices, IdentityKeyRepository identities,
                                                       KeyLogRepository keyLog, KeyPackageClaimer claimer,
+                                                      KeyPackageRepository keyPackages,
                                                       ConversationDeviceRepository holders, GroupRestarts restarts,
                                                       BoardService boards, ConversationNotifier notifier) {
             return new MessageDeliveryService(access, conversations, locks, members, messages, welcomes, devices,
-                    identities, keyLog, claimer, holders, restarts, boards, notifier, new MlsMessageMapper(), new WelcomeMapper(),
+                    identities, keyLog, claimer, keyPackages, holders, restarts, boards, notifier, new MlsMessageMapper(), new WelcomeMapper(),
                     new KeyLogEntryMapper(), org.mockito.Mockito.mock(PushQueue.class));
         }
 
@@ -382,14 +384,16 @@ class ConversationsDatabaseTest {
     private void givePackages(Person person, int... contents) {
         transactions.executeWithoutResult(status -> {
             for (int content : contents) {
-                keyPackages.save(new KeyPackage(person.device(), random(32), new byte[]{(byte) content}, false, Instant.now()));
+                keyPackages.save(new KeyPackage(person.device(), random(32), new byte[]{(byte) content}, false,
+                        MlsSuite.X25519, Instant.now()));
             }
         });
     }
 
     private void giveLastResort(Person person) {
         transactions.executeWithoutResult(status ->
-                keyPackages.save(new KeyPackage(person.device(), random(32), new byte[]{LAST_RESORT}, true, Instant.now())));
+                keyPackages.save(new KeyPackage(person.device(), random(32), new byte[]{LAST_RESORT}, true,
+                        MlsSuite.X25519, Instant.now())));
     }
 
     private List<Byte> packagesOf(Person person) {
@@ -633,7 +637,47 @@ class ConversationsDatabaseTest {
     }
 
     private List<WelcomeDto> welcomesOf(Person person) {
-        return delivery.welcomes(person.user(), person.device().getId());
+        return welcomesOf(person, 1, 16);
+    }
+
+    private List<WelcomeDto> welcomesOf(Person person, Integer... suites) {
+        return delivery.welcomes(person.user(), person.device().getId(), List.of(suites));
+    }
+
+    @Test
+    @DisplayName("a hybrid group takes hybrid packages only, and a client that cannot read it never sees its welcome")
+    void hybridGroup() {
+        Person ania = person("Ania");
+        Person bartek = person("Bartek");
+        ConversationDto conversation = group(ania, bartek);
+        givePackages(bartek, 1);
+        giveLastResort(bartek);
+        assertThat(suitesOf(bartek, conversation)).containsExactly(1);
+        transactions.executeWithoutResult(status -> {
+            keyPackages.save(new KeyPackage(bartek.device(), random(32), new byte[]{50}, false,
+                    MlsSuite.X25519_ML_KEM_768, Instant.now()));
+            keyPackages.save(new KeyPackage(bartek.device(), random(32), new byte[]{51}, true,
+                    MlsSuite.X25519_ML_KEM_768, Instant.now()));
+        });
+        assertThat(suitesOf(bartek, conversation)).containsExactly(1, 16);
+
+        ClaimRequest hybrid = new ClaimRequest(List.of(bartek.device().getId()), 16);
+        assertThat(delivery.claim(ania.user(), conversation.id(), hybrid).getFirst().keyPackage()).containsExactly(50);
+        assertThat(delivery.claim(ania.user(), conversation.id(), hybrid).getFirst().keyPackage()).containsExactly(51);
+        assertThat(claim(ania, conversation, bartek).getFirst().keyPackage()).containsExactly(1);
+
+        delivery.commit(ania.user(), conversation.id(), new CommitRequest(ania.device().getId(), 0L, random(8),
+                random(8), List.of(bartek.device().getId()), 16));
+        assertThat(conversations.get(ania.user(), conversation.id()).suite()).isEqualTo(16);
+        assertThat(welcomesOf(bartek, 1)).isEmpty();
+        assertThat(welcomesOf(bartek, 1, 16)).hasSize(1);
+    }
+
+    private List<Integer> suitesOf(Person person, ConversationDto conversation) {
+        return delivery.directory(person.user(), conversation.id()).stream()
+                .filter(entry -> entry.userId().equals(person.user().getId()))
+                .flatMap(entry -> entry.devices().stream())
+                .findFirst().orElseThrow().suites();
     }
 
     @Test
@@ -665,11 +709,11 @@ class ConversationsDatabaseTest {
         delivery.commit(ania.user(), conversation.id(), new CommitRequest(ania.device().getId(), 0L, random(8),
                 random(8), List.of(bartek.device().getId())));
         revoke(ania.device());
-        Long welcome = delivery.welcomes(bartek.user(), bartek.device().getId()).getFirst().id();
+        Long welcome = welcomesOf(bartek).getFirst().id();
 
         delivery.dropWelcome(bartek.user(), bartek.device().getId(), welcome, true);
 
-        assertThat(delivery.welcomes(bartek.user(), bartek.device().getId())).isEmpty();
+        assertThat(welcomesOf(bartek)).isEmpty();
         assertThat(conversations.get(bartek.user(), conversation.id()).epoch()).isZero();
     }
 
