@@ -2,6 +2,7 @@
  * @jest-environment node
  */
 import { ciphersuites, decode, defaultCredentialTypes, makeKeyPackageRef, mlsMessageDecoder, wireformats } from 'ts-mls';
+import { CLASSIC_SUITE, HYBRID_SUITE } from '../../crypto/constants';
 import {
   BINDING_LABEL,
   BINDING_LABEL_ML_DSA,
@@ -190,7 +191,7 @@ describe('key packages', () => {
     const identity = await createIdentity();
     const { secrets } = await createDevice(7, identity.pkcs8);
     const now = Date.UTC(2026, 10, 19);
-    const [generated] = await createKeyPackages(secrets, 1, false, now);
+    const [generated] = await createKeyPackages(secrets, 1, false, CLASSIC_SUITE, now);
 
     const decoded = decode(mlsMessageDecoder, generated.upload.data);
     if (!decoded || decoded.wireformat !== wireformats.mls_key_package) throw new Error('not a key package');
@@ -203,6 +204,19 @@ describe('key packages', () => {
     expect(Array.from(generated.upload.ref)).toEqual(Array.from(await makeKeyPackageRef(decoded.keyPackage, impl.hash)));
     expect(generated.upload.lastResort).toBe(false);
     expect(generated.secret.initPrivateKey.length).toBeGreaterThan(0);
+  });
+
+  test('can be made for the hybrid suite', async () => {
+    const identity = await createIdentity();
+    const { secrets } = await createDevice(7, identity.pkcs8);
+    const [{ upload }] = await createKeyPackages(secrets, 1, false, HYBRID_SUITE);
+
+    const decoded = decode(mlsMessageDecoder, upload.data);
+    if (!decoded || decoded.wireformat !== wireformats.mls_key_package) throw new Error('not a key package');
+    expect(upload.suite).toBe(HYBRID_SUITE);
+    expect(decoded.keyPackage.cipherSuite).toBe(HYBRID_SUITE);
+    expect(decoded.keyPackage.initKey).toHaveLength(1216);
+    expect(decoded.keyPackage.leafNode.capabilities.ciphersuites).toEqual(expect.arrayContaining([CLASSIC_SUITE, HYBRID_SUITE]));
   });
 
   test('each have their own reference', async () => {

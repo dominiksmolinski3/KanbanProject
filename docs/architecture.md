@@ -1588,17 +1588,23 @@ rolls over through `monitoring_cas`/`monitoring_active_ca`: `MONITORING-CA-CERT`
 listed root as one PEM, so the API and Grafana trust both roots during the overlap. The steps are
 in [docs/post-quantum/monitoring-vm.md](post-quantum/monitoring-vm.md).
 
-**Messenger.** Keep suite 1 (X25519, AES-128-GCM, Ed25519) until ts-mls ships an interoperable
-hybrid suite. The frontend lockfile resolves ts-mls 2.0.0. Its optional X-Wing provider
-supports AES-256-GCM/SHA-512/Ed25519 under `0xf00d` (formerly `0x0053` in 1.6.4).
-For interoperability testing, start with [draft-08](https://datatracker.ietf.org/doc/html/draft-ietf-mls-pq-ciphersuites-08)
-suite `0x0010` (ML-KEM-768 + X25519, AES-128-GCM, SHA-256, Ed25519).
-The corresponding ts-mls X-Wing entry uses `0xf013`. Matching primitive names alone
-do not establish wire compatibility. Check HPKE key derivation and encoding, then verify
-KeyPackages, Welcomes and commits in both directions with a second implementation:
-[interop/openmls](../interop/openmls/README.md) runs that check for `0x0010` against OpenMLS.
-[OpenMLS](https://github.com/openmls/openmls/pull/2354) has feature-gated draft-08 IDs.
-[mls-rs](https://github.com/awslabs/mls-rs/pull/422) is working on suite `0x0020` with ML-DSA-44.
+**Messenger.** Two suites are supported: 1 (X25519, AES-128-GCM, Ed25519) and `0x0010` from
+[draft-ietf-mls-pq-ciphersuites](https://datatracker.ietf.org/doc/draft-ietf-mls-pq-ciphersuites/)
+(ML-KEM-768 + X25519, AES-128-GCM, SHA-256, Ed25519). The X-Wing suites built into ts-mls derive
+key pairs differently from the draft, so `frontend/src/crypto/hybridSuite.ts` supplies the suite, and
+[interop/openmls](../interop/openmls/README.md) checks it against OpenMLS in both directions.
+
+`key_packages.suite` and `conversations.suite` record the suite. Every browser keeps a stock of
+packages for both, and the directory lists the suites a device can join. A group never changes its
+suite: moving a conversation means a new MLS group at epoch 0, which members join after reading
+what the old one still holds. Clients never step back to a weaker suite, and the server refuses a
+request whose suite differs from the conversation's as `STALE_EPOCH`. A request without a suite
+counts as suite 1, so clients from before this change keep working in suite 1 conversations and are
+never sent a hybrid welcome.
+
+The rollout has two releases. The first understands both suites and still founds every group on
+suite 1. The second founds new groups on the hybrid suite once every member device has packages for
+it, and moves existing conversations over.
 
 The daily `hybrid-mls-watch.yml` workflow comments on #816 for new IETF draft revisions
 after 08 and stable ts-mls releases that add or renumber PQ suites or mention PQ or
@@ -1606,11 +1612,8 @@ interoperability in release notes. It also flags all stable, non-yanked crates.i
 of OpenMLS and mls-rs and their respective libcrux and AWS-LC providers for review.
 These notifications do not imply interoperability.
 
-Publish and claim packages by suite during coexistence, start a new MLS group for the new suite,
-and resume each existing group with the suite in its persisted state. Previously recorded epochs
-retain their original protection. Device identity signatures are hybrid Ed25519 + ML-DSA-65
+Epochs recorded on suite 1 keep their original protection. Device identity signatures are hybrid Ed25519 + ML-DSA-65
 (below); PIN evaluation (P-256) still needs a protocol migration.
-[ts-mls 1.6.4 suite IDs](https://github.com/LukaJCB/ts-mls/blob/v1.6.4/src/crypto/ciphersuite.ts) · [ts-mls 2.0.0 suite IDs](https://github.com/LukaJCB/ts-mls/blob/v2.0.0/src/crypto/ciphersuite.ts) · [IETF MLS draft](https://datatracker.ietf.org/doc/draft-ietf-mls-pq-ciphersuites/)
 
 **Device identity.** Identities are hybrid: an ML-DSA-65 key sits next to the Ed25519 one,
 derived from the Ed25519 seed so every existing wrap carries it. Each key signs the pair, and a

@@ -3,6 +3,7 @@
  */
 import { keyLogVectors } from '../../testFixtures/keyLogVectors';
 import { memoryArchive } from '../../crypto/archive';
+import { CLASSIC_SUITE, HYBRID_SUITE } from '../../crypto/constants';
 import { fromBase64, toBase64 } from '../../crypto/bytes';
 import { createDeviceVault } from '../../crypto/deviceVault';
 import { createMessagingEngine, type DirectoryMember, type Lock, type ServerMessage } from '../../crypto/engine';
@@ -22,11 +23,13 @@ interface FakeDevice {
   messenger: Messenger;
   entry: DirectoryMember['devices'][number];
   identityKey: string;
-  packages: string[];
+  packages: { suite: number; data: string }[];
 }
 
 class FakeServer {
   epoch = 0;
+  suite: number | undefined = CLASSIC_SUITE;
+  groupId = 'group-7';
   needsCommit = false;
   messages: ServerMessage[] = [];
   welcomes: { id: number; deviceId: number; conversationId: number; seq: number; body: string }[] = [];
@@ -44,7 +47,7 @@ class FakeServer {
 
   conversation(): Conversation {
     return {
-      id: 7, kind: 'GROUP', boardId: null, boardName: null, groupId: toBase64(new TextEncoder().encode('group-7')), epoch: this.epoch,
+      id: 7, kind: 'GROUP', boardId: null, boardName: null, groupId: toBase64(new TextEncoder().encode(this.groupId)), epoch: this.epoch, suite: this.suite,
       needsCommit: this.needsCommit, historyVisibility: this.historyVisibility, whoCanAdd: 'MEMBERS', disappearAfter: null,
       lastSeq: this.messages.length, createdAt: '2026-11-19T10:00:00Z', lastActivityAt: '2026-11-19T10:00:00Z',
       unread: 0, me: { role: 'ADMIN', state: 'ACTIVE', joinedSeq: 1, deliveredSeq: 0, readSeq: 0, muted: false, pinned: false,
@@ -75,6 +78,13 @@ class FakeServer {
     this.holders.clear();
   }
 
+  startOver(suite: number) {
+    this.epoch = 0;
+    this.suite = suite;
+    this.groupId = `group-7, suite ${suite}`;
+    this.holders.clear();
+  }
+
   stale() {
     return new ApiError('stale', { status: 409, code: 'STALE_EPOCH' });
   }
@@ -82,12 +92,15 @@ class FakeServer {
   api = {
     get: async () => this.conversation(),
     directory: async () => this.directory(),
-    claim: async (_id: number, deviceIds: number[]) => this.devices
-      .filter((device) => deviceIds.includes(device.deviceId) && device.packages.length)
-      .map((device) => ({ deviceId: device.deviceId, userId: device.userId, keyPackage: device.packages.shift()! })),
-    commit: async (_id: number, body: { deviceId: number; epoch: number; body: string; welcome: string | null;
+    claim: async (_id: number, deviceIds: number[], suite: number) => this.devices
+      .filter((device) => deviceIds.includes(device.deviceId) && device.packages.some((each) => each.suite === suite))
+      .map((device) => {
+        const [taken] = device.packages.splice(device.packages.findIndex((each) => each.suite === suite), 1);
+        return { deviceId: device.deviceId, userId: device.userId, keyPackage: taken.data };
+      }),
+    commit: async (_id: number, body: { deviceId: number; epoch: number; suite: number; body: string; welcome: string | null;
       welcomeDeviceIds: number[] }) => {
-      if (body.epoch !== this.epoch) throw this.stale();
+      if (body.epoch !== this.epoch || body.suite !== (this.suite ?? CLASSIC_SUITE)) throw this.stale();
       this.epoch++;
       this.needsCommit = false;
       const seq = this.messages.length + 1;
@@ -99,12 +112,12 @@ class FakeServer {
         { id: this.nextWelcome++, deviceId, conversationId: 7, seq, body: body.welcome! }));
       return { seq, epoch: this.epoch, createdAt: new Date(seq * 1000).toISOString() };
     },
-    post: async (_id: number, body: { deviceId: number; epoch: number; body: string }) => {
+    post: async (_id: number, body: { deviceId: number; epoch: number; suite: number; body: string }) => {
       if (this.refuseNextPost) {
         this.refuseNextPost = false;
         throw this.stale();
       }
-      if (body.epoch !== this.epoch || this.needsCommit) throw this.stale();
+      if (body.epoch !== this.epoch || body.suite !== (this.suite ?? CLASSIC_SUITE) || this.needsCommit) throw this.stale();
       const seq = this.messages.length + 1;
       const sender = this.devices.find((device) => device.deviceId === body.deviceId)!;
       this.messages.push({ seq, epoch: body.epoch, kind: 'APPLICATION', senderId: sender.userId,
@@ -151,6 +164,7 @@ async function addDevice(userId: number): Promise<FakeDevice> {
   const prepared = await vault.prepareDevice(userId, 4);
   const deviceId = nextDeviceId++;
   const local = await vault.commitDevice(deviceId, 1);
+  const uploads = [...prepared.keyPackages, ...await vault.prepareKeyPackages(2, HYBRID_SUITE)];
   const engine = createMessagingEngine(store, memoryArchive(), serial);
   const client = { ...vault, ...engine } as unknown as WorkerClient;
   const device: FakeDevice = {
@@ -161,8 +175,10 @@ async function addDevice(userId: number): Promise<FakeDevice> {
     entry: {
       id: deviceId, signatureKey: toBase64(prepared.signatureKey), credential: toBase64(prepared.credential),
       identitySignature: toBase64(prepared.identitySignature), revoked: false,
+      suites: [CLASSIC_SUITE, HYBRID_SUITE],
     },
-    packages: prepared.keyPackages.filter((upload) => !upload.lastResort).map((upload) => toBase64(upload.data)),
+    packages: uploads.filter((upload) => !upload.lastResort)
+      .map((upload) => ({ suite: upload.suite, data: toBase64(upload.data) })),
   };
   mockServer.devices.push(device);
   if (!mockServer.memberIds.includes(userId)) mockServer.memberIds.push(userId);
@@ -214,6 +230,104 @@ describe('the messenger', () => {
 
     expect((await bartek.messenger.search('LOOK', [7], 5)).map((item) => item.text)).toEqual(['look']);
     expect(await bartek.messenger.search('nothing like it', [7], 5)).toEqual([]);
+  });
+
+  describe('a conversation the server moved to the hybrid suite', () => {
+    async function classicPair() {
+      const ania = await addDevice(1);
+      const bartek = await addDevice(2);
+      await ania.messenger.rename(mockServer.conversation(), 'Launch');
+      await bartek.messenger.acceptWelcomes();
+      await bartek.messenger.sync(mockServer.conversation());
+      return { ania, bartek };
+    }
+
+    test('reads the rest of the old group, founds the new one under the same name and goes on', async () => {
+      const { ania, bartek } = await classicPair();
+      await bartek.messenger.send(mockServer.conversation(), textPayload('last in the old group', null));
+      mockServer.startOver(HYBRID_SUITE);
+
+      const synced = await ania.messenger.sync(mockServer.conversation());
+      expect(synced.outcome).toBe('synced');
+      expect(synced.items.filter((item) => item.kind === 'text').map((item) => item.text)).toEqual(['last in the old group']);
+      expect(mockServer.epoch).toBe(1);
+      expect(mockServer.welcomes.map((welcome) => welcome.deviceId)).toEqual([bartek.deviceId]);
+
+      await ania.messenger.send(mockServer.conversation(), textPayload('first in the new group', null));
+      await bartek.messenger.sync(mockServer.conversation());
+      await bartek.messenger.send(mockServer.conversation(), textPayload('here too', null));
+      await ania.messenger.sync(mockServer.conversation());
+
+      for (const device of [ania, bartek]) {
+        expect(await texts(device)).toEqual(['last in the old group', 'first in the new group', 'here too']);
+        expect(await device.messenger.groupNames([7])).toEqual({ 7: 'Launch' });
+      }
+    });
+
+    test('a member that never synced in between reads the old messages before it takes the invitation', async () => {
+      const { ania, bartek } = await classicPair();
+      await ania.messenger.send(mockServer.conversation(), textPayload('unread', null));
+      mockServer.startOver(HYBRID_SUITE);
+      await ania.messenger.sync(mockServer.conversation());
+
+      expect(await bartek.messenger.acceptWelcomes()).toEqual([7]);
+      expect(await texts(bartek)).toEqual(['unread']);
+    });
+
+    test('keeps the invitation while the old messages cannot be read', async () => {
+      const { ania, bartek } = await classicPair();
+      mockServer.startOver(HYBRID_SUITE);
+      await ania.messenger.sync(mockServer.conversation());
+      const read = mockServer.api.messages;
+      mockServer.api.messages = async () => {
+        throw new Error('offline');
+      };
+
+      expect(await bartek.messenger.acceptWelcomes()).toEqual([]);
+      expect(mockServer.welcomes).toHaveLength(1);
+      mockServer.api.messages = read;
+      expect(await bartek.messenger.acceptWelcomes()).toEqual([7]);
+    });
+
+    test('a message prepared for the old group is sent in the new one', async () => {
+      const { ania, bartek } = await classicPair();
+      const before = mockServer.conversation();
+      mockServer.startOver(HYBRID_SUITE);
+
+      await ania.messenger.send(before, textPayload('caught in between', null));
+
+      await bartek.messenger.sync(mockServer.conversation());
+      expect(mockServer.epoch).toBe(1);
+      expect(await texts(bartek)).toEqual(['caught in between']);
+    });
+
+    test('a member waits while the new group is there but its invitation is not', async () => {
+      const { ania, bartek } = await classicPair();
+      mockServer.startOver(HYBRID_SUITE);
+      bartek.packages = [];
+      await ania.messenger.sync(mockServer.conversation());
+
+      expect((await bartek.messenger.sync(mockServer.conversation())).outcome).toBe('waiting');
+    });
+
+    test('a suite this client does not know is left alone', async () => {
+      const { ania } = await classicPair();
+      mockServer.startOver(32);
+
+      expect((await ania.messenger.sync(mockServer.conversation())).outcome).toBe('waiting');
+      expect(mockServer.epoch).toBe(0);
+    });
+  });
+
+  test('a server that does not name a suite gets the classic one', async () => {
+    mockServer.suite = undefined;
+    const ania = await addDevice(1);
+    const bartek = await addDevice(2);
+    await ania.messenger.send(mockServer.conversation(), textPayload('hello', null));
+    await bartek.messenger.acceptWelcomes();
+    await bartek.messenger.sync(mockServer.conversation());
+
+    expect(await texts(bartek)).toEqual(['hello']);
   });
 
   test('a device without a welcome in a group that already has commits waits', async () => {

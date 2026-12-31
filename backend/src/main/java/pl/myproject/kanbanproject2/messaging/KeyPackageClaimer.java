@@ -16,18 +16,18 @@ public class KeyPackageClaimer {
     private final KeyPackageRepository keyPackages;
 
     @Transactional
-    public Map<Long, byte[]> claim(Collection<Long> deviceIds) {
+    public Map<Long, byte[]> claim(Collection<Long> deviceIds, MlsSuite suite) {
         if (deviceIds.isEmpty()) {
             return Map.of();
         }
         Map<Long, byte[]> claimed = new HashMap<>();
-        List<KeyPackage> oneTime = keyPackages.lockOneTimePerDevice(deviceIds);
+        List<KeyPackage> oneTime = keyPackages.lockOneTimePerDevice(deviceIds, suite.id());
         oneTime.forEach(keyPackage -> claimed.put(keyPackage.getDevice().getId(), keyPackage.getData()));
         keyPackages.deleteAllByIdInBatch(oneTime.stream().map(KeyPackage::getId).toList());
 
         List<Long> usedUp = deviceIds.stream().filter(id -> !claimed.containsKey(id)).toList();
         if (!usedUp.isEmpty()) {
-            keyPackages.findLastResorts(usedUp)
+            keyPackages.findLastResorts(usedUp, suite.id())
                     .forEach(keyPackage -> claimed.put(keyPackage.getDevice().getId(), keyPackage.getData()));
         }
         return claimed;

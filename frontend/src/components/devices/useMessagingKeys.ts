@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { deviceVault } from '../../crypto/client';
 import { attachThisBrowser } from '../../crypto/attach';
-import { ONE_TIME_PACKAGES, REFILL_BELOW } from '../../crypto/constants';
+import { CLASSIC_SUITE, HYBRID_SUITE, ONE_TIME_PACKAGES, REFILL_BELOW } from '../../crypto/constants';
 import { addMlDsaKey } from './messagingFlows';
 import { stopHistoryBackup, syncHistoryBackup } from './historyBackupSync';
 import { messagesApi } from '../../services/messagesApi';
@@ -20,6 +20,33 @@ const THIS_BROWSER = [...MESSAGING_KEYS, 'thisBrowser'] as const;
 const NO_DEVICES: MessagingDevice[] = [];
 
 export type MessagingState = 'off' | 'loading' | 'notSetUp' | 'elsewhere' | 'ready';
+
+interface Refill {
+  suite: number;
+  count: number;
+  lastResort: boolean;
+}
+
+export function missingPackages(device: MessagingDevice): Refill[] {
+  const missing: Refill[] = [];
+  if (device.keyPackages < REFILL_BELOW) {
+    missing.push({ suite: CLASSIC_SUITE, count: ONE_TIME_PACKAGES - device.keyPackages, lastResort: false });
+  }
+  if (device.suites) {
+    const hybrid = device.suites.find((each) => each.suite === HYBRID_SUITE);
+    const left = hybrid?.keyPackages ?? 0;
+    if (left < REFILL_BELOW || !hybrid?.lastResort) {
+      missing.push({ suite: HYBRID_SUITE, count: ONE_TIME_PACKAGES - left, lastResort: !hybrid?.lastResort });
+    }
+  }
+  return missing;
+}
+
+async function topUp(deviceId: number, refills: Refill[]) {
+  for (const { suite, count, lastResort } of refills) {
+    await cryptoApi.uploadKeyPackages(deviceId, await deviceVault().prepareKeyPackages(count, suite, lastResort));
+  }
+}
 
 export function currentSessionId(): number | null {
   const id = Number(getSessionId());
@@ -119,12 +146,13 @@ export function useMessagingKeys() {
   }, [state, thisDevice, user, refresh]);
 
   useEffect(() => {
-    if (state !== 'ready' || !thisDevice || thisDevice.keyPackages >= REFILL_BELOW || refilling.current) {
+    if (state !== 'ready' || !thisDevice || refilling.current) {
       return;
     }
+    const refills = missingPackages(thisDevice);
+    if (!refills.length) return;
     refilling.current = true;
-    deviceVault().prepareKeyPackages(ONE_TIME_PACKAGES - thisDevice.keyPackages)
-      .then((packages) => cryptoApi.uploadKeyPackages(thisDevice.id, packages))
+    topUp(thisDevice.id, refills)
       .then(refresh)
       .catch((error) => console.warn('[Messaging] Could not top up key packages:', (error as Error).message))
       .finally(() => {

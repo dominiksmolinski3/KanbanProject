@@ -114,8 +114,10 @@ public class CryptoController {
     }
 
     @GetMapping("/devices/{id}/welcomes")
-    public ResponseEntity<List<WelcomeDto>> welcomes(@PathVariable Long id, @AuthenticationPrincipal User currentUser) {
-        return ResponseEntity.ok(delivery.welcomes(currentUser, id));
+    public ResponseEntity<List<WelcomeDto>> welcomes(@PathVariable Long id,
+                                                     @RequestParam(defaultValue = "1") List<Integer> suites,
+                                                     @AuthenticationPrincipal User currentUser) {
+        return ResponseEntity.ok(delivery.welcomes(currentUser, id, suites));
     }
 
     @DeleteMapping("/devices/{id}/welcomes/{welcomeId}")

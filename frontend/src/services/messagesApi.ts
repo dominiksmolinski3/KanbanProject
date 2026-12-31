@@ -1,5 +1,6 @@
 import { deleteChecked, getJson, patchJson, postJson, postVoid, putJson, queryString, read } from './http';
 import { apiError } from './apiError';
+import { SUITES } from '../crypto/constants';
 import type { DirectoryMember, ServerMessage } from '../crypto/engine';
 import type { KeyLogEntry } from '../crypto/keyLog';
 import type { ConsistencyProof, LogKey, SignedHead } from '../crypto/logProof';
@@ -43,6 +44,7 @@ export interface Conversation {
   boardName: string | null;
   groupId: string;
   epoch: number;
+  suite?: number;
   needsCommit: boolean;
   historyVisibility: HistoryVisibility;
   whoCanAdd: WhoCanAdd;
@@ -144,19 +146,20 @@ export const messagesApi = {
 
   directory: (id: number) => getJson<DirectoryMember[]>(`${CONVERSATIONS}/${id}/devices`),
 
-  claim: (id: number, deviceIds: number[]) =>
-    postJson<ClaimedKeyPackage[]>(`${CONVERSATIONS}/${id}/key-packages`, { deviceIds }),
+  claim: (id: number, deviceIds: number[], suite: number) =>
+    postJson<ClaimedKeyPackage[]>(`${CONVERSATIONS}/${id}/key-packages`, { deviceIds, suite }),
 
   commit: (id: number, body: { deviceId: number; epoch: number; body: string; welcome: string | null;
-    welcomeDeviceIds: number[] }) => postJson<Posted>(`${CONVERSATIONS}/${id}/commits`, body),
+    welcomeDeviceIds: number[]; suite: number }) => postJson<Posted>(`${CONVERSATIONS}/${id}/commits`, body),
 
-  post: (id: number, body: { deviceId: number; epoch: number; body: string }) =>
+  post: (id: number, body: { deviceId: number; epoch: number; body: string; suite: number }) =>
     postJson<Posted>(`${CONVERSATIONS}/${id}/messages`, body),
 
   messages: (id: number, after: number, size = MESSAGE_PAGE) =>
     getJson<ServerMessage[]>(`${CONVERSATIONS}/${id}/messages?${queryString({ after, size })}`),
 
-  welcomes: (deviceId: number) => getJson<Welcome[]>(`${API_BASE_URL}/crypto/devices/${deviceId}/welcomes`),
+  welcomes: (deviceId: number) =>
+    getJson<Welcome[]>(`${API_BASE_URL}/crypto/devices/${deviceId}/welcomes?${queryString({ suites: SUITES.join() })}`),
 
   dropWelcome: (deviceId: number, welcomeId: number, rejected = false) =>
     deleteChecked(`${API_BASE_URL}/crypto/devices/${deviceId}/welcomes/${welcomeId}?rejected=${rejected}`),

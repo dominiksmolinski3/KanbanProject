@@ -170,13 +170,14 @@ class ConversationPartsTest {
         KeyPackageRepository keyPackages = mock(KeyPackageRepository.class);
         CryptoDevice owner = device(10, ania);
         CryptoDevice usedUp = device(11, bartek);
-        KeyPackage oneTime = new KeyPackage(owner, new byte[]{1}, new byte[]{2}, false, NOW);
+        KeyPackage oneTime = new KeyPackage(owner, new byte[]{1}, new byte[]{2}, false, MlsSuite.X25519, NOW);
         ReflectionTestUtils.setField(oneTime, "id", 70L);
-        KeyPackage lastResort = new KeyPackage(usedUp, new byte[]{3}, new byte[]{4}, true, NOW);
-        when(keyPackages.lockOneTimePerDevice(List.of(10L, 11L, 12L))).thenReturn(List.of(oneTime));
-        when(keyPackages.findLastResorts(List.of(11L, 12L))).thenReturn(List.of(lastResort));
+        KeyPackage lastResort = new KeyPackage(usedUp, new byte[]{3}, new byte[]{4}, true, MlsSuite.X25519, NOW);
+        when(keyPackages.lockOneTimePerDevice(List.of(10L, 11L, 12L), 1)).thenReturn(List.of(oneTime));
+        when(keyPackages.findLastResorts(List.of(11L, 12L), 1)).thenReturn(List.of(lastResort));
 
-        Map<Long, byte[]> claimed = new KeyPackageClaimer(keyPackages).claim(List.of(10L, 11L, 12L));
+        Map<Long, byte[]> claimed = new KeyPackageClaimer(keyPackages).claim(List.of(10L, 11L, 12L),
+                MlsSuite.X25519);
 
         assertThat(claimed).containsOnlyKeys(10L, 11L);
         assertThat(claimed.get(10L)).containsExactly(2);

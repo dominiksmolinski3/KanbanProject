@@ -1,8 +1,9 @@
 import { ApiError } from '../../services/apiError';
 import { messagesApi, type Conversation } from '../../services/messagesApi';
 import { deviceVault, type WorkerClient } from '../../crypto/client';
+import { CLASSIC_SUITE, isStronger, SUITES } from '../../crypto/constants';
 import { readLocalDevice, type LocalDevice } from '../../crypto/keyStore';
-import type { ArchivedMessage, ContactKeys, DirectoryMember, NoticeCode } from '../../crypto/engine';
+import type { ArchivedMessage, ContactKeys, DirectoryMember, GroupStatus, NoticeCode } from '../../crypto/engine';
 import type { KeyLogEntry } from '../../crypto/keyLog';
 import { newMessageId, type FileRef, type Payload } from '../../crypto/payload';
 import { safetyNumber } from '../../crypto/safetyNumber';
@@ -17,6 +18,11 @@ export interface SyncResult {
   items: ArchivedMessage[];
   cursor: number;
 }
+
+const suiteOf = (conversation: Conversation) => conversation.suite ?? CLASSIC_SUITE;
+
+const isOutdated = (conversation: Conversation, status: GroupStatus) =>
+  status.suite !== null && isStronger(suiteOf(conversation), status.suite);
 
 export const LOG_UNVERIFIED = 'LOG_UNVERIFIED';
 
@@ -88,13 +94,13 @@ export function createMessenger(vault: WorkerClient = deviceVault(), userId?: nu
     return next;
   };
 
-  async function pull(conversation: Conversation, local: LocalDevice): Promise<SyncResult> {
+  async function pull(conversationId: number, local: LocalDevice): Promise<SyncResult> {
     const items: ArchivedMessage[] = [];
     for (;;) {
-      const status = await vault.groupStatus(conversation.id);
-      const page = await messagesApi.messages(conversation.id, status.cursor);
+      const status = await vault.groupStatus(conversationId);
+      const page = await messagesApi.messages(conversationId, status.cursor);
       if (!page.length) return { outcome: 'synced', items, cursor: status.cursor };
-      const received = await vault.receiveMessages(conversation.id, page, await directory(conversation.id),
+      const received = await vault.receiveMessages(conversationId, page, await directory(conversationId),
         local.deviceId);
       items.push(...received.items);
       if (received.removed) return { outcome: 'removed', items, cursor: received.cursor };
@@ -154,12 +160,15 @@ export function createMessenger(vault: WorkerClient = deviceVault(), userId?: nu
   async function commit(conversation: Conversation, local: LocalDevice, name?: string): Promise<boolean> {
     const status = await vault.groupStatus(conversation.id);
     const members = await directory(conversation.id);
-    const wanted = status.hasGroup
-      ? (await vault.planChanges(conversation.id, members)).addDeviceIds
-      : await vault.liveDeviceIds(members);
-    const claimed = wanted.length ? await messagesApi.claim(conversation.id, wanted) : [];
+    const founding = !status.hasGroup || isOutdated(conversation, status);
+    const suite = founding ? suiteOf(conversation) : status.suite ?? CLASSIC_SUITE;
+    const wanted = founding
+      ? await vault.liveDeviceIds(members, suite)
+      : (await vault.planChanges(conversation.id, members)).addDeviceIds;
+    const claimed = wanted.length ? await messagesApi.claim(conversation.id, wanted, suite) : [];
     const prepared = await vault.prepareCommit(conversation.id, members, {
-      groupId: status.hasGroup ? undefined : conversation.groupId,
+      groupId: founding ? conversation.groupId : undefined,
+      suite,
       keyPackages: claimed,
       name,
     });
@@ -167,13 +176,14 @@ export function createMessenger(vault: WorkerClient = deviceVault(), userId?: nu
       const posted = await messagesApi.commit(conversation.id, {
         deviceId: local.deviceId,
         epoch: prepared.epoch,
+        suite: prepared.suite,
         body: prepared.commit,
         welcome: prepared.welcome,
         welcomeDeviceIds: prepared.welcomeDeviceIds,
       });
       await vault.confirmCommit(conversation.id, posted.seq, posted.createdAt);
-      if (status.hasGroup && prepared.welcomeDeviceIds.length) {
-        await pull(conversation, local);
+      if (!founding && prepared.welcomeDeviceIds.length) {
+        await pull(conversation.id, local);
         await shareHistory(conversation, local, prepared.welcomeDeviceIds, members, status.roster);
       }
       return true;
@@ -200,17 +210,28 @@ export function createMessenger(vault: WorkerClient = deviceVault(), userId?: nu
   async function syncNow(conversation: Conversation): Promise<SyncResult> {
     const local = await requireDevice();
     let status = await vault.groupStatus(conversation.id);
-    if (!status.hasGroup) {
+    if (!SUITES.includes(suiteOf(conversation))) return { outcome: 'waiting', items: [], cursor: 0 };
+    const left = isOutdated(conversation, status) ? await pull(conversation.id, local) : null;
+    const lacksGroup = () => !status.hasGroup || isOutdated(conversation, status);
+    if (left) status = await vault.groupStatus(conversation.id);
+    const waiting: SyncResult = { outcome: 'waiting', items: left?.items ?? [], cursor: left?.cursor ?? 0 };
+    if (lacksGroup()) {
       await acceptWelcomes();
       status = await vault.groupStatus(conversation.id);
     }
-    if (!status.hasGroup) {
-      if (conversation.epoch !== 0) return { outcome: 'waiting', items: [], cursor: 0 };
+    if (lacksGroup()) {
+      if (conversation.epoch !== 0) return waiting;
       await commit(conversation, local);
       status = await vault.groupStatus(conversation.id);
-      if (!status.hasGroup) return { outcome: 'waiting', items: [], cursor: 0 };
+      if (lacksGroup()) return waiting;
     }
-    return pull(conversation, local);
+    const synced = await pull(conversation.id, local);
+    return left ? { ...synced, items: [...left.items, ...synced.items] } : synced;
+  }
+
+  // The new group replaces the stored one, and nothing sent to the old group can be read after that.
+  async function finishOldGroup(conversationId: number, local: LocalDevice) {
+    if ((await vault.groupStatus(conversationId)).hasGroup) await pull(conversationId, local);
   }
 
   async function acceptWelcomes(): Promise<number[]> {
@@ -222,6 +243,7 @@ export function createMessenger(vault: WorkerClient = deviceVault(), userId?: nu
       try {
         const members = await messagesApi.directory(welcome.conversationId);
         directories.set(welcome.conversationId, Promise.resolve(members));
+        await finishOldGroup(welcome.conversationId, local);
         try {
           await vault.acceptWelcome(welcome.conversationId, welcome.seq, welcome.body, members);
           joined.push(welcome.conversationId);
@@ -291,7 +313,7 @@ export function createMessenger(vault: WorkerClient = deviceVault(), userId?: nu
       if (synced.outcome !== 'synced') return synced;
       directories.delete(conversation.id);
       if (!await needsChanges(await messagesApi.get(conversation.id)) || !await commit(conversation, local)) return synced;
-      const after = await pull(conversation, local);
+      const after = await pull(conversation.id, local);
       return { ...after, items: [...synced.items, ...after.items] };
     }),
 

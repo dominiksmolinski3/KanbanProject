@@ -5,6 +5,7 @@ import { keyLogVectors as vectors } from '../../testFixtures/keyLogVectors';
 import type { LogEvidence } from '../../crypto/engine';
 import type { LogKey, SignedHead } from '../../crypto/logProof';
 import { memoryArchive } from '../../crypto/archive';
+import { CLASSIC_SUITE, HYBRID_SUITE } from '../../crypto/constants';
 import { concat, fromBase64, toBase64 } from '../../crypto/bytes';
 import { createDeviceVault } from '../../crypto/deviceVault';
 import {
@@ -28,6 +29,7 @@ interface Device {
   identityKey: string;
   binding: Pick<DirectoryMember, 'identityKeyMlDsa' | 'bindingSignature' | 'bindingSignatureMlDsa'>;
   packages: string[];
+  hybridPackages: string[];
   recovery: { key: string; wrappedPrivate: Uint8Array; publicKey: Uint8Array };
 }
 
@@ -56,6 +58,7 @@ async function newDevice(userId: number, sameAccountAs?: Device): Promise<Device
   const prepared = await vault.prepareDevice(userId, 5);
   const deviceId = nextDeviceId++;
   await vault.commitDevice(deviceId, 1);
+  const hybrid = await vault.prepareKeyPackages(2, HYBRID_SUITE);
   return {
     userId,
     deviceId,
@@ -72,6 +75,7 @@ async function newDevice(userId: number, sameAccountAs?: Device): Promise<Device
       revoked: false,
     },
     packages: prepared.keyPackages.filter((upload) => !upload.lastResort).map((upload) => toBase64(upload.data)),
+    hybridPackages: hybrid.map((upload) => toBase64(upload.data)),
   };
 }
 
@@ -189,6 +193,84 @@ describe('the messaging engine', () => {
     await sync(server, bob);
     const [deleted] = await bob.engine.readArchive(CONVERSATION, Infinity, 10);
     expect(deleted).toMatchObject({ deleted: true, text: '', reactions: {} });
+  });
+
+  describe('when a hybrid group replaces the classic one', () => {
+    const NEXT_GROUP = toBase64(new TextEncoder().encode('conversation-7, hybrid'));
+
+    async function classicPair() {
+      const server = new FakeServer();
+      const alice = await newDevice(1);
+      const bob = await newDevice(2);
+      server.members = [[alice], [bob]];
+      await reconcile(server, alice, 'Launch');
+      await join(server, bob);
+      return { server, alice, bob };
+    }
+
+    async function foundHybrid(server: FakeServer, founder: Device, other: Device) {
+      const prepared = await founder.engine.prepareCommit(CONVERSATION, server.directory(), {
+        groupId: NEXT_GROUP, suite: HYBRID_SUITE,
+        keyPackages: [{ deviceId: other.deviceId, keyPackage: other.hybridPackages.shift()! }],
+      });
+      server.epoch = 0;
+      const seq = server.commit(founder, prepared.epoch, prepared.commit, prepared.welcome, prepared.welcomeDeviceIds)!;
+      return { prepared, seq };
+    }
+
+    test('it keeps the name and the archive, and what the old group sent last is still read', async () => {
+      const { server, alice, bob } = await classicPair();
+      await send(server, bob, { t: 'text', id: 'old', text: 'in the old group' });
+      await sync(server, alice);
+      const { prepared, seq } = await foundHybrid(server, alice, bob);
+      expect(prepared).toMatchObject({ epoch: 0, suite: HYBRID_SUITE, welcomeDeviceIds: [bob.deviceId] });
+      await alice.engine.confirmCommit(CONVERSATION, seq, new Date().toISOString());
+      await join(server, bob);
+
+      for (const device of [alice, bob]) {
+        expect(await device.engine.groupStatus(CONVERSATION)).toMatchObject({ suite: HYBRID_SUITE, epoch: 1, name: 'Launch' });
+      }
+      await send(server, bob, { t: 'text', id: 'new', text: 'in the new group' });
+      await sync(server, alice);
+      expect(await texts(alice)).toEqual(['in the old group', 'in the new group']);
+      expect(await texts(bob)).toEqual(['in the old group', 'in the new group']);
+    });
+
+    test('a member still in the old group passes over the new one, and a founder that lost the answer adopts its own', async () => {
+      const { server, alice, bob } = await classicPair();
+      await foundHybrid(server, alice, bob);
+
+      expect((await sync(server, bob)).items.filter((item) => item.kind !== 'notice')).toEqual([]);
+      expect(await bob.engine.groupStatus(CONVERSATION)).toMatchObject({ suite: CLASSIC_SUITE, cursor: server.messages.length });
+      await sync(server, alice);
+      expect(await alice.engine.groupStatus(CONVERSATION)).toMatchObject({ suite: HYBRID_SUITE, epoch: 1 });
+    });
+
+    test('a welcome to a classic group no longer replaces it', async () => {
+      const { server, alice, bob } = await classicPair();
+      const { seq } = await foundHybrid(server, alice, bob);
+      await alice.engine.confirmCommit(CONVERSATION, seq, new Date().toISOString());
+      await join(server, bob);
+      const classic = await bob.engine.prepareCommit(CONVERSATION, server.directory(), {
+        groupId: GROUP_ID, keyPackages: [{ deviceId: alice.deviceId, keyPackage: alice.packages.shift()! }],
+      });
+
+      await expect(alice.engine.acceptWelcome(CONVERSATION, 9, classic.welcome!, server.directory())).rejects.toThrow('WeakerSuite');
+      expect((await alice.engine.groupStatus(CONVERSATION)).suite).toBe(HYBRID_SUITE);
+    });
+
+    test('only devices with hybrid packages are added, and a classic package is passed over', async () => {
+      const { server, alice, bob } = await classicPair();
+      expect(await alice.engine.liveDeviceIds(server.directory(), HYBRID_SUITE)).toEqual([]);
+      expect(await alice.engine.liveDeviceIds(server.directory())).toEqual([bob.deviceId]);
+      bob.directoryEntry.suites = [CLASSIC_SUITE, HYBRID_SUITE];
+      expect(await alice.engine.liveDeviceIds(server.directory(), HYBRID_SUITE)).toEqual([bob.deviceId]);
+
+      const prepared = await alice.engine.prepareCommit(CONVERSATION, server.directory(), {
+        groupId: NEXT_GROUP, suite: HYBRID_SUITE, keyPackages: [{ deviceId: bob.deviceId, keyPackage: bob.packages.shift()! }],
+      });
+      expect(prepared).toMatchObject({ welcome: null, welcomeDeviceIds: [] });
+    });
   });
 
   test('a new device of a member is added by someone else, and receives the history of that account', async () => {

@@ -51,9 +51,9 @@ describe('messagesApi', () => {
 
   test('carries the MLS traffic: directory, claims, commits, messages and welcomes', async () => {
     await messagesApi.directory(5);
-    await messagesApi.claim(5, [20, 21]);
-    await messagesApi.commit(5, { deviceId: 10, epoch: 1, body: 'AQ==', welcome: null, welcomeDeviceIds: [] });
-    await messagesApi.post(5, { deviceId: 10, epoch: 2, body: 'Ag==' });
+    await messagesApi.claim(5, [20, 21], 16);
+    await messagesApi.commit(5, { deviceId: 10, epoch: 1, suite: 16, body: 'AQ==', welcome: null, welcomeDeviceIds: [] });
+    await messagesApi.post(5, { deviceId: 10, epoch: 2, suite: 16, body: 'Ag==' });
     await messagesApi.messages(5, 7);
     await messagesApi.welcomes(10);
     await messagesApi.dropWelcome(10, 3);
@@ -61,12 +61,12 @@ describe('messagesApi', () => {
     await messagesApi.dropWelcome(10, 6, true);
 
     expect(sent(0).path).toBe('/api/conversations/5/devices');
-    expect(sent(1)).toEqual({ path: '/api/conversations/5/key-packages', method: 'POST', body: { deviceIds: [20, 21] } });
+    expect(sent(1)).toEqual({ path: '/api/conversations/5/key-packages', method: 'POST', body: { deviceIds: [20, 21], suite: 16 } });
     expect(sent(2)).toEqual({ path: '/api/conversations/5/commits', method: 'POST',
-      body: { deviceId: 10, epoch: 1, body: 'AQ==', welcome: null, welcomeDeviceIds: [] } });
-    expect(sent(3)).toEqual({ path: '/api/conversations/5/messages', method: 'POST', body: { deviceId: 10, epoch: 2, body: 'Ag==' } });
+      body: { deviceId: 10, epoch: 1, suite: 16, body: 'AQ==', welcome: null, welcomeDeviceIds: [] } });
+    expect(sent(3)).toEqual({ path: '/api/conversations/5/messages', method: 'POST', body: { deviceId: 10, epoch: 2, suite: 16, body: 'Ag==' } });
     expect(sent(4).path).toBe('/api/conversations/5/messages?after=7&size=100');
-    expect(sent(5).path).toBe('/api/crypto/devices/10/welcomes');
+    expect(sent(5).path).toBe('/api/crypto/devices/10/welcomes?suites=1%2C16');
     expect(sent(6)).toEqual({ path: '/api/crypto/devices/10/welcomes/3?rejected=false', method: 'DELETE', body: undefined });
     expect(sent(7).path).toBe('/api/crypto/users/2/key-log?after=4');
     expect(sent(8).path).toBe('/api/crypto/devices/10/welcomes/6?rejected=true');

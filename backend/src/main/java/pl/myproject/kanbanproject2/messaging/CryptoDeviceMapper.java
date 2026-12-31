@@ -11,6 +11,7 @@ public class CryptoDeviceMapper implements Function<LiveCryptoDevice, CryptoDevi
     public CryptoDeviceDto apply(LiveCryptoDevice live) {
         CryptoDevice device = live.device();
         return new CryptoDeviceDto(device.getId(), live.sessionId(), device.getSignatureKey(), device.getLabel(),
-                device.getCreatedAt(), device.getLastSeenAt(), live.keyPackages(), device.getCredential());
+                device.getCreatedAt(), device.getLastSeenAt(), live.keyPackages(MlsSuite.X25519), device.getCredential(),
+                live.suites());
     }
 }

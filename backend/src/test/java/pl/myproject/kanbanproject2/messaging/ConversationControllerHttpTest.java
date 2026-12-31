@@ -48,7 +48,7 @@ class ConversationControllerHttpTest {
             new byte[]{1, 2},
             3, true, HistoryVisibility.DAYS_30, WhoCanAdd.ADMINS, 9, NOW, NOW, 2,
             new MembershipDto(MemberRole.ADMIN, MemberState.ACTIVE, 1, 8, 7, false, true, false),
-            List.of(new MemberDto(2, "Bartek", false, MemberRole.MEMBER, MemberState.REQUEST, NOW, 1, 6, 5)), null);
+            List.of(new MemberDto(2, "Bartek", false, MemberRole.MEMBER, MemberState.REQUEST, NOW, 1, 6, 5)), null, 1);
 
     @BeforeEach
     void setUp() {
@@ -203,11 +203,14 @@ class ConversationControllerHttpTest {
     @Test
     @DisplayName("a device's welcomes and a contact's key log are read under /crypto")
     void cryptoReads() throws Exception {
-        when(delivery.welcomes(caller, 10L)).thenReturn(List.of(new WelcomeDto(8L, 5L, 4, new byte[]{3})));
+        when(delivery.welcomes(caller, 10L, List.of(1))).thenReturn(List.of(new WelcomeDto(8L, 5L, 4, new byte[]{3})));
+        when(delivery.welcomes(caller, 10L, List.of(1, 16))).thenReturn(List.of(new WelcomeDto(9L, 6L, 4, new byte[]{4})));
         when(delivery.keyLog(caller, 2, 6L)).thenReturn(List.of(
                 new KeyLogEntryDto(7L, KeyChange.DEVICE_ADDED, new byte[]{1}, null, new byte[]{2}, NOW, 3L, null, null)));
 
         mvc.perform(get("/crypto/devices/10/welcomes")).andExpect(jsonPath("$[0].body").value("Aw=="));
+        mvc.perform(get("/crypto/devices/10/welcomes").param("suites", "1,16"))
+                .andExpect(jsonPath("$[0].body").value("BA=="));
         mvc.perform(delete("/crypto/devices/10/welcomes/8")).andExpect(status().isNoContent());
         mvc.perform(get("/crypto/users/2/key-log").param("after", "6"))
                 .andExpect(jsonPath("$[0].change").value("DEVICE_ADDED"))

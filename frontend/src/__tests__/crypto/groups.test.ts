@@ -3,6 +3,7 @@
  */
 import { toHex, utf8 } from '../../crypto/bytes';
 import { V1_BOB_STATE_HEX, V1_MESSAGE_FROM_ALICE_HEX, V1_MESSAGE_PLAINTEXT } from '../../testFixtures/mlsV1State';
+import { HYBRID_SUITE } from '../../crypto/constants';
 import { ciphersuite, createKeyPackages, type DeviceSecrets } from '../../crypto/keys';
 import {
   commitChanges,
@@ -13,6 +14,7 @@ import {
   foundGroup,
   groupEpoch,
   groupName,
+  groupSuite,
   joinFromWelcome,
   receive,
   roster,
@@ -27,8 +29,8 @@ async function device(userId: number): Promise<DeviceSecrets> {
   return { signKey, signatureKey: publicKey, credential: utf8(`u${userId}.${toHex(crypto.getRandomValues(new Uint8Array(16)))}`) };
 }
 
-async function keyPackageOf(secrets: DeviceSecrets) {
-  const [generated] = await createKeyPackages(secrets, 1, false);
+async function keyPackageOf(secrets: DeviceSecrets, suite?: number) {
+  const [generated] = await createKeyPackages(secrets, 1, false, suite);
   return {
     publicPackage: decodeKeyPackage(generated.upload.data),
     privatePackage: { ...generated.secret, signaturePrivateKey: secrets.signKey },
@@ -38,6 +40,27 @@ async function keyPackageOf(secrets: DeviceSecrets) {
 const anyone: CredentialCheck = () => true;
 
 describe('MLS groups', () => {
+  test('a hybrid group survives storage, and its members add, rename and talk', async () => {
+    const [alice, bob, carol] = [await device(1), await device(2), await device(3)];
+    const bobPackage = await keyPackageOf(bob, HYBRID_SUITE);
+    const carolPackage = await keyPackageOf(carol, HYBRID_SUITE);
+
+    const founded = await foundGroup(utf8('group-1'), alice, 'Launch', anyone, HYBRID_SUITE);
+    const added = await commitChanges(founded, { add: [bobPackage.publicPackage] }, anyone);
+    const joined = await joinFromWelcome(added.welcome!, bobPackage.publicPackage, bobPackage.privatePackage, anyone);
+    const bobState = await decodeState(encodeState(joined));
+    expect([groupSuite(added.state), groupSuite(bobState)]).toEqual([HYBRID_SUITE, HYBRID_SUITE]);
+
+    const byBob = await commitChanges(bobState, { add: [carolPackage.publicPackage], name: 'Relaunch' }, anyone);
+    const carolState = await joinFromWelcome(byBob.welcome!, carolPackage.publicPackage, carolPackage.privatePackage, anyone);
+    const atAlice = await receive(added.state, byBob.commit, anyone);
+    expect(groupName(atAlice.state)).toBe('Relaunch');
+
+    const sent = await encrypt(carolState, utf8('hello'), anyone);
+    const read = await receive(atAlice.state, sent.body, anyone);
+    expect(read.kind === 'application' && text(read.plaintext)).toBe('hello');
+  });
+
   test('a founder adds two devices, all three read each other, a rename travels in the group context, and a removed device reads nothing after', async () => {
     const alice = await device(1);
     const bob = await device(2);
