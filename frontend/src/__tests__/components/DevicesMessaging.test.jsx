@@ -35,6 +35,7 @@ jest.mock('../../services/cryptoApi', () => ({
     identityBackup: jest.fn(),
     setRecoveryKey: jest.fn(),
     evaluatePin: jest.fn(),
+    evaluateNewPin: jest.fn(),
     setPin: jest.fn(),
     unlockWithPin: jest.fn(),
     registerDevice: jest.fn(),
@@ -96,6 +97,7 @@ const FINGERPRINT = '0001 0203 0405 0607 0809 0a0b 0c0d 0e0f';
 const RECOVERY_KEY = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789ABCDEFGHJKLMNPQR';
 const QUESTION = { blinded: new Uint8Array(65), kemPublic: new Uint8Array(1184) };
 const ANSWER = { evaluated: new Uint8Array(60), encapsulation: new Uint8Array(1088) };
+const SALT = new Uint8Array(32);
 
 const session = (overrides = {}) => ({
   id: 12,
@@ -161,6 +163,7 @@ describe('Devices: encrypted messaging keys', () => {
     cryptoApi.createIdentity.mockResolvedValue(identity());
     cryptoApi.replaceIdentity.mockResolvedValue(identity());
     cryptoApi.evaluatePin.mockResolvedValue(ANSWER);
+    cryptoApi.evaluateNewPin.mockResolvedValue({ ...ANSWER, salt: SALT });
     cryptoApi.setPin.mockResolvedValue(pin());
     cryptoApi.unlockWithPin.mockResolvedValue({ publicKey: KEY, wrappedPrivate: btoa('pin-wrapped') });
     cryptoApi.identityBackup.mockResolvedValue({ publicKey: KEY, wrappedPrivate: btoa('wrapped') });
@@ -211,7 +214,8 @@ describe('Devices: encrypted messaging keys', () => {
       expect(mockVault.wrapForRecovery).not.toHaveBeenCalled();
       expect(mockVault.blindPin).toHaveBeenCalledWith(5, '135790');
       expect(mockVault.wrapForPin).toHaveBeenCalledWith(ANSWER);
-      expect(cryptoApi.setPin).toHaveBeenCalled();
+      expect(cryptoApi.evaluatePin).not.toHaveBeenCalled();
+      expect(cryptoApi.setPin).toHaveBeenCalledWith(expect.objectContaining({ verifier: expect.any(Uint8Array) }), SALT);
       expect(cryptoApi.registerDevice).toHaveBeenCalledWith(12, prepared);
       expect(mockVault.commitDevice).toHaveBeenCalledWith(3, 12);
       expect(cryptoApi.createIdentity.mock.invocationCallOrder[0]).toBeLessThan(cryptoApi.setPin.mock.invocationCallOrder[0]);
@@ -370,7 +374,8 @@ describe('Devices: encrypted messaging keys', () => {
 
       await waitFor(() => expect(toast.success).toHaveBeenCalledWith('devices.messaging.setup.done'));
       expect(mockVault.blindPin.mock.calls).toEqual([[5, '135790', 'v1'], [5, '135790']]);
-      expect(cryptoApi.evaluatePin.mock.calls).toEqual([[QUESTION, 'v1'], [QUESTION]]);
+      expect(cryptoApi.evaluatePin.mock.calls).toEqual([[QUESTION, 'v1']]);
+      expect(cryptoApi.evaluateNewPin.mock.calls).toEqual([[QUESTION]]);
       expect(mockVault.restoreWithPin.mock.invocationCallOrder[0])
         .toBeLessThan(mockVault.wrapForPin.mock.invocationCallOrder[0]);
       expect(cryptoApi.setPin).toHaveBeenCalledTimes(1);

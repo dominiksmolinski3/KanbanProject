@@ -221,7 +221,8 @@ class MessagingKeysDatabaseTest {
     private void setPin(Account account) throws Exception {
         byte[] wrapped = {1, 2, 3};
         byte[] verifier = MessageDigest.getInstance("SHA-256").digest(new byte[]{9});
-        pins.setPin(account.user(), new PinRequest(wrapped, verifier, account.identity().signPin(wrapped, verifier)));
+        pins.setPin(account.user(), new PinRequest(wrapped, verifier, account.identity().signPin(wrapped, verifier),
+                null, randomBytes(32)));
     }
 
     private int removalsLogged(Account account) {

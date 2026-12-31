@@ -24,7 +24,7 @@ import java.util.HexFormat;
 import java.util.Optional;
 
 /**
- * Answers a blinded PIN with a secret scalar. Version 2 gives every account a scalar of its own and encrypts the
+ * Answers a blinded PIN with a secret scalar. Version 2 gives every PIN a scalar of its own and encrypts the
  * answer to a one-time ML-KEM key, so neither another account nor a recording leads to the scalar behind a PIN.
  * Version 1 only unlocks PINs that were set with it.
  */
@@ -35,6 +35,7 @@ public class PinEvaluator {
     static final String V1 = "v1";
     static final int POINT_BYTES = 65;
     static final int KEM_PUBLIC_BYTES = 1184;
+    static final int SALT_BYTES = 32;
 
     static final byte[] ANSWER_LABEL = "KanbanProject PIN answer v2".getBytes(StandardCharsets.US_ASCII);
 
@@ -64,11 +65,11 @@ public class PinEvaluator {
         return sharedKey == null ? Optional.empty() : agree(sharedKey, blinded);
     }
 
-    public Optional<PinEvaluationDto> evaluate(Integer userId, byte[] blinded, byte[] kemPublic) {
+    public Optional<PinEvaluationDto> evaluate(Integer userId, byte[] salt, byte[] blinded, byte[] kemPublic) {
         if (secret == null || kemPublic == null || kemPublic.length != KEM_PUBLIC_BYTES) {
             return Optional.empty();
         }
-        return agree(accountKey(userId), blinded).flatMap(answer -> encrypt(answer, blinded, kemPublic));
+        return agree(pinKey(userId, salt), blinded).flatMap(answer -> encrypt(answer, blinded, kemPublic));
     }
 
     private static Optional<byte[]> agree(PrivateKey key, byte[] blinded) {
@@ -97,17 +98,18 @@ public class PinEvaluator {
             cipher.init(Cipher.ENCRYPT_MODE, encapsulated.key());
             cipher.updateAAD(concat(ANSWER_LABEL, blinded));
             return Optional.of(new PinEvaluationDto(concat(cipher.getIV(), cipher.doFinal(answer)),
-                    encapsulated.encapsulation()));
+                    encapsulated.encapsulation(), null));
         } catch (GeneralSecurityException | IllegalArgumentException e) {
             return Optional.empty();
         }
     }
 
-    private PrivateKey accountKey(Integer userId) {
+    private PrivateKey pinKey(Integer userId, byte[] salt) {
         try {
             Mac mac = Mac.getInstance("HmacSHA512");
             mac.init(new SecretKeySpec(secret, "HmacSHA512"));
-            return privateKey(mac.doFinal((KEY_LABEL + userId).getBytes(StandardCharsets.US_ASCII)));
+            mac.update((KEY_LABEL + userId + " salt ").getBytes(StandardCharsets.US_ASCII));
+            return privateKey(mac.doFinal(salt));
         } catch (GeneralSecurityException e) {
             throw new IllegalStateException("HMAC-SHA512 is not available", e);
         }

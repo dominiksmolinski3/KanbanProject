@@ -17,8 +17,9 @@ const GENERATOR = p256.Point.BASE.toBytes(false);
 // The same derivations as PinEvaluator on the server.
 const scalar = (hashed: Uint8Array): bigint => (BigInt(`0x${toHex(hashed)}`) % (Fn.ORDER - 1n)) + 1n;
 const v1Scalar = (secret: string) => scalar(sha256(utf8(`KanbanProject PIN key v1${secret}`)));
-const accountScalar = (secret: string, userId: number) =>
-  scalar(hmac(sha512, utf8(secret), utf8(`KanbanProject PIN key v2 user ${userId}`)));
+const SALT = 'a salt of exactly 32 test bytes.';
+const pinScalar = (secret: string, userId: number, salt = SALT) =>
+  scalar(hmac(sha512, utf8(secret), utf8(`KanbanProject PIN key v2 user ${userId} salt ${salt}`)));
 
 // What the server answers: the x coordinate of k times the blinded point, as ECDH gives it.
 const agree = (k: bigint, blinded: Uint8Array): Uint8Array =>
@@ -35,26 +36,26 @@ const encrypt = async ({ blinded, kemPublic }: PinQuestion, evaluated: Uint8Arra
 };
 
 const evaluate = (secret: string, userId: number, { question }: AskedPin): Promise<PinAnswer> =>
-  encrypt(question, agree(accountScalar(secret, userId), question.blinded));
+  encrypt(question, agree(pinScalar(secret, userId), question.blinded));
 
 const proofOf = async (userId: number, pin: string, secret: string) => {
   const asked = askPin(userId, pin);
   return toHex((await answeredPinKeys(asked, await evaluate(secret, userId, asked))).proof);
 };
 
-// The answer PinEvaluator (Java) gave user 7 for the generator, with the secret "test-pin-secret".
+// The answer PinEvaluator (Java) gave user 7 for the generator, with the secret "test-pin-secret" and SALT.
 const SERVER_ANSWER = {
   kemSeed: new Uint8Array(64).fill(7),
-  evaluated: 'd5vd36t8ZqxiEpLYO4cGCiCsdM5U1SlvDAYgo1kP3g+K0gCD9TyU1PVxtnHK3VbvdaRnop2kdWy+dEPx',
-  encapsulation: '/xAoKL+VDz9hWWNvCJ/SjSExGlGLiddMi021z0pv171/wl/DPozg/UgjgC7u5xm5bBSKPTUDJmd/xi3Ou8VYcM9EgEDdSfJ+w72S3ub+4rXGphMW08bAxvZZCflf3Ck7KRK9fCJ/vMzXe4vlUvAQ+mHS7mspH0kMOwdbbB1kQMtkPgnyhLQ8icRh8bElR8+N5sCctvwz7JRi+jUhMQiHz/aOunSn4aI2QQsbbxYpdPURHMhc8wx0hmsUYMCceCSRd7Bf2Nf2kZb/2KOdiyr7t/oynUVcFCTLMHlQmyuwcapv6ijfMkCKty5FFu7e0ie1Jg9MhgTHnUToQ9C4trotQynKpzKLfCqc+FfHyelMCqPmAoOaN+z/yeG8MeeWFCzck6XSy6AGdiIA6X2PlVGqRZILGm57GktQ5O2HBrqcH8Qr1DL/yzeDiKAxC7vgvQVxxZUunV63CO3Yo9tOYV4QgLhaV70TkbSHG4KBlPVHYIiFnQvi2U0sQnLDvh28deGnm9kbnxA663MUYY7Bw7fZPmg8W7b1ocz6sPdoSWYEul2djqjx4UBiJr41kKfRwrzjoT/+l4xelOa0k5/x+1h+dnbuSakmm+1KM3H8hC0ypllWE//1sL2++e9f1rw58DieXfYexuWfL10CKAX0pi5cRRmW4xRENZbT0rJrRGI685ca8iEW9TWFCOWHcFrZd2D9sexjdvLGI+/wL8Q+9eq/Z0elu92WhDpYLcSkCh4sh1tA0E4tsXqVQMoC1UE/nN7kxarok374KX7mVw/qNlDFKcTp95ewii+6nudYe4h5r1nAjbJU8/+eDNcKY1RLlYuiApfftlsJGixwMDNm46dgd3m8XoL/9zBDcHjhRYBEMlma2xogs0n9co2vd1/k1rXMvGUDbwJXCDGuS8W6zdeWprt2eDdvwCDZlFEU15rzam6u1DFnC11ckrwPwopYk23EpatNlZyj+CD9tvBCw+MSv/Q2JI25BjLkEbc2PLJW+++6PbDQumPsvJFRo1iCzCmot5F8Ab2zxmiR5j6NC41m+BeZWhdVPgEc2DwXAf6pajZSHAdJPqV2xJkgYqI2YOL1Jj2u8GIwf0YtbWmrHGLwhCsRapYipYebOh8LpsY0/xojmSkd+5URtuMCuVd+qIE1+BDKhnVedUEGiJFogTowc+/JeijXag9FDlG4n4QOlxGvoliRyqLQCm/wrlqdwFxxih6T+HDbX2wgb7da9h9fwVnZafPprbRrt0ISlz9jIU5aRzSYj6ENH3vIiJnrgCP3hi4bt+WDRNu2luE7dxIMZ2HyD4fn2vv/acSezDi5Yh9fm5USQtO6LdMqOR5OkwMSkgH7Owys9RQqZI3Ih2HHthYJ+aQtf3rWWH9DUQFZflBuyoxcFIvVPHqpWy+LEfw+yr5NA6WjVzUhLdP3jTtsO/o3SGR8bxT76nLiYKZj39I=',
+  evaluated: 'KTQDBlUkLtCs8nu2sYIgIYWBEkfXcTn/uiCeKcL/D6w4Y4xpzJdcAWiOLfT8lqvOTnLreHa44m+LYbyn',
+  encapsulation: 'UsQiej7QFE8Kds11TLFTc8xNd0frDYhIZS1RhWCOfe5xAYzKkwuaN6Pf3utwwWUdQzHPoIqi3cdSJ9OiMiNQNVomrqQLKaa/dHVRjks+A+NgxajFeOJJas3XB28E2kVvbonaXT3NW0bs54GFVOayXN5uZEnajDn6Aqj8F6KtBFMQchGsQ8KGUtM05ZAxy8lGPrYgOhit8NRsePg4AuxAIDeywW3F2EXViRfHJ9n5sAPzdEuYmQtXoIhnZDz0hkODtuDwT1WESagL9V6/Cxna6LkR9ms/A3tqXtyiVO+uN5X6soQjPcURhZLd2mEV+UlM4jaFvDaf+bx62R834ApUr78fSnXA+fUYm6vuAiGieXJIJPmarY+d+nwEx7J0NcibIdkIhqT8XhxpWYm0g05qRuAgDrVqJnJTiPUkuLuyp6aFCj6uBTglY3YV+9q79Eky2AAL5ABS/x9el2GJirmMMaY1eHUbteZfoqqk4SlMPnsQgaKzBfhEMkBm4m/KWX6WgT/c9aPUgClofHKyQ748kc6nvdXY1OEex7FYPNJVRKf/5NU9qFNlbz/HD0gIAiaozCWMlI9qiTJWFqQilQfrSwgK/WGuVD3Uu+IIlvQkIKh8pqASCcigOxCgYh3AQ29goJF7VqinNUSWgZjFMyziDOsu7+q88gN9dW5HR4/gFCpfgH7S5smzwyMY8Rv8VjEMJcXXJ+UzrNuE8n1XBo9xgm2o3fF3BfFaR9p/oyY19GTK3L5wJYY5YmVovycmQDu8OMsjiOiFQHBgTbklA1ZQsvJZFFsuEgW+FKTGIknBUvszf4nQD8aAXrzvTYhsxfG7R3xW+HFa5BT/c8NSJnqb2uCiFXMw4XnV100gKCDG3wCPAtxK1g4HP9WUT+rjeZeyLUdtURjvKPUTqMCGj6KjYBZmst2KPasXPfRlDjMthiCnCPuU9uBLA2gFO5cQArx76gxtmahE9YdxOcbsUIhddl1HIMH9xXzbmvLNdMYJPbz2hyKep9HiTnnw94VrYCp/CO0ps/lY0ceowtN9VAw8X04ytmeRneumzDTkjFytY8ElehqO9AjT79CBVG7Kt2A9HXy1x09RM/8aFoW19pE5P6yzf3Y3F9SwvLVTxOGydHSA87CEHFayZzn2ztbcgDHHqDQ3zr4Ue0Cy2NewbGqgX/OysT1IQFgDmZdPxd5gygP1IzPVcTIoQ0SSQWb8TyEPv4ad2V3Z/rCR5KSolXF6i0Xfy7PqVNaRxbLhJsEq7axHr0TO5+CAoXpsvq99mMs1xraGrTS3G2cqJFUvqlqUc6VlEJVR/fR3ucUqClkbB+Z6v8BRkceB4vzAjWfeFEDN7jhMVAwMBZ2uwzSA6ldY3ak+RwaDP9Rzpp+9pfFC+VREvMVc6xEIiEYY2lg5ttypMifJaGdOX8r2bowiV08nkjjOhDy9n2m8tPZcpQcTrts=',
 };
 
 describe('the PIN exchange', () => {
   test('matches the server vectors in PinEvaluatorTest', () => {
     expect(toHex(agree(v1Scalar('test-pin-secret'), GENERATOR)))
       .toBe('9dc2918299876cd3b23bf5dab8d64878b286c1a79edbc9c0ccbe517643d67eb8');
-    expect(toHex(agree(accountScalar('test-pin-secret', 7), GENERATOR)))
-      .toBe('041d4b0520c13e6a5e206f3e40ec93c3823dbf2e5d1e35f5ac22cf74da8f2c45');
+    expect(toHex(agree(pinScalar('test-pin-secret', 7), GENERATOR)))
+      .toBe('2c5196bbdb981981dc2e07ceff1b137a261ad1a14ea78815a7468cf512d8fa97');
   });
 
   test('opens an answer the server made', async () => {
@@ -67,7 +68,7 @@ describe('the PIN exchange', () => {
       evaluated: fromBase64(SERVER_ANSWER.evaluated), encapsulation: fromBase64(SERVER_ANSWER.encapsulation),
     });
 
-    expect(toHex(proof)).toBe(toHex(hkdf(sha256, agree(accountScalar('test-pin-secret', 7), GENERATOR),
+    expect(toHex(proof)).toBe(toHex(hkdf(sha256, agree(pinScalar('test-pin-secret', 7), GENERATOR),
       utf8('KanbanProject PIN v2'), utf8('pin proof'), 32)));
   });
 
@@ -97,7 +98,7 @@ describe('the PIN exchange', () => {
 
   test('takes no unencrypted answer to a v2 question', async () => {
     const asked = askPin(7, '123456');
-    const evaluated = agree(accountScalar('s', 7), asked.question.blinded);
+    const evaluated = agree(pinScalar('s', 7), asked.question.blinded);
 
     await expect(answeredPinKeys(asked, { evaluated, encapsulation: null })).rejects.toThrow('not encrypted');
   });

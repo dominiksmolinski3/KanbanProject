@@ -4,6 +4,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import javax.crypto.AEADBadTagException;
+import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.HexFormat;
 
@@ -14,6 +15,8 @@ class PinEvaluatorTest {
 
     private static final MlKemTestKeys BROWSER = MlKemTestKeys.generate();
 
+    private static final byte[] SALT = "a salt of exactly 32 test bytes.".getBytes(StandardCharsets.US_ASCII);
+
     private static final byte[] GENERATOR = HexFormat.of().parseHex(
             "046b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c2"
                     + "964fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5");
@@ -22,8 +25,9 @@ class PinEvaluatorTest {
         return new PinEvaluator(new MessagingProperties(true, secret));
     }
 
-    private static byte[] answer(String secret, int userId) throws Exception {
-        PinEvaluationDto answer = withSecret(secret).evaluate(userId, GENERATOR, BROWSER.publicKey()).orElseThrow();
+    private static byte[] answer(String secret, int userId, byte[] salt) throws Exception {
+        PinEvaluationDto answer = withSecret(secret).evaluate(userId, salt, GENERATOR, BROWSER.publicKey())
+                .orElseThrow();
         return BROWSER.open(answer, GENERATOR);
     }
 
@@ -36,34 +40,35 @@ class PinEvaluatorTest {
     }
 
     @Test
-    @DisplayName("version 2 answers with the account's own scalar (same vector as pin.test.ts)")
+    @DisplayName("version 2 answers with the PIN's own scalar (same vector as pin.test.ts)")
     void matchesTheClientVector() throws Exception {
-        assertThat(HexFormat.of().formatHex(answer("test-pin-secret", 7)))
-                .isEqualTo("041d4b0520c13e6a5e206f3e40ec93c3823dbf2e5d1e35f5ac22cf74da8f2c45");
+        assertThat(HexFormat.of().formatHex(answer("test-pin-secret", 7, SALT)))
+                .isEqualTo("2c5196bbdb981981dc2e07ceff1b137a261ad1a14ea78815a7468cf512d8fa97");
     }
 
     @Test
-    @DisplayName("another account or another secret gives another answer")
-    void dependsOnTheAccountAndTheSecret() throws Exception {
-        byte[] reference = answer("test-pin-secret", 7);
+    @DisplayName("another account, another secret or another salt gives another answer")
+    void dependsOnTheAccountTheSecretAndTheSalt() throws Exception {
+        byte[] reference = answer("test-pin-secret", 7, SALT);
 
-        assertThat(answer("test-pin-secret", 7)).isEqualTo(reference);
-        assertThat(answer("test-pin-secret", 8)).isNotEqualTo(reference);
-        assertThat(answer("other", 7)).isNotEqualTo(reference);
+        assertThat(answer("test-pin-secret", 7, SALT)).isEqualTo(reference);
+        assertThat(answer("test-pin-secret", 8, SALT)).isNotEqualTo(reference);
+        assertThat(answer("other", 7, SALT)).isNotEqualTo(reference);
+        assertThat(answer("test-pin-secret", 7, new byte[32])).isNotEqualTo(reference);
     }
 
     @Test
     @DisplayName("only the browser that asked can open the answer, and only for the point it sent")
     void theAnswerIsEncrypted() throws Exception {
         PinEvaluationDto answer = withSecret("test-pin-secret")
-                .evaluate(7, GENERATOR, BROWSER.publicKey()).orElseThrow();
+                .evaluate(7, SALT, GENERATOR, BROWSER.publicKey()).orElseThrow();
         byte[] otherPoint = GENERATOR.clone();
         otherPoint[64] ^= 1;
 
         assertThat(BROWSER.open(answer, GENERATOR)).hasSize(32);
         assertThat(answer.evaluated()).hasSize(60);
         assertThat(Arrays.copyOf(answer.evaluated(), 12)).isNotEqualTo(Arrays.copyOf(
-                withSecret("test-pin-secret").evaluate(7, GENERATOR, BROWSER.publicKey()).orElseThrow().evaluated(), 12));
+                withSecret("test-pin-secret").evaluate(7, SALT, GENERATOR, BROWSER.publicKey()).orElseThrow().evaluated(), 12));
         assertThatThrownBy(() -> BROWSER.open(answer, otherPoint)).isInstanceOf(AEADBadTagException.class);
         assertThatThrownBy(() -> MlKemTestKeys.generate().open(answer, GENERATOR))
                 .isInstanceOf(AEADBadTagException.class);
@@ -80,7 +85,7 @@ class PinEvaluatorTest {
 
         for (byte[] notAPoint : new byte[][]{offCurve, compressed, new byte[33], null}) {
             assertThat(evaluator.evaluateV1(notAPoint)).isEmpty();
-            assertThat(evaluator.evaluate(7, notAPoint, BROWSER.publicKey())).isEmpty();
+            assertThat(evaluator.evaluate(7, SALT, notAPoint, BROWSER.publicKey())).isEmpty();
         }
     }
 
@@ -92,7 +97,7 @@ class PinEvaluatorTest {
         Arrays.fill(coefficientsOutOfRange, (byte) 0xff);
 
         for (byte[] key : new byte[][]{null, new byte[1183], coefficientsOutOfRange}) {
-            assertThat(evaluator.evaluate(7, GENERATOR, key)).isEmpty();
+            assertThat(evaluator.evaluate(7, SALT, GENERATOR, key)).isEmpty();
         }
     }
 
@@ -103,7 +108,7 @@ class PinEvaluatorTest {
 
         assertThat(evaluator.isConfigured()).isFalse();
         assertThat(evaluator.evaluateV1(GENERATOR)).isEmpty();
-        assertThat(evaluator.evaluate(7, GENERATOR, BROWSER.publicKey())).isEmpty();
+        assertThat(evaluator.evaluate(7, SALT, GENERATOR, BROWSER.publicKey())).isEmpty();
         assertThat(withSecret("x").isConfigured()).isTrue();
     }
 }

@@ -19,8 +19,8 @@ export async function registerThisBrowser(userId: number, sessionId: number): Pr
 
 export async function savePin(userId: number, pin: string): Promise<void> {
   const vault = deviceVault();
-  const answer = await cryptoApi.evaluatePin(await vault.blindPin(userId, pin));
-  await cryptoApi.setPin(await vault.wrapForPin(answer));
+  const { salt, ...answer } = await cryptoApi.evaluateNewPin(await vault.blindPin(userId, pin));
+  await cryptoApi.setPin(await vault.wrapForPin(answer), salt);
 }
 
 export interface SetUp {

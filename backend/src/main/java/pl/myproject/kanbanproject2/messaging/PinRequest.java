@@ -10,17 +10,10 @@ public record PinRequest(
         byte[] signature,
         @Size(min = IdentitySignatures.ML_DSA_SIGNATURE_BYTES, max = IdentitySignatures.ML_DSA_SIGNATURE_BYTES)
         byte[] signatureMlDsa,
-        @Size(max = 16) String version) {
+        @Size(max = 16) String version,
+        @Size(min = PinEvaluator.SALT_BYTES, max = PinEvaluator.SALT_BYTES) byte[] salt) {
 
-    public PinRequest(byte[] wrappedPrivate, byte[] verifier, byte[] signature) {
-        this(wrappedPrivate, verifier, signature, null, PinEvaluator.VERSION);
-    }
-
-    public PinRequest(byte[] wrappedPrivate, byte[] verifier, byte[] signature, byte[] signatureMlDsa) {
-        this(wrappedPrivate, verifier, signature, signatureMlDsa, PinEvaluator.VERSION);
-    }
-
-    public PinRequest(byte[] wrappedPrivate, byte[] verifier, byte[] signature, String version) {
-        this(wrappedPrivate, verifier, signature, null, version);
+    public PinRequest(byte[] wrappedPrivate, byte[] verifier, byte[] signature, byte[] signatureMlDsa, byte[] salt) {
+        this(wrappedPrivate, verifier, signature, signatureMlDsa, PinEvaluator.VERSION, salt);
     }
 }

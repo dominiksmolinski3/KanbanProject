@@ -30,6 +30,8 @@ class PinServiceTest {
             "046b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c2"
                     + "964fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5");
 
+    private static final byte[] SALT = new byte[32];
+
     private IdentityKeyRepository identities;
     private IdentityPinRepository pins;
     private PinService service;
@@ -59,7 +61,7 @@ class PinServiceTest {
     }
 
     private IdentityPin storedPin(byte[] proof, int failures) throws Exception {
-        var pin = new IdentityPin(caller, new byte[]{5, 5}, sha256(proof), NOW);
+        var pin = new IdentityPin(caller, new byte[]{5, 5}, sha256(proof), SALT, NOW);
         ReflectionTestUtils.setField(pin, "failedAttempts", failures);
         return pin;
     }
@@ -72,19 +74,69 @@ class PinServiceTest {
                     .extracting("identifier").isEqualTo(ExceptionIdentifier.MESSAGING_UNAVAILABLE);
             assertThatThrownBy(() -> off.unlock(caller, new PinUnlockRequest(new byte[32])))
                     .extracting("identifier").isEqualTo(ExceptionIdentifier.MESSAGING_UNAVAILABLE);
-            assertThatThrownBy(() -> off.setPin(caller, new PinRequest(new byte[1], new byte[32], new byte[64])))
+            assertThatThrownBy(() -> off.setPin(caller, new PinRequest(new byte[1], new byte[32], new byte[64], null, SALT)))
                     .extracting("identifier").isEqualTo(ExceptionIdentifier.MESSAGING_UNAVAILABLE);
         }
         assertThat(serviceWith(true, "").status(caller).available()).isFalse();
     }
 
     @Test
-    @DisplayName("evaluating while no PIN is set costs nothing")
-    void evaluatingBeforeAPinIsFree() {
+    @DisplayName("an answer for a new PIN is free, and comes with a salt of its own")
+    void answersForANewPinAreFree() throws Exception {
+        when(pins.findById(7)).thenReturn(Optional.empty());
+        MlKemTestKeys browser = MlKemTestKeys.generate();
+
+        PinEvaluationDto first = service.evaluate(caller, browser.ask(POINT, true));
+        PinEvaluationDto second = service.evaluate(caller, browser.ask(POINT, true));
+
+        assertThat(first.salt()).hasSize(32).isNotEqualTo(second.salt());
+        assertThat(browser.open(first, POINT)).isNotEqualTo(browser.open(second, POINT));
+        verify(pins, never()).spendAttempt(any(), any(Integer.class));
+    }
+
+    @Test
+    @DisplayName("without a PIN there is nothing to check, so answers cannot be collected for later")
+    void noPinToCheck() {
         when(pins.findById(7)).thenReturn(Optional.empty());
 
-        assertThat(service.evaluate(caller, MlKemTestKeys.question(POINT)).evaluated()).hasSize(60);
-        verify(pins, never()).spendAttempt(any(), any(Integer.class));
+        assertThatThrownBy(() -> service.evaluate(caller, MlKemTestKeys.question(POINT)))
+                .extracting("identifier").isEqualTo(ExceptionIdentifier.PIN_NOT_SET);
+    }
+
+    @Test
+    @DisplayName("a set PIN is checked with its own salt, which no free answer uses")
+    void freeAnswersDoNotFitTheSetPin() throws Exception {
+        MlKemTestKeys browser = MlKemTestKeys.generate();
+        when(pins.findById(7)).thenReturn(Optional.empty());
+        PinEvaluationDto collected = service.evaluate(caller, browser.ask(POINT, true));
+        PinEvaluationDto chosen = service.evaluate(caller, browser.ask(POINT, true));
+        byte[] wrapped = {1};
+        byte[] verifier = sha256(new byte[]{9});
+        IdentityPin pin = storedPin(new byte[]{8}, 10);
+        when(pins.findById(7)).thenReturn(Optional.of(pin));
+        when(pins.spendAttempt(7, 10)).thenReturn(1);
+
+        service.setPin(caller, new PinRequest(wrapped, verifier, identityKeys.signPin(wrapped, verifier), null,
+                chosen.salt()));
+        byte[] checked = browser.open(service.evaluate(caller, browser.ask(POINT, false)), POINT);
+
+        assertThat(checked).isEqualTo(browser.open(chosen, POINT)).isNotEqualTo(browser.open(collected, POINT));
+        assertThat(browser.open(service.evaluate(caller, browser.ask(POINT, true)), POINT)).isNotEqualTo(checked);
+        verify(pins).spendAttempt(7, 10);
+    }
+
+    @Test
+    @DisplayName("a locked PIN can still be replaced by a browser that holds the identity key")
+    void aLockedPinCanBeReplaced() throws Exception {
+        IdentityPin pin = storedPin(new byte[32], 10);
+        when(pins.findById(7)).thenReturn(Optional.of(pin));
+        byte[] wrapped = {1};
+        byte[] verifier = sha256(new byte[]{9});
+
+        byte[] salt = service.evaluate(caller, MlKemTestKeys.generate().ask(POINT, true)).salt();
+        service.setPin(caller, new PinRequest(wrapped, verifier, identityKeys.signPin(wrapped, verifier), null, salt));
+
+        assertThat(service.status(caller).attemptsLeft()).isEqualTo(10);
     }
 
     @Test
@@ -99,13 +151,12 @@ class PinServiceTest {
     }
 
     @Test
-    @DisplayName("a blinded value that is not a point is refused after the attempt is charged")
+    @DisplayName("a blinded value that is not a point is refused")
     void notAPoint() {
-        when(pins.findById(7)).thenReturn(Optional.empty());
         byte[] offCurve = POINT.clone();
         offCurve[64] ^= 1;
 
-        assertThatThrownBy(() -> service.evaluate(caller, MlKemTestKeys.question(offCurve)))
+        assertThatThrownBy(() -> service.evaluate(caller, MlKemTestKeys.generate().ask(offCurve, true)))
                 .extracting("identifier").isEqualTo(ExceptionIdentifier.INVALID_CRYPTO_KEY);
     }
 
@@ -118,12 +169,12 @@ class PinServiceTest {
         when(pins.findById(7)).thenReturn(Optional.of(existing));
 
         assertThatThrownBy(() -> service.setPin(caller,
-                new PinRequest(wrapped, verifier, Ed25519TestKeys.generate().signPin(wrapped, verifier))))
+                new PinRequest(wrapped, verifier, Ed25519TestKeys.generate().signPin(wrapped, verifier), null, SALT)))
                 .extracting("identifier").isEqualTo(ExceptionIdentifier.INVALID_CRYPTO_KEY);
         verify(pins, never()).save(any());
 
         PinStatusDto status = service.setPin(caller, new PinRequest(wrapped, verifier,
-                identityKeys.signPin(wrapped, verifier)));
+                identityKeys.signPin(wrapped, verifier), null, SALT));
 
         assertThat(status).isEqualTo(new PinStatusDto(true, true, 10));
         assertThat(existing.getFailedAttempts()).isZero();
@@ -144,9 +195,9 @@ class PinServiceTest {
         byte[] verifier = sha256(new byte[]{9});
         byte[] signature = identityKeys.signPin(wrapped, verifier);
 
-        assertThatThrownBy(() -> service.setPin(caller, new PinRequest(wrapped, verifier, signature)))
+        assertThatThrownBy(() -> service.setPin(caller, new PinRequest(wrapped, verifier, signature, null, SALT)))
                 .extracting("identifier").isEqualTo(ExceptionIdentifier.INVALID_CRYPTO_KEY);
-        service.setPin(caller, new PinRequest(wrapped, verifier, signature, mlDsa.signPin(wrapped, verifier)));
+        service.setPin(caller, new PinRequest(wrapped, verifier, signature, mlDsa.signPin(wrapped, verifier), SALT));
         verify(pins).save(any(IdentityPin.class));
     }
 
@@ -157,11 +208,11 @@ class PinServiceTest {
         byte[] verifier = sha256(new byte[]{9});
         when(pins.findById(7)).thenReturn(Optional.empty());
 
-        service.setPin(caller, new PinRequest(wrapped, verifier, identityKeys.signPin(wrapped, verifier)));
+        service.setPin(caller, new PinRequest(wrapped, verifier, identityKeys.signPin(wrapped, verifier), null, SALT));
         verify(pins).save(any(IdentityPin.class));
 
         when(identities.findById(7)).thenReturn(Optional.empty());
-        assertThatThrownBy(() -> service.setPin(caller, new PinRequest(wrapped, verifier, new byte[64])))
+        assertThatThrownBy(() -> service.setPin(caller, new PinRequest(wrapped, verifier, new byte[64], null, SALT)))
                 .extracting("identifier").isEqualTo(ExceptionIdentifier.IDENTITY_KEY_NOT_FOUND);
     }
 
@@ -219,9 +270,12 @@ class PinServiceTest {
         for (Optional<IdentityPin> pin : List.of(Optional.<IdentityPin>empty(), Optional.of(storedPin(verifier, 0)))) {
             when(pins.findById(7)).thenReturn(pin);
             for (String version : new String[]{"v1", null, "v3"}) {
-                assertThatThrownBy(() -> service.evaluate(caller, new PinEvaluationRequest(POINT, version, null)))
-                        .extracting("identifier").isEqualTo(ExceptionIdentifier.PIN_VERSION_MISMATCH);
-                assertThatThrownBy(() -> service.setPin(caller, new PinRequest(wrapped, verifier, signature, version)))
+                for (Boolean newPin : new Boolean[]{null, true}) {
+                    assertThatThrownBy(() -> service.evaluate(caller,
+                            new PinEvaluationRequest(POINT, version, null, newPin)))
+                            .extracting("identifier").isEqualTo(ExceptionIdentifier.PIN_VERSION_MISMATCH);
+                }
+                assertThatThrownBy(() -> service.setPin(caller, new PinRequest(wrapped, verifier, signature, null, version, SALT)))
                         .extracting("identifier").isEqualTo(ExceptionIdentifier.PIN_VERSION_MISMATCH);
             }
         }
@@ -239,39 +293,39 @@ class PinServiceTest {
         when(pins.spendAttempt(7, 10)).thenReturn(1);
 
         assertThat(service.status(caller)).isEqualTo(new PinStatusDto(true, true, 8, "v1", true));
-        PinEvaluationDto answer = service.evaluate(caller, new PinEvaluationRequest(POINT, "v1", null));
+        PinEvaluationDto answer = service.evaluate(caller, new PinEvaluationRequest(POINT, "v1", null, null));
         assertThat(answer.evaluated()).hasSize(32);
         assertThat(answer.encapsulation()).isNull();
         assertThat(service.unlock(caller, new PinUnlockRequest(proof)).wrappedPrivate()).containsExactly(5, 5);
 
         byte[] wrapped = {1};
         byte[] verifier = sha256(new byte[]{9});
-        service.setPin(caller, new PinRequest(wrapped, verifier, identityKeys.signPin(wrapped, verifier)));
+        service.setPin(caller, new PinRequest(wrapped, verifier, identityKeys.signPin(wrapped, verifier), null, SALT));
 
         assertThat(service.status(caller)).isEqualTo(new PinStatusDto(true, true, 10, "v2", false));
-        assertThatThrownBy(() -> service.evaluate(caller, new PinEvaluationRequest(POINT, "v1", null)))
+        assertThatThrownBy(() -> service.evaluate(caller, new PinEvaluationRequest(POINT, "v1", null, null)))
                 .extracting("identifier").isEqualTo(ExceptionIdentifier.PIN_VERSION_MISMATCH);
     }
 
     @Test
-    @DisplayName("v2 evaluations of an account still on v1 are charged too, so nobody collects proofs before the move")
-    void bothVersionsShareTheAttempts() throws Exception {
-        IdentityPin pin = storedPin(new byte[32], 9);
+    @DisplayName("a v1 PIN cannot be checked with v2, so nobody collects v2 proofs before the move")
+    void aV1PinIsNotCheckedWithV2() throws Exception {
+        IdentityPin pin = storedPin(new byte[32], 0);
         ReflectionTestUtils.setField(pin, "evaluatorVersion", "v1");
         when(pins.findById(7)).thenReturn(Optional.of(pin));
-        when(pins.spendAttempt(7, 10)).thenReturn(1, 0);
 
-        assertThat(service.evaluate(caller, MlKemTestKeys.question(POINT)).evaluated()).hasSize(60);
-        assertThatThrownBy(() -> service.evaluate(caller, new PinEvaluationRequest(POINT, "v1", null)))
-                .extracting("identifier").isEqualTo(ExceptionIdentifier.PIN_LOCKED);
+        assertThatThrownBy(() -> service.evaluate(caller, MlKemTestKeys.question(POINT)))
+                .extracting("identifier").isEqualTo(ExceptionIdentifier.PIN_NOT_SET);
+        verify(pins, never()).spendAttempt(any(), any(Integer.class));
     }
 
     @Test
-    @DisplayName("a v2 question without a key for the answer is refused")
-    void noKeyForTheAnswer() {
-        when(pins.findById(7)).thenReturn(Optional.empty());
-
-        assertThatThrownBy(() -> service.evaluate(caller, new PinEvaluationRequest(POINT, "v2", null)))
+    @DisplayName("a v2 question without a key for the answer is refused, and so is a new PIN without a salt")
+    void incompleteRequests() {
+        assertThatThrownBy(() -> service.evaluate(caller, new PinEvaluationRequest(POINT, "v2", null, true)))
+                .extracting("identifier").isEqualTo(ExceptionIdentifier.INVALID_CRYPTO_KEY);
+        assertThatThrownBy(() -> service.setPin(caller,
+                new PinRequest(new byte[1], new byte[32], new byte[64], null, null)))
                 .extracting("identifier").isEqualTo(ExceptionIdentifier.INVALID_CRYPTO_KEY);
     }
 

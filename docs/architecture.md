@@ -1526,12 +1526,13 @@ board channels and the dock, which replace the old board chat.
   for AES-256-GCM. Updated clients also accept previously issued 48-symbol keys (240 bits).
   Older clients need a refresh to enter a new key.
 - **The PIN is protected by an attempt limit, not by hardware.** The browser hashes the PIN onto
-  P-256 and blinds it; `PinEvaluator` answers with an ECDH under a per-account secret derived from
+  P-256 and blinds it; `PinEvaluator` answers with an ECDH under a per-PIN secret derived from
   `MESSAGING_PIN_KEY` (a Key Vault secret, never in the database), encrypted to a one-time ML-KEM key
   from the browser; the browser unblinds, derives the wrapping key and a proof, and the server
-  releases the PIN-wrapped key only for the right proof. Every evaluation of a set PIN is charged; ten without a correct unlock lock it
-  (`identity_pins.failed_attempts`, an atomic update). A leaked database or backup cannot be
-  brute-forced; whoever runs the server can. That is weaker than the HSM vaults Messenger and
+  releases the PIN-wrapped key only for the right proof. Every check of a set PIN is charged; ten
+  without a correct unlock lock it (`identity_pins.failed_attempts`, an atomic update). A new PIN gets
+  a random salt from the server, so answers asked for beforehand fit no PIN. A leaked database or
+  backup cannot be brute-forced; whoever runs the server can. That is weaker than the HSM vaults Messenger and
   WhatsApp use, and the setup screen says so. Replacing `MESSAGING_PIN_KEY` invalidates every PIN.
 - **A device belongs to a browser, not to a sign-in.** Signing out, session expiry and a password
   change keep it. `refresh_tokens.chain_id` (set at sign-in, copied by every rotation) records which
@@ -1639,7 +1640,7 @@ Web Push (P-256), FCM service-account assertions (RS256) and keyless image signi
 their service providers for a signature or key-exchange migration.
 
 **PIN evaluation.** No production post-quantum OPRF exists yet, so the blinded P-256 evaluator
-stays. Version 2 gives each account its own scalar and encrypts the answer with ML-KEM-768, so
+stays. Version 2 gives each PIN its own scalar and encrypts the answer with ML-KEM-768, so
 neither an attacker's own account nor a recording reveals the scalar behind somebody's PIN. A PIN set
 with v1 still unlocks, and the browser then saves it again with v2. What remains exposed is in
 [docs/post-quantum/pin-evaluation.md](post-quantum/pin-evaluation.md). The daily `pq-oprf-watch.yml` comments on #816 when

@@ -12,19 +12,25 @@ The code is `PinEvaluator` and `PinService` (backend) and `frontend/src/crypto/p
 1. The browser hashes `userId:pin` onto P-256 (RFC 9380, DST `KanbanProject-PIN-V2-P256_...`) to get
    a point `P`, picks a random `b` and makes a one-time ML-KEM-768 key pair. It sends `b·P` and the
    ML-KEM public key.
-2. The server derives a scalar for this account,
-   `s = HMAC-SHA512(MESSAGING_PIN_KEY, "KanbanProject PIN key v2 user " + userId)` reduced to
-   `1..n-1`, and computes the x coordinate of `s·b·P`.
+2. The server derives a scalar for this PIN,
+   `s = HMAC-SHA512(MESSAGING_PIN_KEY, "KanbanProject PIN key v2 user " + userId + " salt " + salt)`
+   reduced to `1..n-1`, and computes the x coordinate of `s·b·P`. A new PIN gets 32 random bytes of
+   salt; a PIN that is set uses the salt stored with it.
 3. The server encapsulates to the ML-KEM key and encrypts the answer with AES-256-GCM under the
    shared secret. A random nonce comes before the ciphertext. The additional data is
    `KanbanProject PIN answer v2` followed by `b·P`.
 4. The browser decrypts the answer, removes `b`, and derives a wrapping key and a proof from the x
    coordinate of `s·P` with HKDF (salt `KanbanProject PIN v2`).
-5. When a PIN is set, the server stores the identity key sealed under the wrapping key, and
-   `SHA-256(proof)`. To unlock, the browser sends the proof and gets the sealed key back.
+5. When a PIN is set, the server stores the identity key sealed under the wrapping key,
+   `SHA-256(proof)` and the salt. To unlock, the browser sends the proof and gets the sealed key back.
 
-Once a PIN is set, every evaluation costs one of ten attempts. A correct unlock or a new PIN gives
-them back. The recovery key does not depend on the PIN.
+Checking a PIN that is set costs one of ten attempts. A correct unlock or a new PIN gives them back.
+The recovery key does not depend on the PIN.
+
+An answer for a new PIN is free, because it only fits the salt made for it. The server always picks
+that salt itself. Without the salt, someone with a stolen session could collect the proof of every
+PIN before the account sets one, and then unlock at the first try. If the browser picked the salt,
+they could send one from an old copy of the database and try PINs against that copy for free.
 
 ## What v2 changes against a quantum attacker
 
@@ -33,7 +39,7 @@ sealed key, an attacker can try every PIN on their own machine.
 
 | Attacker | v1 | v2 |
 |---|---|---|
-| Has an account of their own, and a leaked database | One evaluation of their own PIN gives the scalar of every account | It gives the scalar of their own account only |
+| Has an account of their own, and a leaked database | One evaluation of their own PIN gives the scalar of every account | It gives the scalar of their own PIN only |
 | Recorded the traffic of an unlock, and later breaks TLS | The recording holds the pair, the proof and the sealed key | The answer is encrypted with ML-KEM, so the recording does not hold the pair |
 | Is signed in as the victim, and has a leaked database or a recorded unlock | Succeeds | Succeeds, after one counted evaluation |
 | Holds `MESSAGING_PIN_KEY` and a copy of the database | Succeeds, without a quantum computer | The same |
@@ -55,8 +61,8 @@ The server supports both versions, and every `identity_pins` row records its own
   If that fails, the unlock still counts and the next one tries again.
 - A browser that is already unlocked does not know the PIN. The status has `resetRequired: true`,
   and the browser asks the user to choose the PIN again.
-- v1 and v2 evaluations spend the same ten attempts. Free v2 evaluations would let someone with a
-  stolen session collect the v2 proof of every PIN before the account moves.
+- A v1 PIN cannot be checked with v2, and the v2 answers for its replacement come with a new salt. So
+  nobody can collect v2 proofs before the account moves.
 - Clients from v3.0.0 or earlier know only v1. They cannot set a PIN any more, and cannot unlock one
   that has moved to v2.
 
@@ -75,7 +81,7 @@ The v1 code can go once no `identity_pins` row has `evaluator_version = 'v1'`.
 | The PIN sent to the server under ML-KEM | The server would see the PIN. The evaluator exists so that it does not. |
 | Managed HSM for the scalar | Key Vault and Managed HSM have no operation for this protocol. |
 | Sealing the stored verifier and key with a server key | Adds little: the key would sit next to `MESSAGING_PIN_KEY`, so whoever gets one gets both. |
-| Per-account scalars and an encrypted answer | Chosen. Standard parts, and it removes the two attacks that do not involve the victim's session or the server. |
+| A scalar per PIN and an encrypted answer | Chosen. Standard parts, and it removes the two attacks that do not involve the victim's session or the server. |
 
 ## When a post-quantum OPRF exists
 
