@@ -11,6 +11,7 @@ import pl.myproject.kanbanproject2.user.User;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
+import java.util.Optional;
 
 @Slf4j
 @Service
@@ -43,32 +44,34 @@ public class PinService {
     public PinStatusDto status(User caller) {
         boolean available = evaluator.isConfigured();
         return pins.findById(caller.getId())
-                .map(pin -> pin.isCurrent()
-                        ? new PinStatusDto(available, true, Math.max(0, MAX_ATTEMPTS - pin.getFailedAttempts()),
-                                PinEvaluator.VERSION, false)
-                        : new PinStatusDto(available, false, MAX_ATTEMPTS, PinEvaluator.VERSION, true))
+                .map(pin -> new PinStatusDto(available, true, Math.max(0, MAX_ATTEMPTS - pin.getFailedAttempts()),
+                        pin.getEvaluatorVersion(), !pin.isCurrent()))
                 .orElseGet(() -> new PinStatusDto(available, false, MAX_ATTEMPTS));
     }
 
-    // Every evaluation of a set PIN is charged as a guess; only a correct unlock refunds them.
+    // Once a PIN is set every evaluation is charged as a guess; a correct unlock or a new PIN refunds them.
     @Transactional
     public PinEvaluationDto evaluate(User caller, PinEvaluationRequest request) {
         requireAvailable();
-        requireCurrentVersion(request.version());
-        if (pins.findById(caller.getId()).filter(IdentityPin::isCurrent).isPresent()
-                && pins.spendAttempt(caller.getId(), MAX_ATTEMPTS) == 0) {
+        String version = versionOf(request.version());
+        Optional<IdentityPin> pin = pins.findById(caller.getId());
+        if (pin.filter(set -> set.getEvaluatorVersion().equals(version)).isEmpty()) {
+            requireCurrentVersion(version);
+        }
+        if (pin.isPresent() && pins.spendAttempt(caller.getId(), MAX_ATTEMPTS) == 0) {
             throw locked();
         }
-        byte[] evaluated = evaluator.evaluate(request.blinded())
+        return (PinEvaluator.V1.equals(version)
+                ? evaluator.evaluateV1(request.blinded()).map(evaluated -> new PinEvaluationDto(evaluated, null))
+                : evaluator.evaluate(caller.getId(), request.blinded(), request.kemPublic()))
                 .orElseThrow(() -> new GlobalException(ExceptionIdentifier.INVALID_CRYPTO_KEY,
-                        "The blinded PIN is not a point on P-256"));
-        return new PinEvaluationDto(evaluated);
+                        "The blinded PIN or the key for the answer is not valid"));
     }
 
     @Transactional
     public PinStatusDto setPin(User caller, PinRequest request) {
         requireAvailable();
-        requireCurrentVersion(request.version());
+        requireCurrentVersion(versionOf(request.version()));
         IdentityKey identity = identities.findById(caller.getId())
                 .orElseThrow(() -> new GlobalException(ExceptionIdentifier.IDENTITY_KEY_NOT_FOUND,
                         "This account has no messaging identity key yet"));
@@ -92,7 +95,6 @@ public class PinService {
     public IdentityBackupDto unlock(User caller, PinUnlockRequest request) {
         requireAvailable();
         IdentityPin pin = pins.findById(caller.getId())
-                .filter(IdentityPin::isCurrent)
                 .orElseThrow(() -> new GlobalException(ExceptionIdentifier.PIN_NOT_SET,
                         "This account has no PIN set"));
         if (!MessageDigest.isEqual(pin.getVerifier(), sha256(request.proof()))) {
@@ -117,8 +119,11 @@ public class PinService {
         }
     }
 
-    private static void requireCurrentVersion(String requested) {
-        String version = requested == null ? PinEvaluator.UNVERSIONED : requested;
+    private static String versionOf(String requested) {
+        return requested == null ? PinEvaluator.V1 : requested;
+    }
+
+    private static void requireCurrentVersion(String version) {
         if (!PinEvaluator.VERSION.equals(version)) {
             throw new GlobalException(ExceptionIdentifier.PIN_VERSION_MISMATCH,
                     "This page checks the PIN with version " + version + ", the server with " + PinEvaluator.VERSION

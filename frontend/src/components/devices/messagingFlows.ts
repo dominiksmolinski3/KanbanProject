@@ -1,5 +1,6 @@
 import { deviceVault } from '../../crypto/client';
 import { fromBase64 } from '../../crypto/bytes';
+import { PIN_EVALUATOR_VERSION } from '../../crypto/constants';
 import { makeLinkCode, parseLinkCode } from '../../crypto/linking';
 import type { LocalDevice } from '../../crypto/keyStore';
 import { cryptoApi, type IdentityBackup, type MessagingDevice } from '../../services/cryptoApi';
@@ -18,8 +19,8 @@ export async function registerThisBrowser(userId: number, sessionId: number): Pr
 
 export async function savePin(userId: number, pin: string): Promise<void> {
   const vault = deviceVault();
-  const { evaluated } = await cryptoApi.evaluatePin(await vault.blindPin(userId, pin));
-  await cryptoApi.setPin(await vault.wrapForPin(fromBase64(evaluated)));
+  const answer = await cryptoApi.evaluatePin(await vault.blindPin(userId, pin));
+  await cryptoApi.setPin(await vault.wrapForPin(answer));
 }
 
 export interface SetUp {
@@ -45,11 +46,14 @@ export async function setUpMessaging({ userId, sessionId, pin, recoveryKey, repl
   return registerThisBrowser(userId, sessionId);
 }
 
-export async function unlockWithPin(userId: number, pin: string): Promise<void> {
+export async function unlockWithPin(userId: number, pin: string, version = PIN_EVALUATOR_VERSION): Promise<void> {
   const vault = deviceVault();
-  const { evaluated } = await cryptoApi.evaluatePin(await vault.blindPin(userId, pin));
-  const backup = await cryptoApi.unlockWithPin(await vault.pinProof(fromBase64(evaluated)));
+  const answer = await cryptoApi.evaluatePin(await vault.blindPin(userId, pin, version), version);
+  const backup = await cryptoApi.unlockWithPin(await vault.pinProof(answer));
   await vault.restoreWithPin(wrapped(backup));
+  if (version !== PIN_EVALUATOR_VERSION) {
+    await savePin(userId, pin).catch((failure) => console.warn('Could not move the PIN to the new protection', failure));
+  }
 }
 
 export async function unlockWithRecoveryKey(recoveryKey: string): Promise<void> {

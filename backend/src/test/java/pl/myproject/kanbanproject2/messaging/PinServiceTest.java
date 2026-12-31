@@ -68,7 +68,7 @@ class PinServiceTest {
     @DisplayName("without the feature or a configured secret every PIN route answers as if it did not exist")
     void unavailable() {
         for (PinService off : List.of(serviceWith(false, "x"), serviceWith(true, ""))) {
-            assertThatThrownBy(() -> off.evaluate(caller, new PinEvaluationRequest(POINT)))
+            assertThatThrownBy(() -> off.evaluate(caller, MlKemTestKeys.question(POINT)))
                     .extracting("identifier").isEqualTo(ExceptionIdentifier.MESSAGING_UNAVAILABLE);
             assertThatThrownBy(() -> off.unlock(caller, new PinUnlockRequest(new byte[32])))
                     .extracting("identifier").isEqualTo(ExceptionIdentifier.MESSAGING_UNAVAILABLE);
@@ -83,7 +83,7 @@ class PinServiceTest {
     void evaluatingBeforeAPinIsFree() {
         when(pins.findById(7)).thenReturn(Optional.empty());
 
-        assertThat(service.evaluate(caller, new PinEvaluationRequest(POINT)).evaluated()).hasSize(32);
+        assertThat(service.evaluate(caller, MlKemTestKeys.question(POINT)).evaluated()).hasSize(60);
         verify(pins, never()).spendAttempt(any(), any(Integer.class));
     }
 
@@ -93,8 +93,8 @@ class PinServiceTest {
         when(pins.findById(7)).thenReturn(Optional.of(storedPin(new byte[32], 0)));
         when(pins.spendAttempt(7, 10)).thenReturn(1, 0);
 
-        assertThat(service.evaluate(caller, new PinEvaluationRequest(POINT)).evaluated()).hasSize(32);
-        assertThatThrownBy(() -> service.evaluate(caller, new PinEvaluationRequest(POINT)))
+        assertThat(service.evaluate(caller, MlKemTestKeys.question(POINT)).evaluated()).hasSize(60);
+        assertThatThrownBy(() -> service.evaluate(caller, MlKemTestKeys.question(POINT)))
                 .extracting("identifier").isEqualTo(ExceptionIdentifier.PIN_LOCKED);
     }
 
@@ -105,7 +105,7 @@ class PinServiceTest {
         byte[] offCurve = POINT.clone();
         offCurve[64] ^= 1;
 
-        assertThatThrownBy(() -> service.evaluate(caller, new PinEvaluationRequest(offCurve)))
+        assertThatThrownBy(() -> service.evaluate(caller, MlKemTestKeys.question(offCurve)))
                 .extracting("identifier").isEqualTo(ExceptionIdentifier.INVALID_CRYPTO_KEY);
     }
 
@@ -210,43 +210,69 @@ class PinServiceTest {
     }
 
     @Test
-    @DisplayName("a page on another evaluator version is told to reload, and one sending no version speaks v1")
-    void versionMismatch() throws Exception {
-        when(pins.findById(7)).thenReturn(Optional.empty());
+    @DisplayName("a page that speaks v1 can neither set a PIN nor evaluate for one, and no version means v1")
+    void oldVersionSetsNothing() throws Exception {
         byte[] wrapped = {1};
         byte[] verifier = sha256(new byte[]{9});
         byte[] signature = identityKeys.signPin(wrapped, verifier);
 
-        assertThatThrownBy(() -> service.evaluate(caller, new PinEvaluationRequest(POINT, "v2")))
-                .extracting("identifier").isEqualTo(ExceptionIdentifier.PIN_VERSION_MISMATCH);
-        assertThatThrownBy(() -> service.setPin(caller, new PinRequest(wrapped, verifier, signature, "v2")))
-                .extracting("identifier").isEqualTo(ExceptionIdentifier.PIN_VERSION_MISMATCH);
+        for (Optional<IdentityPin> pin : List.of(Optional.<IdentityPin>empty(), Optional.of(storedPin(verifier, 0)))) {
+            when(pins.findById(7)).thenReturn(pin);
+            for (String version : new String[]{"v1", null, "v3"}) {
+                assertThatThrownBy(() -> service.evaluate(caller, new PinEvaluationRequest(POINT, version, null)))
+                        .extracting("identifier").isEqualTo(ExceptionIdentifier.PIN_VERSION_MISMATCH);
+                assertThatThrownBy(() -> service.setPin(caller, new PinRequest(wrapped, verifier, signature, version)))
+                        .extracting("identifier").isEqualTo(ExceptionIdentifier.PIN_VERSION_MISMATCH);
+            }
+        }
         verify(pins, never()).save(any());
-
-        assertThat(service.evaluate(caller, new PinEvaluationRequest(POINT, "v1")).evaluated()).hasSize(32);
-        assertThat(service.evaluate(caller, new PinEvaluationRequest(POINT, null)).evaluated()).hasSize(32);
+        verify(pins, never()).spendAttempt(any(), any(Integer.class));
     }
 
     @Test
-    @DisplayName("a PIN set under another evaluator counts as no PIN until it is set again, and costs no attempts")
-    void stalePinMustBeSetAgain() throws Exception {
+    @DisplayName("a PIN set under v1 still unlocks with v1, and setting it again moves it to v2")
+    void v1PinKeepsWorkingUntilSetAgain() throws Exception {
         byte[] proof = new byte[32];
-        IdentityPin stale = storedPin(proof, 2);
-        ReflectionTestUtils.setField(stale, "evaluatorVersion", "v0");
-        when(pins.findById(7)).thenReturn(Optional.of(stale));
+        IdentityPin pin = storedPin(proof, 2);
+        ReflectionTestUtils.setField(pin, "evaluatorVersion", "v1");
+        when(pins.findById(7)).thenReturn(Optional.of(pin));
+        when(pins.spendAttempt(7, 10)).thenReturn(1);
 
-        assertThat(service.status(caller)).isEqualTo(new PinStatusDto(true, false, 10, "v1", true));
-        assertThat(service.evaluate(caller, new PinEvaluationRequest(POINT)).evaluated()).hasSize(32);
-        verify(pins, never()).spendAttempt(any(), any(Integer.class));
-        assertThatThrownBy(() -> service.unlock(caller, new PinUnlockRequest(proof)))
-                .extracting("identifier").isEqualTo(ExceptionIdentifier.PIN_NOT_SET);
+        assertThat(service.status(caller)).isEqualTo(new PinStatusDto(true, true, 8, "v1", true));
+        PinEvaluationDto answer = service.evaluate(caller, new PinEvaluationRequest(POINT, "v1", null));
+        assertThat(answer.evaluated()).hasSize(32);
+        assertThat(answer.encapsulation()).isNull();
+        assertThat(service.unlock(caller, new PinUnlockRequest(proof)).wrappedPrivate()).containsExactly(5, 5);
 
         byte[] wrapped = {1};
         byte[] verifier = sha256(new byte[]{9});
         service.setPin(caller, new PinRequest(wrapped, verifier, identityKeys.signPin(wrapped, verifier)));
 
-        assertThat(stale.getEvaluatorVersion()).isEqualTo("v1");
-        assertThat(service.status(caller)).isEqualTo(new PinStatusDto(true, true, 10, "v1", false));
+        assertThat(service.status(caller)).isEqualTo(new PinStatusDto(true, true, 10, "v2", false));
+        assertThatThrownBy(() -> service.evaluate(caller, new PinEvaluationRequest(POINT, "v1", null)))
+                .extracting("identifier").isEqualTo(ExceptionIdentifier.PIN_VERSION_MISMATCH);
+    }
+
+    @Test
+    @DisplayName("v2 evaluations of an account still on v1 are charged too, so nobody collects proofs before the move")
+    void bothVersionsShareTheAttempts() throws Exception {
+        IdentityPin pin = storedPin(new byte[32], 9);
+        ReflectionTestUtils.setField(pin, "evaluatorVersion", "v1");
+        when(pins.findById(7)).thenReturn(Optional.of(pin));
+        when(pins.spendAttempt(7, 10)).thenReturn(1, 0);
+
+        assertThat(service.evaluate(caller, MlKemTestKeys.question(POINT)).evaluated()).hasSize(60);
+        assertThatThrownBy(() -> service.evaluate(caller, new PinEvaluationRequest(POINT, "v1", null)))
+                .extracting("identifier").isEqualTo(ExceptionIdentifier.PIN_LOCKED);
+    }
+
+    @Test
+    @DisplayName("a v2 question without a key for the answer is refused")
+    void noKeyForTheAnswer() {
+        when(pins.findById(7)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.evaluate(caller, new PinEvaluationRequest(POINT, "v2", null)))
+                .extracting("identifier").isEqualTo(ExceptionIdentifier.INVALID_CRYPTO_KEY);
     }
 
     @Test

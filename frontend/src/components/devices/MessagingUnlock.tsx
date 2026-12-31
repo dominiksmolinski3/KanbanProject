@@ -3,6 +3,7 @@ import { toast } from 'react-toastify';
 import { useTranslation } from 'react-i18next';
 import Modal, { ModalTitle } from '../ui/Modal';
 import { VaultError } from '../../crypto/client';
+import type { PinVersion } from '../../crypto/constants';
 import { isPin } from '../../crypto/pin';
 import { normalizeRecoveryKey } from '../../crypto/recoveryKey';
 import { ApiError } from '../../services/apiError';
@@ -16,12 +17,15 @@ type Register = (register: (userId: number, sessionId: number) => Promise<unknow
 interface MessagingUnlockProps {
   mode: 'pin' | 'recovery';
   attemptsLeft: number;
+  pinVersion?: PinVersion;
   onRegister: Register;
   onFailedAttempt: () => Promise<void>;
   onClose: () => void;
 }
 
-export default function MessagingUnlock({ mode, attemptsLeft, onRegister, onFailedAttempt, onClose }: MessagingUnlockProps) {
+export default function MessagingUnlock({
+  mode, attemptsLeft, pinVersion, onRegister, onFailedAttempt, onClose,
+}: MessagingUnlockProps) {
   const { t } = useTranslation();
   const [input, setInput] = useState('');
   const [wrongPin, setWrongPin] = useState(false);
@@ -29,7 +33,7 @@ export default function MessagingUnlock({ mode, attemptsLeft, onRegister, onFail
 
   const unlock = async (userId: number, sessionId: number) => {
     if (mode === 'pin') {
-      await unlockWithPin(userId, input);
+      await unlockWithPin(userId, input, pinVersion);
     } else {
       await unlockWithRecoveryKey(normalizeRecoveryKey(input) as string);
     }

@@ -13,11 +13,11 @@ public record PinRequest(
         @Size(max = 16) String version) {
 
     public PinRequest(byte[] wrappedPrivate, byte[] verifier, byte[] signature) {
-        this(wrappedPrivate, verifier, signature, null, null);
+        this(wrappedPrivate, verifier, signature, null, PinEvaluator.VERSION);
     }
 
     public PinRequest(byte[] wrappedPrivate, byte[] verifier, byte[] signature, byte[] signatureMlDsa) {
-        this(wrappedPrivate, verifier, signature, signatureMlDsa, null);
+        this(wrappedPrivate, verifier, signature, signatureMlDsa, PinEvaluator.VERSION);
     }
 
     public PinRequest(byte[] wrappedPrivate, byte[] verifier, byte[] signature, String version) {

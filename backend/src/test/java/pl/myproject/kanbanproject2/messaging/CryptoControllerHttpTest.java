@@ -219,14 +219,16 @@ class CryptoControllerHttpTest {
     @Test
     @DisplayName("the PIN routes: evaluate a blinded point, set a PIN, unlock with a proof")
     void pinRoutes() throws Exception {
-        when(pins.evaluate(eq(caller), any())).thenReturn(new PinEvaluationDto(new byte[]{7}));
+        when(pins.evaluate(eq(caller), any())).thenReturn(new PinEvaluationDto(new byte[]{7}, new byte[]{8}));
         when(pins.setPin(eq(caller), any())).thenReturn(new PinStatusDto(true, true, 10));
         when(pins.unlock(eq(caller), any())).thenReturn(new IdentityBackupDto(new byte[]{1}, new byte[]{2}));
 
         mvc.perform(post("/crypto/pin/evaluate").contentType(MediaType.APPLICATION_JSON)
-                        .content(json.writeValueAsString(Map.of("blinded", b64(65)))))
+                        .content(json.writeValueAsString(Map.of("blinded", b64(65), "version", "v2",
+                                "kemPublic", b64(1184)))))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.evaluated").value("Bw=="));
+                .andExpect(jsonPath("$.evaluated").value("Bw=="))
+                .andExpect(jsonPath("$.encapsulation").value("CA=="));
         mvc.perform(put("/crypto/pin").contentType(MediaType.APPLICATION_JSON)
                         .content(json.writeValueAsString(Map.of("wrappedPrivate", b64(60), "verifier", b64(32),
                                 "signature", b64(64)))))
@@ -249,6 +251,10 @@ class CryptoControllerHttpTest {
                 .andExpect(jsonPath("$.code").value("PIN_LOCKED"));
         mvc.perform(post("/crypto/pin/evaluate").contentType(MediaType.APPLICATION_JSON)
                         .content(json.writeValueAsString(Map.of("blinded", b64(33)))))
+                .andExpect(status().isBadRequest());
+        mvc.perform(post("/crypto/pin/evaluate").contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(Map.of("blinded", b64(65), "version", "v2",
+                                "kemPublic", b64(1183)))))
                 .andExpect(status().isBadRequest());
         mvc.perform(put("/crypto/pin").contentType(MediaType.APPLICATION_JSON)
                         .content(json.writeValueAsString(Map.of("wrappedPrivate", b64(60), "verifier", b64(31),

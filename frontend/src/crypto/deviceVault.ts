@@ -1,5 +1,5 @@
 import { fromBase64, toBase64, utf8 } from './bytes';
-import { CLASSIC_SUITE, HYBRID_SUITE, ONE_TIME_PACKAGES } from './constants';
+import { CLASSIC_SUITE, HYBRID_SUITE, ONE_TIME_PACKAGES, type PinVersion } from './constants';
 import {
   bindIdentity,
   createDevice,
@@ -23,7 +23,15 @@ import {
   type WrappedIdentity,
 } from './keys';
 import { DEVICE_INFO, type KeyStore, type LocalDevice } from './keyStore';
-import { blindPin, pinKeys, proofVerifier, unblindPin, type PinKeys } from './pin';
+import {
+  answeredPinKeys,
+  askPin,
+  proofVerifier,
+  type AskedPin,
+  type PinAnswer,
+  type PinKeys,
+  type PinQuestion,
+} from './pin';
 import {
   newLinkKeyPair,
   newLinkSecret,
@@ -165,7 +173,7 @@ export async function openKeyPackage(store: KeyStore, storageKey: CryptoKey, ref
 export function createDeviceVault(store: KeyStore) {
   let identity: Identity | null = null;
   let pending: { userId: number; secrets: DeviceSecrets; packages: GeneratedKeyPackage[] } | null = null;
-  let blind: bigint | null = null;
+  let asked: AskedPin | null = null;
   let unlockKeys: PinKeys | null = null;
   let link: { pair: LinkKeyPair; secret: Uint8Array } | null = null;
 
@@ -198,12 +206,12 @@ export function createDeviceVault(store: KeyStore) {
     return identity;
   };
 
-  const takeBlind = (): bigint => {
-    if (blind === null) {
+  const takeAsked = (): AskedPin => {
+    if (!asked) {
       throw new NoPinError();
     }
-    const value = blind;
-    blind = null;
+    const value = asked;
+    asked = null;
     return value;
   };
 
@@ -238,22 +246,21 @@ export function createDeviceVault(store: KeyStore) {
       };
     },
 
-    async blindPin(userId: number, pin: string): Promise<Uint8Array> {
-      const blinded = blindPin(userId, pin);
-      blind = blinded.blind;
-      return blinded.blinded;
+    async blindPin(userId: number, pin: string, version?: PinVersion): Promise<PinQuestion> {
+      asked = askPin(userId, pin, version);
+      return asked.question;
     },
 
-    async wrapForPin(evaluated: Uint8Array): Promise<PinWrap> {
+    async wrapForPin(answer: PinAnswer): Promise<PinWrap> {
       const held = await heldIdentity();
-      const keys = await pinKeys(unblindPin(evaluated, takeBlind()));
+      const keys = await answeredPinKeys(takeAsked(), answer);
       const wrappedPrivate = await wrapIdentity(keys.wrappingKey, held.publicKey, held.pkcs8);
       const verifier = await proofVerifier(keys.proof);
       return { wrappedPrivate, verifier, ...await signPinWrap(held.pkcs8, wrappedPrivate, verifier) };
     },
 
-    async pinProof(evaluated: Uint8Array): Promise<Uint8Array> {
-      unlockKeys = await pinKeys(unblindPin(evaluated, takeBlind()));
+    async pinProof(answer: PinAnswer): Promise<Uint8Array> {
+      unlockKeys = await answeredPinKeys(takeAsked(), answer);
       return unlockKeys.proof;
     },
 
@@ -341,7 +348,7 @@ export function createDeviceVault(store: KeyStore) {
     async forget(): Promise<void> {
       identity = null;
       pending = null;
-      blind = null;
+      asked = null;
       unlockKeys = null;
       link = null;
       await store.clear();

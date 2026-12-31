@@ -1,11 +1,12 @@
 import { apiError } from './apiError';
 import { deleteChecked, getJson, postJson, postVoid, putJson, read } from './http';
-import { toBase64 } from '../crypto/bytes';
+import { fromBase64, toBase64 } from '../crypto/bytes';
+import { PIN_EVALUATOR_VERSION, type PinVersion } from '../crypto/constants';
 import type { KeyPackageUpload } from '../crypto/keys';
+import type { PinAnswer, PinQuestion } from '../crypto/pin';
 import type { CreatedIdentity, IdentityUpgrade, PinWrap, PreparedDevice, SignedWrap } from '../crypto/deviceVault';
 
 const API_BASE_URL = '/api';
-export const PIN_EVALUATOR_VERSION = 'v1';
 const HISTORY_BACKUP = `${API_BASE_URL}/crypto/history-backup`;
 
 export interface SuiteKeyPackages {
@@ -38,7 +39,7 @@ export interface PinStatus {
   available: boolean;
   set: boolean;
   attemptsLeft: number;
-  version?: string;
+  version?: PinVersion;
   resetRequired?: boolean;
 }
 
@@ -118,11 +119,18 @@ export const cryptoApi = {
       signatureMlDsa: toBase64(wrap.signatureMlDsa),
     }),
 
-  evaluatePin: (blinded: Uint8Array) =>
-    postJson<{ evaluated: string }>(`${API_BASE_URL}/crypto/pin/evaluate`, {
-      blinded: toBase64(blinded),
-      version: PIN_EVALUATOR_VERSION,
-    }),
+  evaluatePin: async (question: PinQuestion, version: PinVersion = PIN_EVALUATOR_VERSION): Promise<PinAnswer> => {
+    const answer = await postJson<{ evaluated: string; encapsulation?: string | null }>(
+      `${API_BASE_URL}/crypto/pin/evaluate`, {
+        blinded: toBase64(question.blinded),
+        version,
+        ...(question.kemPublic && { kemPublic: toBase64(question.kemPublic) }),
+      });
+    return {
+      evaluated: fromBase64(answer.evaluated),
+      encapsulation: answer.encapsulation ? fromBase64(answer.encapsulation) : null,
+    };
+  },
 
   setPin: (wrap: PinWrap) =>
     putJson<PinStatus>(`${API_BASE_URL}/crypto/pin`, {

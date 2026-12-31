@@ -546,7 +546,7 @@
         },
         "keepsKey": "Ce navigateur garde sa clé quand vous vous déconnectez. Sur un ordinateur partagé ou public, oubliez-le avant de partir.",
         "noRecoveryKey": "Vous n'avez pas de clé de récupération. Si vous oubliez votre code PIN et perdez tous vos navigateurs, votre historique sera irrécupérable.",
-        "pinReset": "Vous devez redéfinir votre code PIN, car nous avons changé la façon dont les codes PIN sont protégés. Ce navigateur et votre clé de récupération fonctionnent toujours.",
+        "pinReset": "Nous avons amélioré la protection des codes PIN. Choisissez à nouveau votre code PIN pour profiter de la nouvelle protection ; il peut rester le même. D'ici là, votre code PIN actuel fonctionne toujours.",
         "forgetConfirm": "Oublier ce navigateur ? Sa clé de messagerie est supprimée ici et retirée de votre compte. Pour lire à nouveau vos messages ici, il vous faudra votre code PIN ou votre clé de récupération.",
         "forgotten": "Ce navigateur n'a plus de clé de messagerie",
         "signedOut": {
@@ -561,7 +561,6 @@
           "label": "Code PIN",
           "repeat": "Répétez le code PIN",
           "limits": "Notre serveur vérifie le code PIN et le bloque après 10 essais erronés. Un code PIN protège vos messages en cas de fuite de notre base de données, mais pas contre quelqu'un qui contrôle nos serveurs. Une clé de récupération les protège des deux.",
-          "quantum": "Quelqu'un qui enregistre notre trafic aujourd'hui et dispose plus tard d'un grand ordinateur quantique pourrait aussi retrouver le code PIN. Une clé de récupération n'a pas cette faiblesse.",
           "addRecovery": "Créer aussi une clé de récupération",
           "addRecoveryHint": "Elle vous permet de revenir si vous oubliez votre code PIN ou s'il est bloqué. Sans elle, un code PIN oublié oblige à tout recommencer.",
           "invalid": "Un code PIN comporte 6 chiffres.",
