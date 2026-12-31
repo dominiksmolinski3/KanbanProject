@@ -1,0 +1,4 @@
+# No jjwt release fixes it. It needs a parser that can decrypt, and JwtService only verifies signatures. Look again if that changes.
+[[IgnoredVulns]]
+id = "GHSA-j78m-9g88-c867"
+reason = "No fixed release; JwtService has no decryption key, so encrypted tokens are refused before they are decompressed."
