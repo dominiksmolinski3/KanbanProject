@@ -1,0 +1,4 @@
+# Unmaintained, not vulnerable. It comes from core-models, whose newest release still needs it, and only runs while the harness compiles.
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0173"
+reason = "Unmaintained notice; compile-time only, in a test harness run by hand."
