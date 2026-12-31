@@ -1602,9 +1602,13 @@ request whose suite differs from the conversation's as `STALE_EPOCH`. A request 
 counts as suite 1, so clients from before this change keep working in suite 1 conversations and are
 never sent a hybrid welcome.
 
-The rollout has two releases. The first understands both suites and still founds every group on
-suite 1. The second founds new groups on the hybrid suite once every member device has packages for
-it, and moves existing conversations over.
+New groups are founded on the hybrid suite when every live device of the members has packages for
+it, and on suite 1 otherwise. An existing conversation moves with the first message sent after that
+becomes true: the sender's founding commit names the epoch it replaces, and the server swaps the
+group in one transaction, only if nothing changed meanwhile and the welcome reaches every live
+device. Only a sender moves a conversation, because each attempt uses up a key package per device.
+A browser that has not been opened since the hybrid release keeps its conversations on suite 1
+until it is opened or expires after 180 days.
 
 The daily `hybrid-mls-watch.yml` workflow comments on #816 for new IETF draft revisions
 after 08 and stable ts-mls releases that add or renumber PQ suites or mention PQ or

@@ -1,5 +1,5 @@
 import { fromBase64, toBase64, utf8 } from './bytes';
-import { CLASSIC_SUITE, ONE_TIME_PACKAGES } from './constants';
+import { CLASSIC_SUITE, HYBRID_SUITE, ONE_TIME_PACKAGES } from './constants';
 import {
   bindIdentity,
   createDevice,
@@ -283,7 +283,8 @@ export function createDeviceVault(store: KeyStore) {
       link = null;
     },
 
-    async prepareDevice(userId: number, oneTime = ONE_TIME_PACKAGES): Promise<PreparedDevice> {
+    // The server takes ONE_TIME_PACKAGES + 1 packages at once, and two of these are the last resorts.
+    async prepareDevice(userId: number, oneTime = ONE_TIME_PACKAGES - 1): Promise<PreparedDevice> {
       if (!identity) {
         throw new NoIdentityError();
       }
@@ -291,6 +292,7 @@ export function createDeviceVault(store: KeyStore) {
       const packages = [
         ...await createKeyPackages(secrets, oneTime, false),
         ...await createKeyPackages(secrets, 1, true),
+        ...await createKeyPackages(secrets, 1, true, HYBRID_SUITE),
       ];
       pending = { userId, secrets, packages };
       return {

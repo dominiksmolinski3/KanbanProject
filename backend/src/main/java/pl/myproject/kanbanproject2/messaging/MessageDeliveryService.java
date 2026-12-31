@@ -14,6 +14,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -165,6 +166,9 @@ public class MessageDeliveryService {
         CryptoDevice sender = access.requireOwnDevice(caller, request.deviceId());
         Conversation conversation = locks.lock(conversationId);
         MlsSuite suite = MlsSuite.of(request.suite());
+        if (request.replaces() != null) {
+            replaceGroup(conversation, sender, request, suite);
+        }
         if (conversation.getEpoch() != request.epoch() || !conversation.accepts(suite)) {
             throw staleEpoch();
         }
@@ -274,6 +278,24 @@ public class MessageDeliveryService {
         return keyLog.findAfter(userId, after == null ? 0 : after, PageRequest.of(0, MAX_PAGE)).stream()
                 .map(keyLogMapper)
                 .toList();
+    }
+
+    private void replaceGroup(Conversation conversation, CryptoDevice sender, CommitRequest request, MlsSuite suite) {
+        if (conversation.isNeedsCommit() || conversation.getEpoch() != request.replaces().epoch()
+                || suite.compareTo(conversation.getSuite()) <= 0 || !reachesEveryDevice(conversation, sender, request)) {
+            throw staleEpoch();
+        }
+        log.info("Moving conversation {} from suite {} to {}", conversation.getId(), conversation.getSuite(), suite);
+        conversation.restart(request.replaces().groupId());
+        holders.forgetAll(conversation.getId());
+    }
+
+    private boolean reachesEveryDevice(Conversation conversation, CryptoDevice sender, CommitRequest request) {
+        Set<Long> reached = new HashSet<>(request.welcomeDeviceIds() == null ? List.of() : request.welcomeDeviceIds());
+        reached.add(sender.getId());
+        return devices.findAllOf(everyone(conversation)).stream()
+                .filter(device -> device.getRevokedAt() == null)
+                .allMatch(device -> reached.contains(device.getId()));
     }
 
     private List<CryptoDevice> welcomedDevices(Conversation conversation, CommitRequest request) {

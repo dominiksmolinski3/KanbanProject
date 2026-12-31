@@ -173,6 +173,10 @@ class ConversationControllerHttpTest {
                         .content(body(Map.of("deviceId", 10, "epoch", 1, "body", "AQ=="))))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.seq").value(4));
+        mvc.perform(post("/conversations/5/commits").contentType(MediaType.APPLICATION_JSON)
+                        .content(body(Map.of("deviceId", 10, "epoch", 0, "body", "AQ==",
+                                "replaces", Map.of("epoch", 1, "groupId", "AQ==")))))
+                .andExpect(status().isBadRequest());
         mvc.perform(post("/conversations/5/messages").contentType(MediaType.APPLICATION_JSON)
                         .content(body(Map.of("deviceId", 10, "epoch", 1, "body", "AQ=="))))
                 .andExpect(status().isConflict())

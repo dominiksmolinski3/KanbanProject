@@ -54,6 +54,7 @@ import pl.myproject.kanbanproject2.messaging.MlsMessageMapper;
 import pl.myproject.kanbanproject2.messaging.MlsMessageRepository;
 import pl.myproject.kanbanproject2.messaging.MlsWelcomePrune;
 import pl.myproject.kanbanproject2.messaging.MlsSuite;
+import pl.myproject.kanbanproject2.messaging.ReplacedGroup;
 import pl.myproject.kanbanproject2.messaging.MlsWelcomeRepository;
 import pl.myproject.kanbanproject2.messaging.PostedDto;
 import pl.myproject.kanbanproject2.messaging.ReadRequest;
@@ -83,6 +84,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
@@ -671,6 +673,33 @@ class ConversationsDatabaseTest {
         assertThat(conversations.get(ania.user(), conversation.id()).suite()).isEqualTo(16);
         assertThat(welcomesOf(bartek, 1)).isEmpty();
         assertThat(welcomesOf(bartek, 1, 16)).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("a conversation moves to the hybrid suite in one commit, and both groups stay readable in order")
+    void movesToTheHybridSuite() {
+        Person ania = person("Ania");
+        Person bartek = person("Bartek");
+        ConversationDto conversation = group(ania, bartek);
+        List<Long> toBartek = List.of(bartek.device().getId());
+        delivery.commit(ania.user(), conversation.id(),
+                new CommitRequest(ania.device().getId(), 0L, new byte[]{1}, random(8), toBartek));
+        delivery.post(bartek.user(), conversation.id(), new MessageRequest(bartek.device().getId(), 1L, new byte[]{2}));
+        byte[] newGroup = random(16);
+
+        delivery.commit(ania.user(), conversation.id(), new CommitRequest(ania.device().getId(), 0L, new byte[]{3},
+                random(8), toBartek, 16, new ReplacedGroup(1L, newGroup)));
+
+        ConversationDto moved = conversations.get(bartek.user(), conversation.id());
+        assertThat(moved.suite()).isEqualTo(16);
+        assertThat(moved.epoch()).isEqualTo(1L);
+        assertThat(moved.groupId()).isEqualTo(newGroup);
+        assertThat(delivery.messages(bartek.user(), conversation.id(), 0L, 100)).extracting(message -> message.body()[0])
+                .containsExactly((byte) 1, (byte) 2, (byte) 3);
+        assertThat(welcomesOf(bartek, 1, 16)).hasSize(2);
+        assertThatThrownBy(() -> delivery.post(bartek.user(), conversation.id(),
+                new MessageRequest(bartek.device().getId(), 1L, new byte[]{4})))
+                .hasFieldOrPropertyWithValue("identifier", ExceptionIdentifier.STALE_EPOCH);
     }
 
     private List<Integer> suitesOf(Person person, ConversationDto conversation) {

@@ -262,10 +262,17 @@ public class CryptoKeyService {
                         "A device can have at most " + MAX_ONE_TIME_PACKAGES + " key packages for one cipher suite");
             }
         });
+        Set<MlsSuite> joinable = keyPackages.findClaimableSuites(List.of(device)).stream()
+                .map(claimable -> MlsSuite.of(claimable.getSuite()))
+                .collect(Collectors.toSet());
         Instant now = clock.instant();
         store(device, request.keyPackages(), now);
         device.seenAt(now);
         devices.save(device);
+        if (request.keyPackages().stream()
+                .anyMatch(upload -> upload.lastResort() && !joinable.contains(MlsSuite.of(upload.suite())))) {
+            keyDirectory.suitesAdded(device);
+        }
         return new KeyPackageCountDto(keyPackages.countByDeviceAndSuiteAndLastResortFalse(device, MlsSuite.X25519.id()));
     }
 

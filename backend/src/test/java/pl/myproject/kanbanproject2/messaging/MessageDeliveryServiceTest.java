@@ -153,6 +153,57 @@ class MessageDeliveryServiceTest {
         assertThat(group.getEpoch()).isZero();
     }
 
+    private CommitRequest replacing(long epoch, int suite) {
+        return new CommitRequest(10L, 0L, new byte[]{1}, new byte[]{2}, List.of(20L), suite,
+                new ReplacedGroup(epoch, new byte[]{7}));
+    }
+
+    @Test
+    @DisplayName("a founding commit on a stronger suite takes the place of the group everyone was in")
+    void replacesTheGroup() {
+        CryptoDevice bartekDevice = device(20, bartek);
+        when(devices.findLiveByIds(anyCollection())).thenReturn(List.of(bartekDevice));
+        when(devices.findAllOf(List.of(ania, bartek))).thenReturn(List.of(myDevice, bartekDevice));
+        group.take(MlsMessageKind.COMMIT, NOW);
+        group.take(MlsMessageKind.COMMIT, NOW);
+
+        PostedDto posted = service.commit(ania, 5L, replacing(2L, 16));
+
+        assertThat(posted.seq()).isEqualTo(3L);
+        assertThat(posted.epoch()).isEqualTo(1L);
+        assertThat(group.getSuite()).isEqualTo(MlsSuite.X25519_ML_KEM_768);
+        assertThat(group.getGroupId()).containsExactly(7);
+        InOrder order = inOrder(holders);
+        order.verify(holders).forgetAll(5L);
+        order.verify(holders).recordAll(5L, List.of(10L, 20L));
+    }
+
+    @Test
+    @DisplayName("a group stays when it moved on, waits for a commit, gains nothing, or a device would be left behind")
+    void keepsTheGroup() {
+        CryptoDevice bartekDevice = device(20, bartek);
+        when(devices.findLiveByIds(anyCollection())).thenReturn(List.of(bartekDevice));
+        when(devices.findAllOf(List.of(ania, bartek))).thenReturn(List.of(myDevice, bartekDevice));
+        group.take(MlsMessageKind.COMMIT, NOW);
+
+        assertRefused(replacing(2L, 16));
+        assertRefused(replacing(1L, 1));
+        group.requireCommit();
+        assertRefused(replacing(1L, 16));
+        group.take(MlsMessageKind.COMMIT, NOW);
+        when(devices.findAllOf(List.of(ania, bartek))).thenReturn(List.of(myDevice, bartekDevice, device(21, bartek)));
+        assertRefused(replacing(2L, 16));
+
+        assertThat(group.getSuite()).isEqualTo(MlsSuite.X25519);
+        assertThat(group.getEpoch()).isEqualTo(2L);
+        verify(messages, never()).save(any());
+    }
+
+    private void assertRefused(CommitRequest request) {
+        assertThatThrownBy(() -> service.commit(ania, 5L, request))
+                .hasFieldOrPropertyWithValue("identifier", ExceptionIdentifier.STALE_EPOCH);
+    }
+
     @Test
     @DisplayName("a commit for an epoch that has passed is refused")
     void staleCommit() {

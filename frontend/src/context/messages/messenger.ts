@@ -1,8 +1,9 @@
 import { ApiError } from '../../services/apiError';
 import { messagesApi, type Conversation } from '../../services/messagesApi';
 import { deviceVault, type WorkerClient } from '../../crypto/client';
-import { CLASSIC_SUITE, isStronger, SUITES } from '../../crypto/constants';
+import { CLASSIC_SUITE, HYBRID_SUITE, isStronger, SUITES } from '../../crypto/constants';
 import { readLocalDevice, type LocalDevice } from '../../crypto/keyStore';
+import { randomBytes, toBase64 } from '../../crypto/bytes';
 import type { ArchivedMessage, ContactKeys, DirectoryMember, GroupStatus, NoticeCode } from '../../crypto/engine';
 import type { KeyLogEntry } from '../../crypto/keyLog';
 import { newMessageId, type FileRef, type Payload } from '../../crypto/payload';
@@ -10,6 +11,7 @@ import { safetyNumber } from '../../crypto/safetyNumber';
 
 const ATTEMPTS = 3;
 const DAY_MS = 24 * 60 * 60 * 1000;
+const GROUP_ID_BYTES = 16;
 
 export type SyncOutcome = 'synced' | 'waiting' | 'removed';
 
@@ -68,6 +70,7 @@ export function createMessenger(vault: WorkerClient = deviceVault(), userId?: nu
   const directories = new Map<number, Promise<DirectoryMember[]>>();
   const running = new Map<number, Promise<unknown>>();
   const unseen = new Map<number, ArchivedMessage[]>();
+  const consideredForMove = new Map<number, DirectoryMember[]>();
   let accepting: Promise<unknown> = Promise.resolve();
 
   const device = async () => {
@@ -167,17 +170,27 @@ export function createMessenger(vault: WorkerClient = deviceVault(), userId?: nu
     }
   }
 
-  async function commit(conversation: Conversation, local: LocalDevice, name?: string): Promise<boolean> {
+  async function everyoneCanMove(conversation: Conversation, members: DirectoryMember[]): Promise<boolean> {
+    // A server that names no suite would not record the new one.
+    if (conversation.suite === undefined || !isStronger(HYBRID_SUITE, conversation.suite)) return false;
+    const [all, ready] = await Promise.all([vault.liveDeviceIds(members), vault.liveDeviceIds(members, HYBRID_SUITE)]);
+    return ready.length === all.length;
+  }
+
+  async function commit(conversation: Conversation, local: LocalDevice,
+    { name, replace = false }: { name?: string; replace?: boolean } = {}): Promise<boolean> {
     const status = await vault.groupStatus(conversation.id);
     const members = await directory(conversation.id);
-    const founding = !status.hasGroup || isOutdated(conversation, status);
-    const suite = founding ? suiteOf(conversation) : status.suite ?? CLASSIC_SUITE;
+    const founding = replace || !status.hasGroup || isOutdated(conversation, status);
+    const groupId = replace ? toBase64(randomBytes(GROUP_ID_BYTES)) : conversation.groupId;
+    const foundingSuite = async () => replace || await everyoneCanMove(conversation, members) ? HYBRID_SUITE : suiteOf(conversation);
+    const suite = founding ? await foundingSuite() : status.suite ?? CLASSIC_SUITE;
     const wanted = founding
       ? await vault.liveDeviceIds(members, suite)
       : (await vault.planChanges(conversation.id, members)).addDeviceIds;
     const claimed = wanted.length ? await messagesApi.claim(conversation.id, wanted, suite) : [];
     const prepared = await vault.prepareCommit(conversation.id, members, {
-      groupId: founding ? conversation.groupId : undefined,
+      groupId: founding ? groupId : undefined,
       suite,
       keyPackages: claimed,
       name,
@@ -190,6 +203,7 @@ export function createMessenger(vault: WorkerClient = deviceVault(), userId?: nu
         body: prepared.commit,
         welcome: prepared.welcome,
         welcomeDeviceIds: prepared.welcomeDeviceIds,
+        ...(replace ? { replaces: { epoch: status.epoch, groupId } } : {}),
       });
       await vault.confirmCommit(conversation.id, posted.seq, posted.createdAt);
       if (!founding && prepared.welcomeDeviceIds.length) {
@@ -201,6 +215,22 @@ export function createMessenger(vault: WorkerClient = deviceVault(), userId?: nu
       await vault.discardCommit(conversation.id);
       if (isStale(error)) return false;
       throw error;
+    }
+  }
+
+  // Only a sender moves a conversation: if every reader tried, each attempt would use up a key package per device.
+  async function moveToHybrid(conversation: Conversation, local: LocalDevice) {
+    const status = await vault.groupStatus(conversation.id);
+    // A device still missing from this group is added first, because that is what sends it the history.
+    if (!status.hasGroup || status.suite === HYBRID_SUITE || await needsChanges(conversation)) return;
+    const members = await directory(conversation.id);
+    if (consideredForMove.get(conversation.id) === members) return;
+    consideredForMove.set(conversation.id, members);
+    if (!await everyoneCanMove(conversation, members)) return;
+    try {
+      if (await commit(conversation, local, { replace: true })) await pull(conversation.id, local);
+    } catch (error) {
+      console.warn('[Messaging] Could not move a conversation to the hybrid suite:', (error as Error).message);
     }
   }
 
@@ -343,6 +373,7 @@ export function createMessenger(vault: WorkerClient = deviceVault(), userId?: nu
       if ((await syncNow(conversation)).outcome === 'waiting') {
         throw new ApiError('This device has not been added to the conversation yet', { status: 409, code: 'NOT_IN_GROUP' });
       }
+      await moveToHybrid(conversation, local);
       return withRetries(conversation, async (current) => {
         if (await needsChanges(current) && !await commit(current, local)) return null;
         try {
@@ -359,7 +390,7 @@ export function createMessenger(vault: WorkerClient = deviceVault(), userId?: nu
       if ((await vault.groupStatus(conversation.id)).hasGroup || conversation.epoch !== 0) {
         await syncNow(conversation);
       }
-      await withRetries(conversation, async (current) => ((await commit(current, local, name)) ? true : null));
+      await withRetries(conversation, async (current) => ((await commit(current, local, { name })) ? true : null));
     }),
 
     async checkTrust(conversation) {

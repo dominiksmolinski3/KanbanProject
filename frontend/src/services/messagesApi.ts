@@ -150,7 +150,7 @@ export const messagesApi = {
     postJson<ClaimedKeyPackage[]>(`${CONVERSATIONS}/${id}/key-packages`, { deviceIds, suite }),
 
   commit: (id: number, body: { deviceId: number; epoch: number; body: string; welcome: string | null;
-    welcomeDeviceIds: number[]; suite: number }) => postJson<Posted>(`${CONVERSATIONS}/${id}/commits`, body),
+    welcomeDeviceIds: number[]; suite: number; replaces?: { epoch: number; groupId: string } }) => postJson<Posted>(`${CONVERSATIONS}/${id}/commits`, body),
 
   post: (id: number, body: { deviceId: number; epoch: number; body: string; suite: number }) =>
     postJson<Posted>(`${CONVERSATIONS}/${id}/messages`, body),

@@ -3,8 +3,8 @@
  */
 import { keyLogVectors } from '../../testFixtures/keyLogVectors';
 import { memoryArchive } from '../../crypto/archive';
-import { CLASSIC_SUITE, HYBRID_SUITE } from '../../crypto/constants';
-import { fromBase64, toBase64 } from '../../crypto/bytes';
+import { CLASSIC_SUITE, HYBRID_SUITE, isStronger } from '../../crypto/constants';
+import { fromBase64, toBase64, utf8 } from '../../crypto/bytes';
 import { createDeviceVault } from '../../crypto/deviceVault';
 import { createMessagingEngine, type DirectoryMember, type Lock, type ServerMessage } from '../../crypto/engine';
 import { memoryKeyStore, type LocalDevice } from '../../crypto/keyStore';
@@ -29,7 +29,7 @@ interface FakeDevice {
 class FakeServer {
   epoch = 0;
   suite: number | undefined = CLASSIC_SUITE;
-  groupId = 'group-7';
+  groupId = toBase64(utf8('group-7'));
   needsCommit = false;
   messages: ServerMessage[] = [];
   welcomes: { id: number; deviceId: number; conversationId: number; seq: number; body: string }[] = [];
@@ -47,7 +47,7 @@ class FakeServer {
 
   conversation(): Conversation {
     return {
-      id: 7, kind: 'GROUP', boardId: null, boardName: null, groupId: toBase64(new TextEncoder().encode(this.groupId)), epoch: this.epoch, suite: this.suite,
+      id: 7, kind: 'GROUP', boardId: null, boardName: null, groupId: this.groupId, epoch: this.epoch, suite: this.suite,
       needsCommit: this.needsCommit, historyVisibility: this.historyVisibility, whoCanAdd: 'MEMBERS', disappearAfter: null,
       lastSeq: this.messages.length, createdAt: '2026-11-19T10:00:00Z', lastActivityAt: '2026-11-19T10:00:00Z',
       unread: 0, me: { role: 'ADMIN', state: 'ACTIVE', joinedSeq: 1, deliveredSeq: 0, readSeq: 0, muted: false, pinned: false,
@@ -78,10 +78,17 @@ class FakeServer {
     this.holders.clear();
   }
 
+  everyoneIsReady() {
+    this.devices.forEach((device) => {
+      device.entry.suites = [CLASSIC_SUITE, HYBRID_SUITE];
+    });
+  }
+
   startOver(suite: number) {
     this.epoch = 0;
     this.suite = suite;
-    this.groupId = `group-7, suite ${suite}`;
+    this.groupId = toBase64(utf8(`group-7, suite ${suite}`));
+    this.everyoneIsReady();
     this.holders.clear();
   }
 
@@ -99,8 +106,18 @@ class FakeServer {
         return { deviceId: device.deviceId, userId: device.userId, keyPackage: taken.data };
       }),
     commit: async (_id: number, body: { deviceId: number; epoch: number; suite: number; body: string; welcome: string | null;
-      welcomeDeviceIds: number[] }) => {
-      if (body.epoch !== this.epoch || body.suite !== (this.suite ?? CLASSIC_SUITE)) throw this.stale();
+      welcomeDeviceIds: number[]; replaces?: { epoch: number; groupId: string } }) => {
+      if (body.replaces) {
+        const reached = [body.deviceId, ...body.welcomeDeviceIds];
+        if (body.replaces.epoch !== this.epoch || this.needsCommit || !isStronger(body.suite, this.suite!)
+          || this.devices.some((device) => !device.entry.revoked && !reached.includes(device.deviceId))) throw this.stale();
+        this.epoch = 0;
+        this.groupId = body.replaces.groupId;
+        this.holders.clear();
+      }
+      const recorded = this.suite ?? CLASSIC_SUITE;
+      if (body.epoch !== this.epoch || (body.suite !== recorded && (this.epoch || !isStronger(body.suite, recorded)))) throw this.stale();
+      if (this.suite !== undefined) this.suite = body.suite;
       this.epoch++;
       this.needsCommit = false;
       const seq = this.messages.length + 1;
@@ -157,7 +174,7 @@ jest.mock('../../services/messagesApi', () => ({
 
 let nextDeviceId = 1;
 
-async function addDevice(userId: number): Promise<FakeDevice> {
+async function addDevice(userId: number, suites = [CLASSIC_SUITE, HYBRID_SUITE]): Promise<FakeDevice> {
   const store = memoryKeyStore();
   const vault = createDeviceVault(store);
   const { publicKey } = await vault.createIdentity();
@@ -175,7 +192,7 @@ async function addDevice(userId: number): Promise<FakeDevice> {
     entry: {
       id: deviceId, signatureKey: toBase64(prepared.signatureKey), credential: toBase64(prepared.credential),
       identitySignature: toBase64(prepared.identitySignature), revoked: false,
-      suites: [CLASSIC_SUITE, HYBRID_SUITE],
+      suites,
     },
     packages: uploads.filter((upload) => !upload.lastResort)
       .map((upload) => ({ suite: upload.suite, data: toBase64(upload.data) })),
@@ -232,15 +249,120 @@ describe('the messenger', () => {
     expect(await bartek.messenger.search('nothing like it', [7], 5)).toEqual([]);
   });
 
-  describe('a conversation the server moved to the hybrid suite', () => {
-    async function classicPair() {
+  async function classicPair() {
+    const ania = await addDevice(1, [CLASSIC_SUITE]);
+    const bartek = await addDevice(2, [CLASSIC_SUITE]);
+    await ania.messenger.rename(mockServer.conversation(), 'Launch');
+    await bartek.messenger.acceptWelcomes();
+    await bartek.messenger.sync(mockServer.conversation());
+    expect(mockServer.suite).toBe(CLASSIC_SUITE);
+    return { ania, bartek };
+  }
+
+  describe('choosing the suite', () => {
+    test('a new conversation is hybrid when every device can join it', async () => {
       const ania = await addDevice(1);
-      const bartek = await addDevice(2);
-      await ania.messenger.rename(mockServer.conversation(), 'Launch');
-      await bartek.messenger.acceptWelcomes();
+      await addDevice(2);
+      await ania.messenger.sync(mockServer.conversation());
+
+      expect(mockServer.suite).toBe(HYBRID_SUITE);
+      expect(mockServer.welcomes).toHaveLength(1);
+    });
+
+    test('one device that cannot join keeps a new conversation classic, and everyone in it', async () => {
+      const ania = await addDevice(1);
+      await addDevice(2, [CLASSIC_SUITE]);
+      await addDevice(3);
+      await ania.messenger.sync(mockServer.conversation());
+
+      expect(mockServer.suite).toBe(CLASSIC_SUITE);
+      expect(mockServer.welcomes).toHaveLength(2);
+    });
+
+    test('the first message sent once every device is ready moves the conversation, and nobody loses anything', async () => {
+      const { ania, bartek } = await classicPair();
+      await bartek.messenger.send(mockServer.conversation(), textPayload('before', null));
+      expect(mockServer.suite).toBe(CLASSIC_SUITE);
+
+      mockServer.everyoneIsReady();
+      ania.messenger.forgetDirectory();
+      await ania.messenger.send(mockServer.conversation(), textPayload('after', null));
+      expect(mockServer.suite).toBe(HYBRID_SUITE);
+      expect(mockServer.epoch).toBe(1);
+
       await bartek.messenger.sync(mockServer.conversation());
-      return { ania, bartek };
-    }
+      await bartek.messenger.send(mockServer.conversation(), textPayload('reply', null));
+      await ania.messenger.sync(mockServer.conversation());
+      for (const device of [ania, bartek]) {
+        const kept = await device.messenger.history(7, Infinity, 100);
+        expect(kept.map((item) => item.text)).toEqual(['before', 'after', 'reply']);
+        expect(await device.messenger.groupNames([7])).toEqual({ 7: 'Launch' });
+      }
+    });
+
+    test('a new device is added with its history before the conversation moves', async () => {
+      const { ania, bartek } = await classicPair();
+      await ania.messenger.send(mockServer.conversation(), textPayload('from before', null));
+      const phone = await addDevice(2);
+      mockServer.joinedAt[2] = '1970-01-01T00:00:00Z';
+      bartek.entry.revoked = true;
+      mockServer.everyoneIsReady();
+      ania.messenger.forgetDirectory();
+
+      await ania.messenger.send(mockServer.conversation(), textPayload('hello phone', null));
+      expect(mockServer.suite).toBe(CLASSIC_SUITE);
+      await ania.messenger.send(mockServer.conversation(), textPayload('on we go', null));
+      expect(mockServer.suite).toBe(HYBRID_SUITE);
+
+      await phone.messenger.acceptWelcomes();
+      await phone.messenger.sync(mockServer.conversation());
+      expect(await texts(phone)).toEqual(['from before', 'hello phone', 'on we go']);
+    });
+
+    test('two people who send at once move it once, and both messages arrive', async () => {
+      const { ania, bartek } = await classicPair();
+      mockServer.everyoneIsReady();
+      [ania, bartek].forEach((device) => device.messenger.forgetDirectory());
+
+      await Promise.all([
+        ania.messenger.send(mockServer.conversation(), textPayload('from ania', null)),
+        bartek.messenger.send(mockServer.conversation(), textPayload('from bartek', null)),
+      ]);
+
+      expect(mockServer.suite).toBe(HYBRID_SUITE);
+      for (const device of [ania, bartek]) {
+        await device.messenger.sync(mockServer.conversation());
+        expect((await texts(device)).sort()).toEqual(['from ania', 'from bartek']);
+      }
+    });
+
+    test('a refused move does not hold the message back, and is tried again only when the devices change', async () => {
+      const { ania } = await classicPair();
+      mockServer.everyoneIsReady();
+      ania.messenger.forgetDirectory();
+      const claim = jest.spyOn(mockServer.api, 'claim');
+      const accept = mockServer.api.commit;
+      mockServer.api.commit = async () => {
+        throw new ApiError('too large', { status: 400 });
+      };
+      const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+      await ania.messenger.send(mockServer.conversation(), textPayload('one', null));
+      await ania.messenger.send(mockServer.conversation(), textPayload('two', null));
+      expect(mockServer.suite).toBe(CLASSIC_SUITE);
+      expect(claim).toHaveBeenCalledTimes(1);
+      expect(warn).toHaveBeenCalledTimes(1);
+      warn.mockRestore();
+
+      mockServer.api.commit = accept;
+      ania.messenger.forgetDirectory(7);
+      await ania.messenger.send(mockServer.conversation(), textPayload('three', null));
+      expect(mockServer.suite).toBe(HYBRID_SUITE);
+      expect(await texts(ania)).toEqual(['one', 'two', 'three']);
+    });
+  });
+
+  describe('a conversation the server moved to the hybrid suite', () => {
 
     test('reads the rest of the old group, founds the new one under the same name and goes on', async () => {
       const { ania, bartek } = await classicPair();
