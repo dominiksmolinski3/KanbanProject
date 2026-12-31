@@ -135,6 +135,7 @@ export interface ReceiveResult {
 export interface ContactKeys {
   userId: number;
   identityKey: string | null;
+  identityKeyMlDsa?: string | null;
   log: KeyLogEntry[];
 }
 
@@ -161,6 +162,7 @@ interface OwnPosition {
 export interface Pin {
   userId: number;
   identityKey: string | null;
+  identityKeyMlDsa?: string | null;
   logId: number;
   logHash: string | null;
   verified: boolean;
@@ -236,6 +238,7 @@ const same = (one: Uint8Array, other: Uint8Array) =>
 const groupKey = (conversationId: number) => `group:${conversationId}`;
 const pendingKey = (conversationId: number) => `pending:${conversationId}`;
 const pinKey = (userId: number) => `pin:${userId}`;
+const mlDsaPinKey = (identityKey: string) => `ml-dsa:${identityKey}`;
 const LOG_HEAD_KEY = 'log:head';
 const LOG_KEY_KEY = 'log:key';
 const LOG_FORK_KEY = 'log:fork';
@@ -326,9 +329,16 @@ async function claimFault(claims: Claims, head: SignedHead, proofs: ConsistencyP
 export function createMessagingEngine(store: KeyStore, archive: Archive, lock: Lock = browserLock) {
   const verifiedDevices = new Map<string, boolean>();
   const verifiedBindings = new Map<string, Uint8Array | null>();
+  const pinnedMlDsa = new Map<string, string>();
 
   const signerOf = (opened: OpenedDevice): GroupSigner => opened.secrets;
   const ownCredential = (opened: OpenedDevice) => text(opened.secrets.credential);
+
+  async function mlDsaPin(identityKey: string): Promise<string | null> {
+    const known = pinnedMlDsa.get(identityKey) ?? await store.get<string | null>(mlDsaPinKey(identityKey));
+    if (known) pinnedMlDsa.set(identityKey, known);
+    return known ?? null;
+  }
 
   async function trust(directory: DirectoryMember[]): Promise<Trusted> {
     const byCredential = new Map<string, TrustedDevice>();
@@ -336,6 +346,8 @@ export function createMessagingEngine(store: KeyStore, archive: Archive, lock: L
     for (const member of directory) {
       members.add(member.userId);
       if (!member.identityKey) continue;
+      const pinned = await mlDsaPin(member.identityKey);
+      if (pinned && pinned !== member.identityKeyMlDsa) continue;
       const identityKey = fromBase64(member.identityKey);
       let mlDsaKey: Uint8Array | null = null;
       if (member.identityKeyMlDsa) {
@@ -346,6 +358,10 @@ export function createMessagingEngine(store: KeyStore, archive: Archive, lock: L
         }
         mlDsaKey = verifiedBindings.get(bindingKey) ?? null;
         if (!mlDsaKey) continue;
+        if (!pinned) {
+          await store.put(mlDsaPinKey(member.identityKey), member.identityKeyMlDsa);
+          pinnedMlDsa.set(member.identityKey, member.identityKeyMlDsa);
+        }
       }
       for (const device of member.devices) {
         const signatureKey = fromBase64(device.signatureKey);
@@ -921,7 +937,8 @@ export function createMessagingEngine(store: KeyStore, archive: Archive, lock: L
           }
           if (pin) {
             if (contact.log.some((entry) => entry.change === 'IDENTITY')
-              || (pin.identityKey !== null && contact.identityKey !== pin.identityKey)) {
+              || (pin.identityKey !== null && contact.identityKey !== pin.identityKey)
+              || (pin.identityKeyMlDsa && contact.identityKeyMlDsa !== pin.identityKeyMlDsa)) {
               notices.push('identity-changed');
             }
             if (contact.log.some((entry) => entry.change === 'DEVICE_ADDED')) {
@@ -933,6 +950,7 @@ export function createMessagingEngine(store: KeyStore, archive: Archive, lock: L
           await store.put(pinKey(contact.userId), {
             userId: contact.userId,
             identityKey: contact.identityKey,
+            identityKeyMlDsa: contact.identityKeyMlDsa ?? null,
             logId: last?.id ?? pin?.logId ?? 0,
             logHash: last?.entryHash ?? pin?.logHash ?? null,
             verified: Boolean(pin?.verified) && !identityChanged,
@@ -1026,6 +1044,7 @@ export function createMessagingEngine(store: KeyStore, archive: Archive, lock: L
         await store.put(pinKey(userId), {
           userId,
           identityKey,
+          identityKeyMlDsa: pin?.identityKeyMlDsa ?? null,
           logId: pin?.logId ?? 0,
           logHash: pin?.logHash ?? null,
           verified: verified && (pin?.identityKey ?? identityKey) === identityKey,

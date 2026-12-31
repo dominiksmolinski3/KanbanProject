@@ -336,7 +336,54 @@ describe('the messaging engine', () => {
     expect(await alice.engine.liveDeviceIds([member([alice]), swapped])).toEqual([]);
 
     const classical = { userId: 2, identityKey: bob.identityKey, devices: [bob.directoryEntry, bobsPhone.directoryEntry] };
-    expect(await alice.engine.liveDeviceIds([member([alice]), classical])).toEqual([bob.deviceId, bobsPhone.deviceId]);
+    expect(await carol.engine.liveDeviceIds([classical])).toEqual([bob.deviceId, bobsPhone.deviceId]);
+  });
+
+  test('an identity once seen with an ML-DSA key is never trusted without that key', async () => {
+    const store = memoryKeyStore();
+    const vault = createDeviceVault(store);
+    await vault.createIdentity();
+    await vault.prepareDevice(1, 1);
+    await vault.commitDevice(900, 1);
+    const reader = () => createMessagingEngine(store, memoryArchive(), serial);
+    const bob = await newDevice(2);
+    const rogue = await newDevice(2, bob);
+    const hybrid: DirectoryMember = { userId: 2, identityKey: bob.identityKey, ...bob.binding, devices: [bob.directoryEntry] };
+    const forged = { ...rogue.directoryEntry, identitySignatureMlDsa: null };
+    const stripped: DirectoryMember = { userId: 2, identityKey: bob.identityKey, devices: [bob.directoryEntry, forged] };
+
+    expect(await reader().liveDeviceIds([stripped])).toEqual([bob.deviceId, rogue.deviceId]);
+    expect(await reader().liveDeviceIds([hybrid])).toEqual([bob.deviceId]);
+
+    expect(await reader().liveDeviceIds([stripped])).toEqual([]);
+    expect(await reader().liveDeviceIds([hybrid])).toEqual([bob.deviceId]);
+  });
+
+  test('a contact whose ML-DSA key disappears is reported once and is no longer verified', async () => {
+    const alice = await newDevice(1);
+    const bob = await newDevice(2);
+    const keys = { userId: 2, identityKey: bob.identityKey, log: [] };
+    const hybrid = { ...keys, identityKeyMlDsa: bob.binding.identityKeyMlDsa };
+    const notices = async (contact: typeof keys) => (await alice.engine.checkContacts([contact]))[0].notices;
+
+    expect(await notices(hybrid)).toEqual([]);
+    await alice.engine.setVerified(2, bob.identityKey, true);
+    expect(await notices(hybrid)).toEqual([]);
+    expect((await alice.engine.pins([2]))[0].verified).toBe(true);
+
+    expect(await notices(keys)).toEqual(['identity-changed']);
+    expect((await alice.engine.pins([2]))[0].verified).toBe(false);
+    expect(await notices(keys)).toEqual([]);
+  });
+
+  test('a contact pinned before ML-DSA keys were recorded, or upgrading later, raises no extra notice', async () => {
+    const alice = await newDevice(1);
+    const bob = await newDevice(2);
+    const keys = { userId: 2, identityKey: bob.identityKey, log: [] };
+
+    await alice.engine.checkContacts([keys]);
+    expect(await alice.engine.checkContacts([{ ...keys, identityKeyMlDsa: bob.binding.identityKeyMlDsa }]))
+      .toEqual([{ userId: 2, notices: [] }]);
   });
 
   test('a message whose signature names another device is shown as unreadable', async () => {
