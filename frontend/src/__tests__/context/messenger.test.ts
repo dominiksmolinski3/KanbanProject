@@ -271,7 +271,7 @@ describe('the messenger', () => {
       await ania.messenger.sync(mockServer.conversation());
 
       expect(await bartek.messenger.acceptWelcomes()).toEqual([7]);
-      expect(await texts(bartek)).toEqual(['unread']);
+      expect((await bartek.messenger.sync(mockServer.conversation())).items.map((item) => item.text)).toContain('unread');
     });
 
     test('keeps the invitation while the old messages cannot be read', async () => {
@@ -308,6 +308,16 @@ describe('the messenger', () => {
       await ania.messenger.sync(mockServer.conversation());
 
       expect((await bartek.messenger.sync(mockServer.conversation())).outcome).toBe('waiting');
+    });
+
+    test('an invitation that cannot be used is reported, even after reading past it in the old group', async () => {
+      const { ania, bartek } = await classicPair();
+      mockServer.startOver(HYBRID_SUITE);
+      await ania.messenger.sync(mockServer.conversation());
+      mockServer.welcomes[0].body = toBase64(new Uint8Array([1, 2, 3]));
+
+      expect(await bartek.messenger.acceptWelcomes()).toEqual([]);
+      expect(mockServer.holders.has(bartek.deviceId)).toBe(false);
     });
 
     test('a suite this client does not know is left alone', async () => {
@@ -421,8 +431,23 @@ describe('the messenger', () => {
 
     mockServer.api.directory = read;
     await Promise.all([bartek.messenger.acceptWelcomes(), bartek.messenger.acceptWelcomes()]);
-    expect(dropped.mock.calls.map((call) => call[2])).toEqual([false, false]);
+    expect(dropped.mock.calls.map((call) => call[2])).toEqual([false]);
     expect((await bartek.messenger.sync(mockServer.conversation())).outcome).toBe('synced');
+  });
+
+  test('messages pulled by a second look at the invitations, or by a send, are still handed over by the next sync', async () => {
+    const ania = await addDevice(1);
+    const bartek = await addDevice(2);
+    const shown = async (device: FakeDevice) =>
+      (await device.messenger.sync(mockServer.conversation())).items.map((item) => item.text);
+    await ania.messenger.send(mockServer.conversation(), textPayload('hello', null));
+
+    const [, synced] = await Promise.all([bartek.messenger.acceptWelcomes(), shown(bartek), bartek.messenger.acceptWelcomes()]);
+    expect(synced).toEqual(['hello']);
+
+    await ania.messenger.send(mockServer.conversation(), textPayload('while bartek types', null));
+    await bartek.messenger.send(mockServer.conversation(), textPayload('hi', null));
+    expect(await shown(bartek)).toEqual(['while bartek types']);
   });
 
   test('a welcome to a conversation the account has left is thrown away', async () => {

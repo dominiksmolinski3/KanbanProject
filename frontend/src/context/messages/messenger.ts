@@ -19,6 +19,8 @@ export interface SyncResult {
   cursor: number;
 }
 
+type Pulled = Omit<SyncResult, 'items'>;
+
 const suiteOf = (conversation: Conversation) => conversation.suite ?? CLASSIC_SUITE;
 
 const isOutdated = (conversation: Conversation, status: GroupStatus) =>
@@ -65,6 +67,8 @@ export function createMessenger(vault: WorkerClient = deviceVault(), userId?: nu
   readDevice: () => Promise<LocalDevice | null> = () => readLocalDevice()): Messenger {
   const directories = new Map<number, Promise<DirectoryMember[]>>();
   const running = new Map<number, Promise<unknown>>();
+  const unseen = new Map<number, ArchivedMessage[]>();
+  let accepting: Promise<unknown> = Promise.resolve();
 
   const device = async () => {
     const local = await readDevice();
@@ -94,17 +98,23 @@ export function createMessenger(vault: WorkerClient = deviceVault(), userId?: nu
     return next;
   };
 
-  async function pull(conversationId: number, local: LocalDevice): Promise<SyncResult> {
-    const items: ArchivedMessage[] = [];
+  // Sending, committing and joining pull too, and what they pulled is handed over by the next sync.
+  const handOver = (conversationId: number, pulled: Pulled): SyncResult => {
+    const items = unseen.get(conversationId) ?? [];
+    unseen.delete(conversationId);
+    return { ...pulled, items };
+  };
+
+  async function pull(conversationId: number, local: LocalDevice): Promise<Pulled> {
     for (;;) {
       const status = await vault.groupStatus(conversationId);
       const page = await messagesApi.messages(conversationId, status.cursor);
-      if (!page.length) return { outcome: 'synced', items, cursor: status.cursor };
+      if (!page.length) return { outcome: 'synced', cursor: status.cursor };
       const received = await vault.receiveMessages(conversationId, page, await directory(conversationId),
         local.deviceId);
-      items.push(...received.items);
-      if (received.removed) return { outcome: 'removed', items, cursor: received.cursor };
-      if (page.length < 100) return { outcome: 'synced', items, cursor: received.cursor };
+      unseen.set(conversationId, [...(unseen.get(conversationId) ?? []), ...received.items]);
+      if (received.removed) return { outcome: 'removed', cursor: received.cursor };
+      if (page.length < 100) return { outcome: 'synced', cursor: received.cursor };
     }
   }
 
@@ -207,15 +217,14 @@ export function createMessenger(vault: WorkerClient = deviceVault(), userId?: nu
     return { items, seq: posted.seq, createdAt: posted.createdAt };
   }
 
-  async function syncNow(conversation: Conversation): Promise<SyncResult> {
+  async function syncNow(conversation: Conversation): Promise<Pulled> {
     const local = await requireDevice();
+    if (!SUITES.includes(suiteOf(conversation))) return { outcome: 'waiting', cursor: 0 };
     let status = await vault.groupStatus(conversation.id);
-    if (!SUITES.includes(suiteOf(conversation))) return { outcome: 'waiting', items: [], cursor: 0 };
-    const left = isOutdated(conversation, status) ? await pull(conversation.id, local) : null;
     const lacksGroup = () => !status.hasGroup || isOutdated(conversation, status);
-    if (left) status = await vault.groupStatus(conversation.id);
-    const waiting: SyncResult = { outcome: 'waiting', items: left?.items ?? [], cursor: left?.cursor ?? 0 };
+    const waiting: Pulled = { outcome: 'waiting', cursor: status.cursor };
     if (lacksGroup()) {
+      if (status.hasGroup) await pull(conversation.id, local);
       await acceptWelcomes();
       status = await vault.groupStatus(conversation.id);
     }
@@ -225,16 +234,22 @@ export function createMessenger(vault: WorkerClient = deviceVault(), userId?: nu
       status = await vault.groupStatus(conversation.id);
       if (lacksGroup()) return waiting;
     }
-    const synced = await pull(conversation.id, local);
-    return left ? { ...synced, items: [...left.items, ...synced.items] } : synced;
+    return pull(conversation.id, local);
   }
 
   // The new group replaces the stored one, and nothing sent to the old group can be read after that.
-  async function finishOldGroup(conversationId: number, local: LocalDevice) {
-    if ((await vault.groupStatus(conversationId)).hasGroup) await pull(conversationId, local);
+  async function finishOldGroup(conversationId: number, welcomeSeq: number, local: LocalDevice) {
+    const status = await vault.groupStatus(conversationId);
+    if (status.hasGroup && status.cursor < welcomeSeq) await pull(conversationId, local);
   }
 
-  async function acceptWelcomes(): Promise<number[]> {
+  const acceptWelcomes = (): Promise<number[]> => {
+    const next = accepting.catch(() => undefined).then(acceptNow);
+    accepting = next;
+    return next;
+  };
+
+  async function acceptNow(): Promise<number[]> {
     const local = await device();
     if (!local) return [];
     const joined: number[] = [];
@@ -243,14 +258,15 @@ export function createMessenger(vault: WorkerClient = deviceVault(), userId?: nu
       try {
         const members = await messagesApi.directory(welcome.conversationId);
         directories.set(welcome.conversationId, Promise.resolve(members));
-        await finishOldGroup(welcome.conversationId, local);
+        await finishOldGroup(welcome.conversationId, welcome.seq, local);
         try {
           await vault.acceptWelcome(welcome.conversationId, welcome.seq, welcome.body, members);
           joined.push(welcome.conversationId);
         } catch (error) {
           console.warn('[Messaging] Could not join from a welcome:', (error as Error).message);
           const status = await vault.groupStatus(welcome.conversationId);
-          rejected = !status.hasGroup || status.cursor < welcome.seq;
+          rejected = !status.hasGroup || status.cursor < welcome.seq
+            || isOutdated(await messagesApi.get(welcome.conversationId), status);
         }
       } catch (error) {
         console.warn('[Messaging] Could not read a welcome:', (error as Error).message);
@@ -304,17 +320,19 @@ export function createMessenger(vault: WorkerClient = deviceVault(), userId?: nu
 
     acceptWelcomes,
 
-    sync: (conversation) => exclusive(conversation.id, () => syncNow(conversation)),
+    sync: (conversation) => exclusive(conversation.id, async () => handOver(conversation.id, await syncNow(conversation))),
 
     settle: (conversation) => exclusive(conversation.id, async () => {
       const local = await requireDevice();
       if (!(await vault.groupStatus(conversation.id)).hasGroup) return null;
-      const synced = await syncNow(conversation);
-      if (synced.outcome !== 'synced') return synced;
-      directories.delete(conversation.id);
-      if (!await needsChanges(await messagesApi.get(conversation.id)) || !await commit(conversation, local)) return synced;
-      const after = await pull(conversation.id, local);
-      return { ...after, items: [...synced.items, ...after.items] };
+      let synced = await syncNow(conversation);
+      if (synced.outcome === 'synced') {
+        directories.delete(conversation.id);
+        if (await needsChanges(await messagesApi.get(conversation.id)) && await commit(conversation, local)) {
+          synced = await pull(conversation.id, local);
+        }
+      }
+      return handOver(conversation.id, synced);
     }),
 
     send: (conversation, payload) => exclusive(conversation.id, async () => {
