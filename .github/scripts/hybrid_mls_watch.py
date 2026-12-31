@@ -25,6 +25,7 @@ RELEVANT_NOTES = re.compile(
     r"\b(?:interop(?:erab\w*)?|openmls|mlspp|mls\+\+|hybrid|post[- ]?quantum|"
     r"x[- ]?wing|ml[- ]?kem|ml[- ]?dsa|pq[- ]?ciphersuites?)", re.I
 )
+DEPENDENCY_BUMP = re.compile(r"^\W*Bump \S+ from .*$", re.M)
 
 
 def api(path, *args, body=None):
@@ -67,7 +68,7 @@ def report(release, previous):
     before, after = released_suites(previous), released_suites(tag)
     changes = [f"- `{name}` → `0x{value:04x}`" for name, value in sorted(after.items())
                if before.get(name) != value]
-    if not changes and not RELEVANT_NOTES.search(release["body"] or ""):
+    if not changes and not RELEVANT_NOTES.search(DEPENDENCY_BUMP.sub("", release["body"] or "")):
         return None
     root = f"https://github.com/{UPSTREAM}"
     message = f"[ts-mls {tag}]({root}/releases/tag/{tag}) shipped. "

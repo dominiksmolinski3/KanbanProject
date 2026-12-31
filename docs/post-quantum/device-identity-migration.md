@@ -119,19 +119,19 @@ protected channel.
   Ed25519 identity key. From then on it trusts no device of that identity if the directory leaves the
   ML-DSA key out or serves another one, and it reports the contact as "identity changed". An identity
   the browser has only ever seen as Ed25519-only is still accepted, until step 5.
-- **Libraries.** `@noble/post-quantum` 0.7.1 (pinned exactly) signs in the browser, and the JDK's
+- **Libraries.** `@noble/post-quantum` (pinned exactly in `frontend/package.json`) signs in the browser, and the JDK's
   `ML-DSA-65` verifies on the server. `IdentitySignaturesTest` verifies a signature noble made, so a
-  disagreement between the two shows up in CI rather than at registration. The package's own
-  `@noble/ciphers` 2.4.0 is nested under it, because ts-mls 1.6.4 pins 2.1.1 as a peer.
+  disagreement between the two shows up in CI rather than at registration. ts-mls names the same
+  exact version as a peer dependency, so the two are upgraded together.
 - **Old clients** that predate this change keep working against Ed25519-only identities. For a
   hybrid identity they cannot register a device or set a PIN (no ML-DSA signature), and they need a
   refresh, as with #826.
 
 ## Follow-up work
 
-- Audit `@noble/post-quantum` the way `@noble/curves` 2.0.1 is pinned and audited for ts-mls.
+- Audit `@noble/post-quantum` the way `@noble/curves` is pinned and audited for ts-mls.
 - Step 5, the cutoff: reject Ed25519-only identities, mark them in `CryptoStatusDto` and drop the
   Ed25519 requirement from the trust rule once every client in use verifies ML-DSA.
 - Keep the signing in the web worker (`crypto/worker.ts` is the only place that holds private keys).
-- The MLS suite's own Ed25519 (device `signKey`s and credentials) migrates with the messenger
-  group suite task in #816, not here; the identity signature is a separate layer on top.
+- The MLS suite's own Ed25519 (device `signKey`s and credentials) is a separate layer. The hybrid
+  suite the messenger uses still signs with it, and #816 tracks what to do about that.
