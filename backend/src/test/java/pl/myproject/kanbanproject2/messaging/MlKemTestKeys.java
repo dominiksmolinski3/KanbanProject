@@ -23,7 +23,11 @@ public record MlKemTestKeys(KeyPair pair) {
     }
 
     public static PinEvaluationRequest question(byte[] blinded) {
-        return new PinEvaluationRequest(blinded, PinEvaluator.VERSION, generate().publicKey());
+        return new PinEvaluationRequest(blinded, PinEvaluator.VERSION, generate().publicKey(), null);
+    }
+
+    PinEvaluationRequest ask(byte[] blinded, boolean newPin) {
+        return new PinEvaluationRequest(blinded, PinEvaluator.VERSION, publicKey(), newPin);
     }
 
     public byte[] publicKey() {

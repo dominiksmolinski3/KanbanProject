@@ -7,6 +7,7 @@ import type { PinAnswer, PinQuestion } from '../crypto/pin';
 import type { CreatedIdentity, IdentityUpgrade, PinWrap, PreparedDevice, SignedWrap } from '../crypto/deviceVault';
 
 const API_BASE_URL = '/api';
+const PIN_EVALUATE = `${API_BASE_URL}/crypto/pin/evaluate`;
 const HISTORY_BACKUP = `${API_BASE_URL}/crypto/history-backup`;
 
 export interface SuiteKeyPackages {
@@ -41,6 +42,16 @@ export interface PinStatus {
   attemptsLeft: number;
   version?: PinVersion;
   resetRequired?: boolean;
+}
+
+interface PinEvaluation {
+  evaluated: string;
+  encapsulation?: string | null;
+}
+
+/** The salt belongs to the answer: the server needs it back when the PIN is stored. */
+export interface NewPinAnswer extends PinAnswer {
+  salt: Uint8Array;
 }
 
 export interface HistoryBackupStatus {
@@ -90,6 +101,17 @@ const identityBody = (identity: CreatedIdentity, recoveryWrap: Uint8Array | null
   bindingSignatureMlDsa: toBase64(identity.bindingSignatureMlDsa),
 });
 
+const questionBody = (question: PinQuestion, version: PinVersion) => ({
+  blinded: toBase64(question.blinded),
+  version,
+  ...(question.kemPublic && { kemPublic: toBase64(question.kemPublic) }),
+});
+
+const pinAnswer = (evaluation: PinEvaluation): PinAnswer => ({
+  evaluated: fromBase64(evaluation.evaluated),
+  encapsulation: evaluation.encapsulation ? fromBase64(evaluation.encapsulation) : null,
+});
+
 export const cryptoApi = {
   status: () => getJson<MessagingStatus>(`${API_BASE_URL}/crypto/status`),
 
@@ -119,26 +141,23 @@ export const cryptoApi = {
       signatureMlDsa: toBase64(wrap.signatureMlDsa),
     }),
 
-  evaluatePin: async (question: PinQuestion, version: PinVersion = PIN_EVALUATOR_VERSION): Promise<PinAnswer> => {
-    const answer = await postJson<{ evaluated: string; encapsulation?: string | null }>(
-      `${API_BASE_URL}/crypto/pin/evaluate`, {
-        blinded: toBase64(question.blinded),
-        version,
-        ...(question.kemPublic && { kemPublic: toBase64(question.kemPublic) }),
-      });
-    return {
-      evaluated: fromBase64(answer.evaluated),
-      encapsulation: answer.encapsulation ? fromBase64(answer.encapsulation) : null,
-    };
+  evaluatePin: async (question: PinQuestion, version: PinVersion = PIN_EVALUATOR_VERSION): Promise<PinAnswer> =>
+    pinAnswer(await postJson<PinEvaluation>(PIN_EVALUATE, questionBody(question, version))),
+
+  evaluateNewPin: async (question: PinQuestion): Promise<NewPinAnswer> => {
+    const evaluation = await postJson<PinEvaluation & { salt: string }>(PIN_EVALUATE,
+      { ...questionBody(question, PIN_EVALUATOR_VERSION), newPin: true });
+    return { ...pinAnswer(evaluation), salt: fromBase64(evaluation.salt) };
   },
 
-  setPin: (wrap: PinWrap) =>
+  setPin: (wrap: PinWrap, salt: Uint8Array) =>
     putJson<PinStatus>(`${API_BASE_URL}/crypto/pin`, {
       wrappedPrivate: toBase64(wrap.wrappedPrivate),
       verifier: toBase64(wrap.verifier),
       signature: toBase64(wrap.signature),
       signatureMlDsa: toBase64(wrap.signatureMlDsa),
       version: PIN_EVALUATOR_VERSION,
+      salt: toBase64(salt),
     }),
 
   unlockWithPin: (proof: Uint8Array) =>

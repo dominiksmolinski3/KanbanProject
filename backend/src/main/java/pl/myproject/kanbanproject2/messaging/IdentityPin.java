@@ -40,17 +40,21 @@ public class IdentityPin {
     @Column(name = "evaluator_version", nullable = false, length = 16)
     private String evaluatorVersion;
 
+    @Column(name = "salt")
+    private byte[] salt;
+
     protected IdentityPin() {
     }
 
-    public IdentityPin(User user, byte[] wrappedPrivate, byte[] verifier, Instant updatedAt) {
+    public IdentityPin(User user, byte[] wrappedPrivate, byte[] verifier, byte[] salt, Instant updatedAt) {
         this.user = user;
-        replace(wrappedPrivate, verifier, updatedAt);
+        replace(wrappedPrivate, verifier, salt, updatedAt);
     }
 
-    public void replace(byte[] wrappedPrivate, byte[] verifier, Instant updatedAt) {
+    public void replace(byte[] wrappedPrivate, byte[] verifier, byte[] salt, Instant updatedAt) {
         this.wrappedPrivate = wrappedPrivate.clone();
         this.verifier = verifier.clone();
+        this.salt = salt.clone();
         this.failedAttempts = 0;
         this.updatedAt = updatedAt;
         this.evaluatorVersion = PinEvaluator.VERSION;
@@ -70,6 +74,10 @@ public class IdentityPin {
 
     public byte[] getVerifier() {
         return verifier.clone();
+    }
+
+    public byte[] getSalt() {
+        return salt == null ? null : salt.clone();
     }
 
     public int getFailedAttempts() {

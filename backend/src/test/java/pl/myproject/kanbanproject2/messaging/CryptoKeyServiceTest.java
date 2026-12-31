@@ -264,7 +264,7 @@ class CryptoKeyServiceTest {
         @DisplayName("starting over replaces the key, revokes every device and drops the PIN and history backup")
         void replacingRevokesEverything() {
             IdentityKey stored = storedIdentity(new byte[]{9});
-            IdentityPin pin = new IdentityPin(caller, new byte[1], new byte[32], NOW);
+            IdentityPin pin = new IdentityPin(caller, new byte[1], new byte[32], new byte[32], NOW);
             when(identities.findById(7)).thenReturn(Optional.of(stored));
             when(pins.findById(7)).thenReturn(Optional.of(pin));
             HistoryBackup backup = new HistoryBackup(7, "history-backups/7/a", 42, NOW);

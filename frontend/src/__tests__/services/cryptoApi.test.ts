@@ -49,10 +49,10 @@ describe('cryptoApi', () => {
 
   test('adds a recovery key and sets a PIN with their signatures', async () => {
     await cryptoApi.setRecoveryKey({ wrappedPrivate: bytes(1), signature: bytes(2), signatureMlDsa: bytes(6) });
-    await cryptoApi.setPin({ wrappedPrivate: bytes(1), verifier: bytes(3), signature: bytes(2), signatureMlDsa: bytes(6) });
+    await cryptoApi.setPin({ wrappedPrivate: bytes(1), verifier: bytes(3), signature: bytes(2), signatureMlDsa: bytes(6) }, bytes(9));
 
     expect(sent(0)).toEqual({ path: '/api/crypto/identity/backup', method: 'PUT', body: { wrappedPrivate: 'AQ==', signature: 'Ag==', signatureMlDsa: 'Bg==' } });
-    expect(sent(1)).toEqual({ path: '/api/crypto/pin', method: 'PUT', body: { wrappedPrivate: 'AQ==', verifier: 'Aw==', signature: 'Ag==', signatureMlDsa: 'Bg==', version: 'v2' } });
+    expect(sent(1)).toEqual({ path: '/api/crypto/pin', method: 'PUT', body: { wrappedPrivate: 'AQ==', verifier: 'Aw==', signature: 'Ag==', signatureMlDsa: 'Bg==', version: 'v2', salt: 'CQ==' } });
   });
 
   test('evaluates a blinded PIN and unlocks with the proof', async () => {
@@ -69,6 +69,14 @@ describe('cryptoApi', () => {
     expect(sent(0)).toEqual({ path: '/api/crypto/pin/evaluate', method: 'POST', body: { blinded: 'BA==', kemPublic: 'Bg==', version: 'v2' } });
     expect(sent(1)).toEqual({ path: '/api/crypto/pin/evaluate', method: 'POST', body: { blinded: 'BA==', version: 'v1' } });
     expect(sent(2)).toEqual({ path: '/api/crypto/pin/unlock', method: 'POST', body: { proof: 'BQ==' } });
+  });
+
+  test('asks for an answer for a new PIN and gets the salt that belongs to it', async () => {
+    (window.fetch as jest.Mock).mockResolvedValueOnce(ok({ evaluated: 'Bw==', encapsulation: 'CA==', salt: 'CQ==' }));
+
+    expect(await cryptoApi.evaluateNewPin({ blinded: bytes(4), kemPublic: bytes(6) }))
+      .toEqual({ evaluated: bytes(7), encapsulation: bytes(8), salt: bytes(9) });
+    expect(sent(0)).toEqual({ path: '/api/crypto/pin/evaluate', method: 'POST', body: { blinded: 'BA==', kemPublic: 'Bg==', version: 'v2', newPin: true } });
   });
 
   test('registers a device with its session, signature and key packages', async () => {
