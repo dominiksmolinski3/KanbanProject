@@ -115,6 +115,10 @@ protected channel.
   entry whose subject is `Ed25519 key ‖ ML-DSA key`, so contacts see "identity changed". The safety
   number of a hybrid party hashes `Ed25519 key ‖ SHA-512(ML-DSA key)`, so the code people compare
   covers the post-quantum key too.
+- **Downgrade protection on clients.** A browser records the ML-DSA key it first saw bound to an
+  Ed25519 identity key. From then on it trusts no device of that identity if the directory leaves the
+  ML-DSA key out or serves another one, and it reports the contact as "identity changed". An identity
+  the browser has only ever seen as Ed25519-only is still accepted, until step 5.
 - **Libraries.** `@noble/post-quantum` 0.7.1 (pinned exactly) signs in the browser, and the JDK's
   `ML-DSA-65` verifies on the server. `IdentitySignaturesTest` verifies a signature noble made, so a
   disagreement between the two shows up in CI rather than at registration. The package's own

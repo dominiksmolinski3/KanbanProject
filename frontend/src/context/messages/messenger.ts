@@ -333,6 +333,7 @@ export function createMessenger(vault: WorkerClient = deviceVault(), userId?: nu
         return {
           userId: member.userId,
           identityKey: member.identityKey,
+          identityKeyMlDsa: member.identityKeyMlDsa,
           log: await messagesApi.keyLog(member.userId, pin?.logId ?? 0),
         };
       }));
@@ -383,7 +384,8 @@ export function createMessenger(vault: WorkerClient = deviceVault(), userId?: nu
           { userId: otherId, identityKey: theirs, identityKeyMlDsa: them?.identityKeyMlDsa },
         ),
         identityKey: theirs,
-        verified: pin.verified && pin.identityKey === theirs,
+        verified: pin.verified && pin.identityKey === theirs
+          && (!pin.identityKeyMlDsa || pin.identityKeyMlDsa === them?.identityKeyMlDsa),
       };
     },
 
