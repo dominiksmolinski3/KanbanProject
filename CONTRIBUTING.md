@@ -215,6 +215,11 @@ k6 scenarios live in [loadtest/](loadtest/) and the README has the commands. Acc
 `loadtest/seed.mjs`, not from k6. `loadtest/docker-compose.loadtest.yml` is for local runs only and
 must never be used in CI.
 
+### MLS interoperability
+
+Run `node interop/openmls/run.mjs` after changing the messenger's MLS suite, group extensions or
+ts-mls version ([interop/openmls/README.md](interop/openmls/README.md)). CI does not run it.
+
 ## Traps
 
 Each of these is a reasonable edit that breaks something. Where a guard test exists it is named, and

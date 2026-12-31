@@ -1595,7 +1595,8 @@ For interoperability testing, start with [draft-08](https://datatracker.ietf.org
 suite `0x0010` (ML-KEM-768 + X25519, AES-128-GCM, SHA-256, Ed25519).
 The corresponding ts-mls X-Wing entry uses `0xf013`. Matching primitive names alone
 do not establish wire compatibility. Check HPKE key derivation and encoding, then verify
-KeyPackages, Welcomes and commits in both directions with a second implementation.
+KeyPackages, Welcomes and commits in both directions with a second implementation:
+[interop/openmls](../interop/openmls/README.md) runs that check for `0x0010` against OpenMLS.
 [OpenMLS](https://github.com/openmls/openmls/pull/2354) has feature-gated draft-08 IDs.
 [mls-rs](https://github.com/awslabs/mls-rs/pull/422) is working on suite `0x0020` with ML-DSA-44.
 

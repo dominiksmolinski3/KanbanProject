@@ -319,6 +319,7 @@ app builds and runs, just without notifications.
 - `observability/`: Prometheus and Grafana configuration and dashboards
 - `ansible/`: the monitoring VM's configuration ([ansible/README.md](ansible/README.md))
 - `loadtest/`: k6 scenarios
+- `interop/`: the messenger's MLS code checked against OpenMLS ([interop/openmls/README.md](interop/openmls/README.md))
 - `.github/workflows/`: CI/CD
 - `docs/`: architecture notes and diagrams ([docs/architecture.md](docs/architecture.md) explains
   why things are built the way they are)
