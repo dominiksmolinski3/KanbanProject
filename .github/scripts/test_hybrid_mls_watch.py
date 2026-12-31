@@ -23,9 +23,9 @@ class HybridMlsWatch(unittest.TestCase):
     def test_catches_missed_releases_and_a_repeat_run_posts_nothing(self):
         releases = [
             release("v2.0.0", 1, "2026-11-30"),
-            release("v2.0.1", 2, "2026-12-01", "Fix logging"),
+            release("v2.0.1", 2, "2026-12-01", "* Bump @noble/post-quantum from 0.7.1 to 0.8.0 by @dependabot[bot]\n* Fix logging"),
             release("v2.1.0", 3, "2026-12-02"),
-            release("v2.1.1", 4, "2026-12-03", "OpenMLS interoperability"),
+            release("v2.1.1", 4, "2026-12-03", "* Bump knip from 6.1.0 to 6.2.0\n* OpenMLS interoperability"),
             release("v2.2.0-rc.1", 5, "2026-12-04", "Hybrid support"),
         ]
         comments = []

@@ -1611,8 +1611,8 @@ A browser that has not been opened since the hybrid release keeps its conversati
 until it is opened or expires after 180 days.
 
 The daily `hybrid-mls-watch.yml` workflow comments on #816 for new IETF draft revisions
-after 08 and stable ts-mls releases that add or renumber PQ suites or mention PQ or
-interoperability in release notes. It also flags all stable, non-yanked crates.io releases
+and stable ts-mls releases that add or renumber PQ suites or mention PQ or interoperability in
+release notes, dependency bumps aside. It also flags all stable, non-yanked crates.io releases
 of OpenMLS and mls-rs and their respective libcrux and AWS-LC providers for review.
 These notifications do not imply interoperability.
 
