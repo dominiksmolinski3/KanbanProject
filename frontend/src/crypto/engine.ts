@@ -1,6 +1,6 @@
 import { decode, mlsMessageDecoder, wireformats, type ClientState } from 'ts-mls';
 import type { Archive, ArchiveRecord } from './archive';
-import { buffer, fromBase64, toBase64, utf8 } from './bytes';
+import { buffer, concat, fromBase64, toBase64, utf8 } from './bytes';
 import { openIdentityKey, openKeyPackage, openStoredDevice, keyPackageKey, type OpenedDevice } from './deviceVault';
 import {
   commitChanges,
@@ -37,6 +37,7 @@ import {
   deviceSignaturePayload,
   deviceSignaturePayloadMlDsa,
   mlDsaHolds,
+  mlDsaIdentity,
   open,
   seal,
 } from './keys';
@@ -552,6 +553,15 @@ export function createMessagingEngine(store: KeyStore, archive: Archive, lock: L
     return imported;
   }
 
+  async function hasForeignIdentity(opened: OpenedDevice, log: KeyLogEntry[]): Promise<boolean> {
+    const identity = opened.stored.identityPublic;
+    const others = log.filter((entry) => entry.change === 'IDENTITY' && entry.subject !== toBase64(identity));
+    if (!others.length) return false;
+    const { publicKey } = await mlDsaIdentity(await openIdentityKey(opened.stored));
+    const hybrid = toBase64(concat(identity, publicKey));
+    return others.some((entry) => entry.subject !== hybrid);
+  }
+
   async function savedHistory(opened: OpenedDevice, sealed: Uint8Array | null):
     Promise<{ key: CryptoKey; saved: HistoryBackupContents | null }> {
     const key = await historyBackupKey(await openIdentityKey(opened.stored));
@@ -986,9 +996,8 @@ export function createMessagingEngine(store: KeyStore, archive: Archive, lock: L
             notices.push('log-rewritten');
           } else {
             const opened = await openStoredDevice(store);
-            const identity = toBase64(opened.stored.identityPublic);
             const device = toBase64(opened.secrets.signatureKey);
-            if (log.some((entry) => entry.change === 'IDENTITY' && entry.subject !== identity)) {
+            if (await hasForeignIdentity(opened, log)) {
               notices.push('own-key-added');
             }
             if (log.some((entry) => entry.change === 'DEVICE_ADDED' && entry.subject !== device)) {

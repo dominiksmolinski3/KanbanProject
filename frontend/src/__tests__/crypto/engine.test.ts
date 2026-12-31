@@ -5,7 +5,7 @@ import { keyLogVectors as vectors } from '../../testFixtures/keyLogVectors';
 import type { LogEvidence } from '../../crypto/engine';
 import type { LogKey, SignedHead } from '../../crypto/logProof';
 import { memoryArchive } from '../../crypto/archive';
-import { toBase64 } from '../../crypto/bytes';
+import { concat, fromBase64, toBase64 } from '../../crypto/bytes';
 import { createDeviceVault } from '../../crypto/deviceVault';
 import {
   createMessagingEngine,
@@ -14,6 +14,7 @@ import {
   type MessagingEngine,
   type ServerMessage,
 } from '../../crypto/engine';
+import { entryHash, type KeyLogEntry } from '../../crypto/keyLog';
 import { memoryKeyStore } from '../../crypto/keyStore';
 import type { Payload } from '../../crypto/payload';
 
@@ -374,6 +375,26 @@ describe('the messaging engine', () => {
     expect(await notices(keys)).toEqual(['identity-changed']);
     expect((await alice.engine.pins([2]))[0].verified).toBe(false);
     expect(await notices(keys)).toEqual([]);
+  });
+
+  test('the own log warns about a key of another identity, not about this one gaining its ML-DSA key', async () => {
+    const alice = await newDevice(1);
+    const other = await newDevice(1);
+    const hybrid = (one: Device, two: Device) =>
+      concat(fromBase64(one.identityKey), fromBase64(two.binding.identityKeyMlDsa!));
+    let last: KeyLogEntry | null = null;
+    const publish = async (subject: Uint8Array) => {
+      const prevHash: string | null = last?.entryHash ?? null;
+      last = { id: (last?.id ?? 0) + 1, change: 'IDENTITY', subject: toBase64(subject), prevHash, at: '',
+        entryHash: toBase64(await entryHash(prevHash ? fromBase64(prevHash) : null, 'IDENTITY', subject)) };
+      return alice.engine.checkOwnLog(1, [last]);
+    };
+
+    expect(await publish(fromBase64(alice.identityKey))).toEqual([]);
+    expect(await publish(hybrid(alice, alice))).toEqual([]);
+    expect(await publish(hybrid(alice, other))).toEqual(['own-key-added']);
+    expect(await publish(hybrid(other, other))).toEqual(['own-key-added']);
+    expect(await publish(fromBase64(other.identityKey))).toEqual(['own-key-added']);
   });
 
   test('a contact pinned before ML-DSA keys were recorded, or upgrading later, raises no extra notice', async () => {
