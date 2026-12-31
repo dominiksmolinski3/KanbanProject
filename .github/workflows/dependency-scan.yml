@@ -76,7 +76,7 @@ jobs:
             exit 1
           fi
           echo "$images"
-          echo "images=$(jq -Rnc '[inputs | {ref: ., name: (split("@")[0] | gsub("[/:]"; "-"))}]' <<<"$images")" >> "$GITHUB_OUTPUT"
+          echo "images=$(jq -Rnc '[inputs | {ref: ., name: (split("@")[0] | sub(":[^/]*$"; "") | gsub("[/:]"; "-"))}]' <<<"$images")" >> "$GITHUB_OUTPUT"
 
   terraform-image-scan:
     needs: terraform-images
