@@ -42,7 +42,7 @@ describe('the device vault', () => {
     await vault.createIdentity();
 
     const prepared = await vault.prepareDevice(9, 2);
-    expect(prepared.keyPackages.map((keyPackage) => keyPackage.lastResort)).toEqual([false, false, true]);
+    expect(prepared.keyPackages.map((keyPackage) => keyPackage.lastResort)).toEqual([false, false, true, true]);
     expect(await readLocalDevice(store)).toBeNull();
 
     const committed = await vault.commitDevice(31, 12);

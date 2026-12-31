@@ -537,6 +537,7 @@ class CryptoKeyServiceTest {
             service.uploadKeyPackages(caller, 3L, new KeyPackagesRequest(List.of(hybrid, hybridLast)));
 
             verify(keyPackages).deleteLastResortsOf(device, Set.of(16));
+            verify(keyDirectory).suitesAdded(device);
             assertThatThrownBy(() -> service.uploadKeyPackages(caller, 3L,
                     new KeyPackagesRequest(List.of(hybridLast, anotherLast))))
                     .extracting("identifier").isEqualTo(ExceptionIdentifier.INVALID_KEY_PACKAGES);

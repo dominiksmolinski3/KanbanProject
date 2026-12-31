@@ -37,6 +37,11 @@ public class KeyDirectory {
         membersChanged(device.getUser());
     }
 
+    /** Conversations on a suite the device could not join before can now add it. */
+    public void suitesAdded(CryptoDevice device) {
+        membersChanged(device.getUser());
+    }
+
     public void devicesRevoked(Collection<CryptoDevice> revoked, Instant at) {
         if (revoked.isEmpty()) {
             return;

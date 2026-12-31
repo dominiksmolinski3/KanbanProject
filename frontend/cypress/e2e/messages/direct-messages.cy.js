@@ -1,4 +1,5 @@
 const PIN = '246810';
+const HYBRID_SUITE = 16;
 
 const setUpMessaging = ({ account, pin }) => {
   const dialog = () => cy.get('[role="dialog"]');
@@ -75,12 +76,14 @@ describe('Encrypted direct messages', () => {
         cy.contains('This browser is set up for encrypted messages.', { timeout: 15000 });
       });
 
+      cy.intercept('POST', '**/conversations/*/commits').as('founding');
       cy.visit('/messages');
       cy.contains('button', 'New').click();
       cy.get('[role="dialog"]').contains('label', member.username, { timeout: 15000 }).find('input').check();
       cy.get('[role="dialog"]').contains('button', 'Start').click();
       cy.get('[role="dialog"]').should('not.exist');
       say('Hello from the owner');
+      cy.wait('@founding').its('request.body.suite').should('eq', HYBRID_SUITE);
 
       cy.origin(memberOrigin(), { args: { owner: owner.username } }, ({ owner: ownerName }) => {
         cy.visit('/messages');
