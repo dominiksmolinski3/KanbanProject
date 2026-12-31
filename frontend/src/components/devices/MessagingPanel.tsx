@@ -190,6 +190,7 @@ export default function MessagingPanel({ messaging }: { messaging: Messaging }) 
         <MessagingUnlock
           mode={dialog}
           attemptsLeft={pin?.attemptsLeft ?? 0}
+          pinVersion={pin?.version}
           onRegister={messaging.registerBrowser}
           onFailedAttempt={messaging.refresh}
           onClose={close}

@@ -94,7 +94,8 @@ const { messagesApi } = require('../../services/messagesApi');
 const KEY = btoa(String.fromCharCode(...Array.from({ length: 32 }, (_, index) => index)));
 const FINGERPRINT = '0001 0203 0405 0607 0809 0a0b 0c0d 0e0f';
 const RECOVERY_KEY = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789ABCDEFGHJKLMNPQR';
-const EVALUATED = btoa('evaluated');
+const QUESTION = { blinded: new Uint8Array(65), kemPublic: new Uint8Array(1184) };
+const ANSWER = { evaluated: new Uint8Array(48), encapsulation: new Uint8Array(1088) };
 
 const session = (overrides = {}) => ({
   id: 12,
@@ -112,7 +113,7 @@ const device = (overrides = {}) => ({
 });
 
 const identity = (overrides = {}) => ({ publicKey: KEY, createdAt: '2026-11-18T09:00:00Z', recoveryKey: true, ...overrides });
-const pin = (overrides = {}) => ({ available: true, set: true, attemptsLeft: 10, ...overrides });
+const pin = (overrides = {}) => ({ available: true, set: true, attemptsLeft: 10, version: 'v2', resetRequired: false, ...overrides });
 const status = (overrides = {}) => ({ enabled: true, identity: null, pin: pin({ set: false }), devices: [], ...overrides });
 const prepared = { signatureKey: new Uint8Array(32), credential: new Uint8Array(4), identitySignature: new Uint8Array(64), keyPackages: [] };
 const local = { userId: 5, deviceId: 3, signatureKey: new Uint8Array(32), boundSessionId: 12 };
@@ -152,14 +153,14 @@ describe('Devices: encrypted messaging keys', () => {
       bindingSignatureMlDsa: new Uint8Array(3309),
     });
     mockVault.wrapForRecovery.mockResolvedValue({ wrappedPrivate: new Uint8Array([7]), signature: new Uint8Array(64) });
-    mockVault.blindPin.mockResolvedValue(new Uint8Array(65));
+    mockVault.blindPin.mockResolvedValue(QUESTION);
     mockVault.wrapForPin.mockResolvedValue({ wrappedPrivate: new Uint8Array(1), verifier: new Uint8Array(32), signature: new Uint8Array(64) });
     mockVault.pinProof.mockResolvedValue(new Uint8Array(32));
     mockVault.prepareDevice.mockResolvedValue(prepared);
     mockVault.commitDevice.mockResolvedValue(local);
     cryptoApi.createIdentity.mockResolvedValue(identity());
     cryptoApi.replaceIdentity.mockResolvedValue(identity());
-    cryptoApi.evaluatePin.mockResolvedValue({ evaluated: EVALUATED });
+    cryptoApi.evaluatePin.mockResolvedValue(ANSWER);
     cryptoApi.setPin.mockResolvedValue(pin());
     cryptoApi.unlockWithPin.mockResolvedValue({ publicKey: KEY, wrappedPrivate: btoa('pin-wrapped') });
     cryptoApi.identityBackup.mockResolvedValue({ publicKey: KEY, wrappedPrivate: btoa('wrapped') });
@@ -209,7 +210,7 @@ describe('Devices: encrypted messaging keys', () => {
       expect(cryptoApi.createIdentity).toHaveBeenCalledWith(expect.objectContaining({ publicKey: expect.any(Uint8Array), publicKeyMlDsa: expect.any(Uint8Array) }), null);
       expect(mockVault.wrapForRecovery).not.toHaveBeenCalled();
       expect(mockVault.blindPin).toHaveBeenCalledWith(5, '135790');
-      expect(mockVault.wrapForPin).toHaveBeenCalledWith(expect.any(Uint8Array));
+      expect(mockVault.wrapForPin).toHaveBeenCalledWith(ANSWER);
       expect(cryptoApi.setPin).toHaveBeenCalled();
       expect(cryptoApi.registerDevice).toHaveBeenCalledWith(12, prepared);
       expect(mockVault.commitDevice).toHaveBeenCalledWith(3, 12);
@@ -348,11 +349,48 @@ describe('Devices: encrypted messaging keys', () => {
       click(unlock, 'devices.messaging.unlock.submit');
 
       await waitFor(() => expect(toast.success).toHaveBeenCalledWith('devices.messaging.setup.done'));
-      expect(mockVault.blindPin).toHaveBeenCalledWith(5, '135790');
+      expect(mockVault.blindPin.mock.calls).toEqual([[5, '135790', 'v2']]);
+      expect(cryptoApi.evaluatePin).toHaveBeenCalledWith(QUESTION, 'v2');
+      expect(mockVault.pinProof).toHaveBeenCalledWith(ANSWER);
+      expect(cryptoApi.setPin).not.toHaveBeenCalled();
       expect(cryptoApi.unlockWithPin).toHaveBeenCalledWith(expect.any(Uint8Array));
       expect(mockVault.restoreWithPin).toHaveBeenCalledWith({ publicKey: expect.any(Uint8Array), wrappedPrivate: expect.any(Uint8Array) });
       expect(cryptoApi.registerDevice).toHaveBeenCalledWith(12, prepared);
       expect(cryptoApi.createIdentity).not.toHaveBeenCalled();
+    });
+
+    test('a PIN set with v1 unlocks with v1 and is then saved again with v2', async () => {
+      cryptoApi.status.mockResolvedValue(status({
+        identity: identity(), pin: pin({ version: 'v1', resetRequired: true }), devices: [],
+      }));
+      const unlock = await openUnlock('devices.messaging.buttons.enterPin');
+
+      type(unlock, 'devices.messaging.pin.label', '135790');
+      click(unlock, 'devices.messaging.unlock.submit');
+
+      await waitFor(() => expect(toast.success).toHaveBeenCalledWith('devices.messaging.setup.done'));
+      expect(mockVault.blindPin.mock.calls).toEqual([[5, '135790', 'v1'], [5, '135790']]);
+      expect(cryptoApi.evaluatePin.mock.calls).toEqual([[QUESTION, 'v1'], [QUESTION]]);
+      expect(mockVault.restoreWithPin.mock.invocationCallOrder[0])
+        .toBeLessThan(mockVault.wrapForPin.mock.invocationCallOrder[0]);
+      expect(cryptoApi.setPin).toHaveBeenCalledTimes(1);
+    });
+
+    test('a browser is unlocked even when its v1 PIN could not be saved with v2', async () => {
+      const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+      cryptoApi.setPin.mockRejectedValue(new ApiError('down', { status: 503 }));
+      cryptoApi.status.mockResolvedValue(status({
+        identity: identity(), pin: pin({ version: 'v1', resetRequired: true }), devices: [],
+      }));
+      const unlock = await openUnlock('devices.messaging.buttons.enterPin');
+
+      type(unlock, 'devices.messaging.pin.label', '135790');
+      click(unlock, 'devices.messaging.unlock.submit');
+
+      await waitFor(() => expect(toast.success).toHaveBeenCalledWith('devices.messaging.setup.done'));
+      expect(cryptoApi.registerDevice).toHaveBeenCalledWith(12, prepared);
+      expect(warn).toHaveBeenCalled();
+      warn.mockRestore();
     });
 
     test('a wrong PIN says so and how many tries are left', async () => {
@@ -498,12 +536,12 @@ describe('Devices: encrypted messaging keys', () => {
 
     test('asks for the PIN again when it was set under an earlier evaluator', async () => {
       cryptoApi.status.mockResolvedValue(status({
-        identity: identity(), pin: pin({ set: false, resetRequired: true }), devices: [device()],
+        identity: identity(), pin: pin({ version: 'v1', resetRequired: true }), devices: [device()],
       }));
       await ready();
 
       expect(within(panel()).getByText('devices.messaging.pinReset')).toBeInTheDocument();
-      expect(within(panel()).getByRole('button', { name: 'devices.messaging.buttons.setPin' })).toBeInTheDocument();
+      expect(within(panel()).getByRole('button', { name: 'devices.messaging.buttons.changePin' })).toBeInTheDocument();
     });
 
     test('says nothing about setting the PIN again while it is current', async () => {

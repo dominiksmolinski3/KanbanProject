@@ -546,7 +546,7 @@
       },
       "keepsKey": "Dieser Browser behält seinen Schlüssel, wenn du dich abmeldest. Auf einem gemeinsam genutzten oder öffentlichen Computer solltest du ihn vorher vergessen lassen.",
       "noRecoveryKey": "Du hast keinen Wiederherstellungsschlüssel. Wenn du deine PIN vergisst und alle Browser verlierst, ist dein Verlauf nicht wiederherstellbar.",
-      "pinReset": "Du musst deine PIN neu festlegen, weil wir geändert haben, wie PINs geschützt werden. Dieser Browser und dein Wiederherstellungsschlüssel funktionieren weiterhin.",
+      "pinReset": "Wir haben den Schutz von PINs verbessert. Lege deine PIN noch einmal fest, um den neuen Schutz zu nutzen; es kann dieselbe sein. Bis dahin funktioniert deine aktuelle PIN weiterhin.",
       "forgetConfirm": "Diesen Browser vergessen? Sein Nachrichtenschlüssel wird hier gelöscht und aus deinem Konto entfernt. Um hier wieder Nachrichten zu lesen, brauchst du deine PIN oder deinen Wiederherstellungsschlüssel.",
       "forgotten": "Dieser Browser hat keinen Nachrichtenschlüssel mehr",
       "signedOut": {
@@ -561,7 +561,6 @@
         "label": "PIN",
         "repeat": "PIN wiederholen",
         "limits": "Unser Server prüft die PIN und sperrt sie nach 10 falschen Versuchen. Eine PIN schützt deine Nachrichten, wenn unsere Datenbank abfließt, aber nicht vor jemandem, der unsere Server kontrolliert. Ein Wiederherstellungsschlüssel schützt vor beidem.",
-        "quantum": "Wer unseren Datenverkehr heute aufzeichnet und später einen großen Quantencomputer hat, könnte die PIN ebenfalls herausfinden. Ein Wiederherstellungsschlüssel ist davor sicher.",
         "addRecovery": "Auch einen Wiederherstellungsschlüssel erstellen",
         "addRecoveryHint": "Damit kommst du wieder hinein, wenn du deine PIN vergisst oder sie gesperrt wird. Ohne ihn heißt eine vergessene PIN neu beginnen.",
         "invalid": "Eine PIN hat 6 Ziffern.",

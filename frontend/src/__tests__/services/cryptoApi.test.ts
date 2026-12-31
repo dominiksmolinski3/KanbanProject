@@ -52,15 +52,23 @@ describe('cryptoApi', () => {
     await cryptoApi.setPin({ wrappedPrivate: bytes(1), verifier: bytes(3), signature: bytes(2), signatureMlDsa: bytes(6) });
 
     expect(sent(0)).toEqual({ path: '/api/crypto/identity/backup', method: 'PUT', body: { wrappedPrivate: 'AQ==', signature: 'Ag==', signatureMlDsa: 'Bg==' } });
-    expect(sent(1)).toEqual({ path: '/api/crypto/pin', method: 'PUT', body: { wrappedPrivate: 'AQ==', verifier: 'Aw==', signature: 'Ag==', signatureMlDsa: 'Bg==', version: 'v1' } });
+    expect(sent(1)).toEqual({ path: '/api/crypto/pin', method: 'PUT', body: { wrappedPrivate: 'AQ==', verifier: 'Aw==', signature: 'Ag==', signatureMlDsa: 'Bg==', version: 'v2' } });
   });
 
   test('evaluates a blinded PIN and unlocks with the proof', async () => {
-    await cryptoApi.evaluatePin(bytes(4));
+    (window.fetch as jest.Mock)
+      .mockResolvedValueOnce(ok({ evaluated: 'Bw==', encapsulation: 'CA==' }))
+      .mockResolvedValueOnce(ok({ evaluated: 'Bw==', encapsulation: null }));
+
+    expect(await cryptoApi.evaluatePin({ blinded: bytes(4), kemPublic: bytes(6) }))
+      .toEqual({ evaluated: bytes(7), encapsulation: bytes(8) });
+    expect(await cryptoApi.evaluatePin({ blinded: bytes(4), kemPublic: null }, 'v1'))
+      .toEqual({ evaluated: bytes(7), encapsulation: null });
     await cryptoApi.unlockWithPin(bytes(5));
 
-    expect(sent(0)).toEqual({ path: '/api/crypto/pin/evaluate', method: 'POST', body: { blinded: 'BA==', version: 'v1' } });
-    expect(sent(1)).toEqual({ path: '/api/crypto/pin/unlock', method: 'POST', body: { proof: 'BQ==' } });
+    expect(sent(0)).toEqual({ path: '/api/crypto/pin/evaluate', method: 'POST', body: { blinded: 'BA==', kemPublic: 'Bg==', version: 'v2' } });
+    expect(sent(1)).toEqual({ path: '/api/crypto/pin/evaluate', method: 'POST', body: { blinded: 'BA==', version: 'v1' } });
+    expect(sent(2)).toEqual({ path: '/api/crypto/pin/unlock', method: 'POST', body: { proof: 'BQ==' } });
   });
 
   test('registers a device with its session, signature and key packages', async () => {

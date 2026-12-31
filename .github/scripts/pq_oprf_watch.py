@@ -66,7 +66,7 @@ def report(document):
     return (f"[{document['title']}]({link}) (`{name}`) is {STAGES[stage(document)]}. "
             "It may be a candidate to replace the P-256 PIN evaluator. Check its status and "
             "security analysis against docs/post-quantum/pin-evaluation.md; a new evaluator "
-            "is a new `PinEvaluator.VERSION`, so every PIN is set again.")
+            "is a new `PinEvaluator.VERSION`, and accounts move to it as they moved to v2.")
 
 
 def check():

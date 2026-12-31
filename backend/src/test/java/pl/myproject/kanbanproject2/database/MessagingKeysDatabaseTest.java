@@ -41,7 +41,7 @@ import pl.myproject.kanbanproject2.messaging.KeyPackageUpload;
 import pl.myproject.kanbanproject2.messaging.KeyPackagesRequest;
 import pl.myproject.kanbanproject2.messaging.MessagingProperties;
 import pl.myproject.kanbanproject2.messaging.MlsWelcomeRepository;
-import pl.myproject.kanbanproject2.messaging.PinEvaluationRequest;
+import pl.myproject.kanbanproject2.messaging.MlKemTestKeys;
 import pl.myproject.kanbanproject2.messaging.PinEvaluator;
 import pl.myproject.kanbanproject2.messaging.PinRequest;
 import pl.myproject.kanbanproject2.messaging.PinService;
@@ -391,7 +391,7 @@ class MessagingKeysDatabaseTest {
                 guesses.add(pool.submit(() -> {
                     start.await();
                     try {
-                        pins.evaluate(account.user(), new PinEvaluationRequest(POINT));
+                        pins.evaluate(account.user(), MlKemTestKeys.question(POINT));
                         return true;
                     } catch (GlobalException refused) {
                         assertThat(refused.getIdentifier()).isEqualTo(ExceptionIdentifier.PIN_LOCKED);

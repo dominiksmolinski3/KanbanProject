@@ -546,7 +546,7 @@
         },
         "keepsKey": "Este navegador conserva su clave al cerrar sesión. En un ordenador compartido o público, olvídalo antes de irte.",
         "noRecoveryKey": "No tienes clave de recuperación. Si olvidas tu PIN y pierdes todos tus navegadores, tu historial no se podrá recuperar.",
-        "pinReset": "Tienes que volver a establecer tu PIN porque hemos cambiado cómo se protegen los PIN. Este navegador y tu clave de recuperación siguen funcionando.",
+        "pinReset": "Hemos mejorado la protección de los PIN. Vuelve a elegir tu PIN para usar la nueva protección; puede ser el mismo. Hasta entonces, tu PIN actual sigue funcionando.",
         "forgetConfirm": "¿Olvidar este navegador? Su clave de mensajes se borrará aquí y se quitará de tu cuenta. Para volver a leer mensajes aquí necesitarás tu PIN o tu clave de recuperación.",
         "forgotten": "Este navegador ya no tiene clave de mensajes",
         "signedOut": {
@@ -561,7 +561,6 @@
           "label": "PIN",
           "repeat": "Repite el PIN",
           "limits": "Nuestro servidor comprueba el PIN y lo bloquea tras 10 intentos fallidos. Un PIN protege tus mensajes si se filtra nuestra base de datos, pero no frente a quien controle nuestros servidores. Una clave de recuperación los protege de ambos.",
-          "quantum": "Quien grabe hoy nuestro tráfico y más adelante disponga de un gran ordenador cuántico también podría averiguar el PIN. Una clave de recuperación está a salvo de eso.",
           "addRecovery": "Crear también una clave de recuperación",
           "addRecoveryHint": "Te permite volver a entrar si olvidas tu PIN o se bloquea. Sin ella, un PIN olvidado obliga a empezar de nuevo.",
           "invalid": "Un PIN tiene 6 dígitos.",

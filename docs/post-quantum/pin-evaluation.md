@@ -1,72 +1,84 @@
-# Blinded PIN evaluation: replacement options
+# Blinded PIN evaluation
 
-This is the evaluation for one of the tasks left in #816: the recovery protocol still blinds PINs
-with P-256, and P-256 falls to Shor. It records the candidates, why each does or does not work, and
-the recommended course. The protocol itself is in `PinEvaluator`/`PinService` (backend) and
-`frontend/src/crypto/pin.ts` (client).
+The messaging PIN has six digits, so a million guesses find it. The PIN evaluator makes each guess
+need an answer from the server, which counts them. It is built on P-256, which a large quantum
+computer breaks, and no post-quantum replacement exists yet. Version 2 of the evaluator limits what
+such an attacker gains.
 
-## The protocol today
+The code is `PinEvaluator` and `PinService` (backend) and `frontend/src/crypto/pin.ts` (client).
 
-1. The client hashes `userId:pin` onto P-256 (RFC 9380, `KanbanProject-PIN-V1-P256_...` DST) and
-   blinds the point with a random scalar: `blindPin` → `b·P`.
-2. `PinEvaluator.evaluate` answers with an ECDH under a secret scalar `s` derived from
-   `MESSAGING_PIN_KEY`: `s·b·P`. The server only ever sees the blinded point.
-3. The client unblinds (`b⁻¹·s·b·P = s·P`), derives a wrapping key and a proof through HKDF, and
-   sends `SHA-256(proof)` as the verifier. `PinService.unlock` releases the wrapped identity key
-   only for the right proof; every evaluation of a set PIN costs one of ten attempts.
+## The protocol (v2)
 
-The recovery key path is independent of the PIN (`identity_keys.wrapped_private` under a recovery
-wrap), so a PIN change can never strand an account that has a recovery key.
+1. The browser hashes `userId:pin` onto P-256 (RFC 9380, DST `KanbanProject-PIN-V2-P256_...`) to get
+   a point `P`, picks a random `b` and makes a one-time ML-KEM-768 key pair. It sends `b·P` and the
+   ML-KEM public key.
+2. The server derives a scalar for this account,
+   `s = HMAC-SHA512(MESSAGING_PIN_KEY, "KanbanProject PIN key v2 user " + userId)` reduced to
+   `1..n-1`, and computes the x coordinate of `s·b·P`.
+3. The server encapsulates to the ML-KEM key and encrypts the answer with AES-256-GCM under the
+   shared secret. The nonce is zero, because each key encrypts one answer. The additional data is
+   `KanbanProject PIN answer v2` followed by `b·P`.
+4. The browser decrypts the answer, removes `b`, and derives a wrapping key and a proof from the x
+   coordinate of `s·P` with HKDF (salt `KanbanProject PIN v2`).
+5. When a PIN is set, the server stores the identity key sealed under the wrapping key, and
+   `SHA-256(proof)`. To unlock, the browser sends the proof and gets the sealed key back.
 
-## Why P-256 has to go
+Once a PIN is set, every evaluation costs one of ten attempts. A correct unlock or a new PIN gives
+them back. The recovery key does not depend on the PIN.
 
-A Shor attacker who recorded one evaluation and its answer recovers the server scalar `s` from the
-two points, then removes the blind from any recorded evaluation and brute-forces the six-digit PIN
-offline. P-384 or P-521 would buy only a larger curve, not an answer. The blind factor itself is
-ephemeral and never stored, but the discrete log problem is the whole construction.
+## What v2 changes against a quantum attacker
 
-## Candidates
+Shor's algorithm finds `s` from one pair of `b·P` and `s·b·P`. With `s`, and with the verifier or the
+sealed key, an attacker can try every PIN on their own machine.
+
+| Attacker | v1 | v2 |
+|---|---|---|
+| Has an account of their own, and a leaked database | One evaluation of their own PIN gives the scalar of every account | It gives the scalar of their own account only |
+| Recorded the traffic of an unlock, and later breaks TLS | The recording holds the pair, the proof and the sealed key | The answer is encrypted with ML-KEM, so the recording does not hold the pair |
+| Is signed in as the victim, and has a leaked database or a recorded unlock | Succeeds | Succeeds, after one counted evaluation |
+| Holds `MESSAGING_PIN_KEY` and a copy of the database | Succeeds, without a quantum computer | The same |
+
+The last two rows need a real post-quantum OPRF, or hardware that counts the attempts. Neither row is
+new, and a recovery key without a PIN avoids both.
+
+The ML-KEM key pair is not authenticated by itself. It protects recordings, not a connection that
+someone is actively changing; that is the job of TLS.
+
+## Moving from v1
+
+The server supports both versions, and every `identity_pins` row records its own
+(`evaluator_version`, V38).
+
+- A v1 PIN is still evaluated and unlocked with v1. v1 is refused for everything else: accounts
+  without a PIN, v2 PINs and new PINs. The answer is `PIN_VERSION_MISMATCH` (409, reload the page).
+- After a v1 unlock the browser knows the PIN, so it saves the PIN again with v2 without asking.
+  If that fails, the unlock still counts and the next one tries again.
+- A browser that is already unlocked does not know the PIN. The status has `resetRequired: true`,
+  and the browser asks the user to choose the PIN again.
+- v1 and v2 evaluations spend the same ten attempts. Free v2 evaluations would let someone with a
+  stolen session collect the v2 proof of every PIN before the account moves.
+- Clients from v3.0.0 or earlier know only v1. They cannot set a PIN any more, and cannot unlock one
+  that has moved to v2.
+
+Setting the PIN again does not protect old recordings. A recorded v1 unlock holds the identity key
+sealed under the v1 PIN, and that key stays the same. It also opens the history backup. Only "Start
+over", which makes a new identity, helps an account whose traffic was recorded.
+
+The v1 code can go once no `identity_pins` row has `evaluator_version = 'v1'`.
+
+## What was considered
 
 | Candidate | Verdict |
 |---|---|
-| **RFC 9497 VOPRF on ristretto255/decaf448** | Standardized, audited, and the natural drop-in for the current ECDH — but still elliptic-curve. No gain against Shor. Rejected as a replacement. |
-| **LWE- or CSIDH-based OPRFs from research** | Post-quantum, but no standard and no maintained library; implementing one from a paper is a research project with real risk. Not adoptable now. |
-| **Hybrid: ML-KEM encapsulation mixed into the PIN secret** | Does not work. The server can compute the KEM shared secret (it holds the private key), so a Shor attacker who breaks the P-256 leg still learns everything the server knows. A useful hybrid needs the PQ part to be *blindly* evaluated, which is exactly an OPRF again. |
-| **Client sends the PIN under ML-KEM to the server** | Loses blinding: the server (or whoever breaks the server) sees the PIN and can try it against the wrapped key offline. The whole point of the evaluator is that the server cannot. Rejected. |
-| **Azure Key Vault / Managed HSM for the evaluator secret** | Key Vault offers sign/encrypt operations, not a custom blind evaluation, and no HSM supports this protocol. Rejected. |
-| **Keep P-256 and compensate** | Does not remove the gap, but neither does any available alternative. See the recommendation. |
+| RFC 9497 OPRFs on ristretto255 or decaf448 | Standardized, but still elliptic curves. No gain against Shor. |
+| OPRFs from lattices or isogenies | No standard and no maintained library. |
+| The PIN sent to the server under ML-KEM | The server would see the PIN. The evaluator exists so that it does not. |
+| Managed HSM for the scalar | Key Vault and Managed HSM have no operation for this protocol. |
+| Sealing the stored verifier and key with a server key | Adds little: the key would sit next to `MESSAGING_PIN_KEY`, so whoever gets one gets both. |
+| Per-account scalars and an encrypted answer | Chosen. Standard parts, and it removes the two attacks that do not involve the victim's session or the server. |
 
-## Recommendation: keep the seam, wait for the standard
+## When a post-quantum OPRF exists
 
-No production-grade post-quantum blinded evaluation exists in December 2026. Every available option
-either keeps an elliptic curve or swaps an audited construction for a research one. So the current
-protocol stays, and the eventual swap is made cheap and safe:
-
-1. **The evaluator is versioned.** `PinEvaluator.VERSION` is `v1`, and v1 means exactly the bytes
-   used before the version existed: the `KanbanProject-PIN-V1-P256_…` DST, the `KanbanProject PIN v1`
-   HKDF salt and the `KanbanProject PIN key v1` scalar label. No PIN set before this change is
-   invalidated. Every `identity_pins` row records the version it was set under
-   (`evaluator_version`, V38). Clients send `PIN_EVALUATOR_VERSION` with every evaluation and every
-   new PIN, and the server answers any other version with `PIN_VERSION_MISMATCH` (409: reload the
-   page). A client from before the change sends no version and is treated as v1. A v2 evaluator
-   brings its own DST and labels, so a recorded v1 evaluation means nothing to it.
-2. **The re-set flow exists before it is needed.** A PIN stored under another version reports
-   `set: false, resetRequired: true`. Unlocking with it answers `PIN_NOT_SET`, and evaluating it
-   costs no attempt, because the evaluation is part of setting it again. An unlocked browser
-   shows "set your PIN again" next to the Set PIN button. A browser that is not unlocked falls back
-   to the recovery key or a device link, neither of which depends on the evaluator.
-3. **Standardization is watched.** The daily `pq-oprf-watch.yml` searches the IETF datatracker for
-   OPRF drafts and RFCs whose title or abstract names a post-quantum construction (lattice, LWE,
-   isogeny, ML-KEM, …). It comments on #816 once per document and stage: individual draft,
-   adopted by a group, RFC. It mirrors #829's ts-mls watcher.
-4. **The setup screen says so.** Below the existing operator warning, setup now states that someone
-   who records traffic today and later has a large quantum computer could work out the PIN, and
-   that a recovery key is safe from that.
-
-Moving to v2 is then: implement the new evaluator and client hashing under a new version, bump
-`PinEvaluator.VERSION` and `PIN_EVALUATOR_VERSION` together, and ship. Each account sets its PIN
-once more.
-
-The residual anchor stays the same as today: the evaluator secret must remain secret. A
-post-quantum OPRF removes the traffic-derived attack; it does not raise the six-digit entropy, so
-the PIN is still offline-brute-forceable by whoever holds the server secret.
+`pq-oprf-watch.yml` searches the IETF datatracker daily and comments on #816 when a draft or RFC
+appears. A new evaluator is a new `PinEvaluator.VERSION` with its own labels, and accounts move to it
+the way they moved to v2.

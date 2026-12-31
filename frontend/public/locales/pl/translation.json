@@ -546,7 +546,7 @@
       },
       "keepsKey": "Ta przeglądarka zachowuje klucz po wylogowaniu. Na wspólnym lub publicznym komputerze zapomnij ją przed wyjściem.",
       "noRecoveryKey": "Nie masz klucza odzyskiwania. Jeśli zapomnisz PIN i stracisz wszystkie przeglądarki, historii nie da się odzyskać.",
-      "pinReset": "Musisz ponownie ustawić PIN, bo zmieniliśmy sposób jego ochrony. Ta przeglądarka i klucz odzyskiwania nadal działają.",
+      "pinReset": "Ulepszyliśmy ochronę PIN-ów. Ustaw PIN jeszcze raz, aby korzystać z nowej ochrony; może być ten sam. Do tego czasu obecny PIN nadal działa.",
       "forgetConfirm": "Zapomnieć tę przeglądarkę? Jej klucz wiadomości zostanie tu usunięty i odłączony od konta. Aby znów czytać tu wiadomości, potrzebny będzie PIN lub klucz odzyskiwania.",
       "forgotten": "Ta przeglądarka nie ma już klucza wiadomości",
       "signedOut": {
@@ -561,7 +561,6 @@
         "label": "PIN",
         "repeat": "Powtórz PIN",
         "limits": "Nasz serwer sprawdza PIN i blokuje go po 10 błędnych próbach. PIN chroni wiadomości przy wycieku naszej bazy danych, ale nie przed kimś, kto kontroluje nasze serwery. Klucz odzyskiwania chroni przed jednym i drugim.",
-        "quantum": "Ktoś, kto dziś nagrywa nasz ruch, a później zdobędzie duży komputer kwantowy, też mógłby odgadnąć PIN. Klucz odzyskiwania jest przed tym bezpieczny.",
         "addRecovery": "Utwórz też klucz odzyskiwania",
         "addRecoveryHint": "Pozwoli wrócić, jeśli zapomnisz PIN albo zostanie zablokowany. Bez niego zapomniany PIN oznacza zaczynanie od nowa.",
         "invalid": "PIN ma 6 cyfr.",

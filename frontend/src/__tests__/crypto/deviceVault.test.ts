@@ -3,10 +3,12 @@
  */
 import { sha256 } from '@noble/hashes/sha2.js';
 import { p256 } from '@noble/curves/nist.js';
+import { ml_kem768 } from '@noble/post-quantum/ml-kem.js';
 import { createDeviceVault, NoDeviceError, NoIdentityError, NoPinError } from '../../crypto/deviceVault';
 import { DEVICE_INFO, memoryKeyStore, readLocalDevice, type KeyStore, type LocalDevice } from '../../crypto/keyStore';
 import { generateRecoveryKey } from '../../crypto/recoveryKey';
-import { buffer, toBase64, toHex } from '../../crypto/bytes';
+import { buffer, concat, toBase64, toHex, utf8 } from '../../crypto/bytes';
+import type { PinAnswer, PinQuestion } from '../../crypto/pin';
 import { pinSignaturePayload, recoverySignaturePayload, RecoveryKeyMismatchError } from '../../crypto/keys';
 
 const SERVER_SCALAR = (() => {
@@ -14,8 +16,20 @@ const SERVER_SCALAR = (() => {
   return (BigInt(`0x${toHex(hashed)}`) % (p256.Point.Fn.ORDER - 1n)) + 1n;
 })();
 
-const evaluate = (blinded: Uint8Array): Uint8Array =>
-  p256.Point.fromBytes(blinded).multiply(SERVER_SCALAR).toBytes(true).subarray(1);
+// The answer as the server encrypts it.
+const encrypt = async ({ blinded, kemPublic }: PinQuestion, evaluated: Uint8Array): Promise<PinAnswer> => {
+  const { cipherText, sharedSecret } = ml_kem768.encapsulate(kemPublic as Uint8Array);
+  const key = await crypto.subtle.importKey('raw', buffer(sharedSecret), 'AES-GCM', false, ['encrypt']);
+  const additionalData = buffer(concat(utf8('KanbanProject PIN answer v2'), blinded));
+  const sealed = await crypto.subtle.encrypt(
+    { name: 'AES-GCM', iv: new Uint8Array(12), additionalData }, key, buffer(evaluated));
+  return { evaluated: new Uint8Array(sealed), encapsulation: cipherText };
+};
+
+const evaluate = async (question: PinQuestion): Promise<PinAnswer> => {
+  const evaluated = p256.Point.fromBytes(question.blinded).multiply(SERVER_SCALAR).toBytes(true).subarray(1);
+  return question.kemPublic ? encrypt(question, evaluated) : { evaluated, encapsulation: null };
+};
 
 const verifies = async (publicKey: Uint8Array, signature: Uint8Array, payload: Uint8Array) => {
   const key = await crypto.subtle.importKey('raw', buffer(publicKey), 'Ed25519', false, ['verify']);
@@ -68,28 +82,38 @@ describe('the device vault', () => {
   test('a PIN set on one browser unlocks the identity on another, and only the right PIN does', async () => {
     const first = createDeviceVault(store);
     const { publicKey } = await first.createIdentity();
-    const wrap = await first.wrapForPin(evaluate(await first.blindPin(7, '246810')));
+    const wrap = await first.wrapForPin(await evaluate(await first.blindPin(7, '246810')));
     expect(await verifies(publicKey, wrap.signature, pinSignaturePayload(wrap.wrappedPrivate, wrap.verifier))).toBe(true);
 
     const second = createDeviceVault(memoryKeyStore());
-    const proof = await second.pinProof(evaluate(await second.blindPin(7, '246810')));
+    const proof = await second.pinProof(await evaluate(await second.blindPin(7, '246810')));
     expect(toBase64(new Uint8Array(await crypto.subtle.digest('SHA-256', buffer(proof))))).toBe(toBase64(wrap.verifier));
     await second.restoreWithPin({ publicKey, wrappedPrivate: wrap.wrappedPrivate });
     await expect(second.prepareDevice(7, 1)).resolves.toBeDefined();
 
     const third = createDeviceVault(memoryKeyStore());
-    const wrongProof = await third.pinProof(evaluate(await third.blindPin(7, '246811')));
+    const wrongProof = await third.pinProof(await evaluate(await third.blindPin(7, '246811')));
     expect(toBase64(wrongProof)).not.toBe(toBase64(proof));
     await expect(third.restoreWithPin({ publicKey, wrappedPrivate: wrap.wrappedPrivate }))
       .rejects.toBeInstanceOf(RecoveryKeyMismatchError);
+  });
+
+  test('a PIN set with v1 is evaluated with v1, and derives other keys than v2', async () => {
+    const vault = createDeviceVault(store);
+    const question = await vault.blindPin(7, '246810', 'v1');
+    const proof = await vault.pinProof(await evaluate(question));
+    const current = await vault.pinProof(await evaluate(await vault.blindPin(7, '246810')));
+
+    expect(question.kemPublic).toBeNull();
+    expect(toHex(proof)).not.toBe(toHex(current));
   });
 
   test('a PIN step taken out of order is refused', async () => {
     const vault = createDeviceVault(store);
     await vault.createIdentity();
 
-    await expect(vault.wrapForPin(new Uint8Array(32))).rejects.toBeInstanceOf(NoPinError);
-    await expect(vault.pinProof(new Uint8Array(32))).rejects.toBeInstanceOf(NoPinError);
+    await expect(vault.wrapForPin({ evaluated: new Uint8Array(32), encapsulation: null })).rejects.toBeInstanceOf(NoPinError);
+    await expect(vault.pinProof({ evaluated: new Uint8Array(32), encapsulation: null })).rejects.toBeInstanceOf(NoPinError);
     await expect(vault.restoreWithPin({ publicKey: new Uint8Array(32), wrappedPrivate: new Uint8Array(40) }))
       .rejects.toBeInstanceOf(NoPinError);
   });
@@ -101,7 +125,7 @@ describe('the device vault', () => {
     await first.commitDevice(31, 12);
 
     const reloaded = createDeviceVault(store);
-    const wrap = await reloaded.wrapForPin(evaluate(await reloaded.blindPin(9, '111111')));
+    const wrap = await reloaded.wrapForPin(await evaluate(await reloaded.blindPin(9, '111111')));
     const recovery = await reloaded.wrapForRecovery(generateRecoveryKey());
 
     expect(await verifies(publicKey, wrap.signature, pinSignaturePayload(wrap.wrappedPrivate, wrap.verifier))).toBe(true);
