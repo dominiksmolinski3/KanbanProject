@@ -62,6 +62,8 @@ class PinEvaluatorTest {
 
         assertThat(BROWSER.open(answer, GENERATOR)).hasSize(32);
         assertThat(answer.evaluated()).hasSize(60);
+        assertThat(Arrays.copyOf(answer.evaluated(), 12)).isNotEqualTo(Arrays.copyOf(
+                withSecret("test-pin-secret").evaluate(7, GENERATOR, BROWSER.publicKey()).orElseThrow().evaluated(), 12));
         assertThatThrownBy(() -> BROWSER.open(answer, otherPoint)).isInstanceOf(AEADBadTagException.class);
         assertThatThrownBy(() -> MlKemTestKeys.generate().open(answer, GENERATOR))
                 .isInstanceOf(AEADBadTagException.class);

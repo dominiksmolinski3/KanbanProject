@@ -7,7 +7,6 @@ import javax.crypto.Cipher;
 import javax.crypto.KEM;
 import javax.crypto.KeyAgreement;
 import javax.crypto.Mac;
-import javax.crypto.spec.GCMParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
 import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
@@ -17,7 +16,6 @@ import java.security.KeyFactory;
 import java.security.MessageDigest;
 import java.security.PrivateKey;
 import java.security.PublicKey;
-import java.security.SecureRandom;
 import java.security.spec.ECGenParameterSpec;
 import java.security.spec.ECParameterSpec;
 import java.security.spec.ECPrivateKeySpec;
@@ -37,7 +35,6 @@ public class PinEvaluator {
     static final String V1 = "v1";
     static final int POINT_BYTES = 65;
     static final int KEM_PUBLIC_BYTES = 1184;
-    static final int NONCE_BYTES = 12;
 
     static final byte[] ANSWER_LABEL = "KanbanProject PIN answer v2".getBytes(StandardCharsets.US_ASCII);
 
@@ -48,8 +45,6 @@ public class PinEvaluator {
     private static final byte[] KEY_LABEL_V1 = "KanbanProject PIN key v1".getBytes(StandardCharsets.US_ASCII);
     private static final String KEY_LABEL = "KanbanProject PIN key v2 user ";
     private static final int SECRET_BYTES = 32;
-    private static final int TAG_BITS = 128;
-    private static final SecureRandom RANDOM = new SecureRandom();
 
     private final byte[] secret;
     private final PrivateKey sharedKey;
@@ -99,11 +94,9 @@ public class PinEvaluator {
             KEM.Encapsulated encapsulated =
                     KEM.getInstance("ML-KEM").newEncapsulator(recipient).encapsulate(0, SECRET_BYTES, "AES");
             Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
-            byte[] nonce = new byte[NONCE_BYTES];
-            RANDOM.nextBytes(nonce);
-            cipher.init(Cipher.ENCRYPT_MODE, encapsulated.key(), new GCMParameterSpec(TAG_BITS, nonce));
+            cipher.init(Cipher.ENCRYPT_MODE, encapsulated.key());
             cipher.updateAAD(concat(ANSWER_LABEL, blinded));
-            return Optional.of(new PinEvaluationDto(concat(nonce, cipher.doFinal(answer)),
+            return Optional.of(new PinEvaluationDto(concat(cipher.getIV(), cipher.doFinal(answer)),
                     encapsulated.encapsulation()));
         } catch (GeneralSecurityException | IllegalArgumentException e) {
             return Optional.empty();
