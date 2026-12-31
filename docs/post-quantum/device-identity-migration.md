@@ -134,4 +134,4 @@ protected channel.
   Ed25519 requirement from the trust rule once every client in use verifies ML-DSA.
 - Keep the signing in the web worker (`crypto/worker.ts` is the only place that holds private keys).
 - The MLS suite's own Ed25519 (device `signKey`s and credentials) is a separate layer. The hybrid
-  suite the messenger uses still signs with it, and #816 tracks what to do about that.
+  suite the messenger uses still signs with it; [group-authentication.md](group-authentication.md) says why.
