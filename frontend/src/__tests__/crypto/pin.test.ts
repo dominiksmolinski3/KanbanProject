@@ -29,9 +29,9 @@ const encrypt = async ({ blinded, kemPublic }: PinQuestion, evaluated: Uint8Arra
   const { cipherText, sharedSecret } = ml_kem768.encapsulate(kemPublic as Uint8Array);
   const key = await crypto.subtle.importKey('raw', buffer(sharedSecret), 'AES-GCM', false, ['encrypt']);
   const additionalData = buffer(concat(utf8('KanbanProject PIN answer v2'), blinded));
-  const sealed = await crypto.subtle.encrypt(
-    { name: 'AES-GCM', iv: new Uint8Array(12), additionalData }, key, buffer(evaluated));
-  return { evaluated: new Uint8Array(sealed), encapsulation: cipherText };
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const sealed = await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData }, key, buffer(evaluated));
+  return { evaluated: concat(iv, new Uint8Array(sealed)), encapsulation: cipherText };
 };
 
 const evaluate = (secret: string, userId: number, { question }: AskedPin): Promise<PinAnswer> =>
@@ -45,8 +45,8 @@ const proofOf = async (userId: number, pin: string, secret: string) => {
 // The answer PinEvaluator (Java) gave user 7 for the generator, with the secret "test-pin-secret".
 const SERVER_ANSWER = {
   kemSeed: new Uint8Array(64).fill(7),
-  evaluated: 'kfl+sRFBWkByVlgYhMnOuegjllc3KQgTdBt2WYyDXvEg+2Y8zRPeXOySdFWggEZ4',
-  encapsulation: 'mfCotvoaBTVy+mApIkKkb3XXe2uqgRFN3R5W4GfARaXPcbKZ0pbKHC5+nM76j1UHBou3V/qJeT3lvyK+R2s3sN4061U+27FqP2b7QcOpH060P+e5mH/bnurAqrx7Sn3v5NxXYhK92Ih0WUsBfVjtkNkMFtgJjSJAtwC2kZXCMSE3OSgOLNhv5B8XjUPvuN7PMTvYicW3CgUe8dtAKcpcSeiLrBFnguBY+ImskGlCZ6mCCS5K6IT2gguHsYEqJjVOxwl8FCaefkLlpNEBjqfoerMD64VpcA61RuVucpKpfqaehJhF1yd8vYRzHL9uloi6kMMwXbVrPQ3B7M/5Ae/WLzp/lO8GcqfnSciGIdP4a3fEYyx3RhH7u5Fk7P0dXvGELW2tEJa47yY/M/MfOOZO1zX4DfsgH7SdzY+bf7+H7uz8XT/XE4vOqG35SNlDNZum+jHxbCDuO8nTX5NbHAoWdvF5aspbfCO5mdwI5HMGdH97q+TKFnhH4WPASmZQvMZKsqdmMzSru4HTAx7K2hEOl/sSXljviYS0KUeSrrdnilihiyLwYqG3xdfIZD/ZG0u2PVQN8R6rN5w8waKah85e9K1uaNNfqOfRYzaOtmd8OLFt+8LL2lNOjK+QownimhaLnBNvFJwLIF1stZbva8S2BEo/aXA4KY+vV6hkh6GomIHlSIBu8ity/oZS0+D8mfsJ3mODoh980MZHvSBSXoSORMDIG3EzQuK7KRNOInFAY9szJTT7sOPdd2tbAiAE1xrLvvLZjdxxxjTUEbhEptK5J5FVEIDWud0gtAB8i15JSt5h8dYpeP3qtNB4P3y9KyNL5sCPevFAyGwme4tN1emq7E2MsIlVrK+uMaAbYyv4eaem7dwbDztxDGzYeWAulSXEUkojhUK4xRBSYzLDAcS5TaSXHZ+v30iJ67ochlQCZIeM35YFkBXTYjzqX58BeifZP0QiZei5sgWvnyxMnGLvmA5WikjXWXljsofNd0nyhr9qlAbPFQ4c3hj5jz3/Uh9N2oD9pW8Nq9WyEHFghr2qNG4GSFPC4LmT17XAEx/NYaPuoYHjjbPVGsHquyNLMbG8vyyk+iVpbuSG8YQkQ3TcwtQavnfuO+L0R2BSE4a8FzDQRxd0c10PludWhcL/UQbMbLh/eGS05u4NrGfnikoCYeYndNtllUw3dX29y19f6Sr0A842yFz57Q+2nJMnytFQ4UNuh3TFQRxqfAff5IeG/g2b8pFri0G8sQgYTmZJNbZ93K2SE1GuaFjw5klDHVK2Xr213HKhco0VySLUMaDv7u7O5ap+BDlz/RyRcno+AI6ea2yAlOldSzY0hGlN5nRYOrJh/r4iEZZ2lq7cW9MdCAJwWoOCNx+go+DqVk2limwRakypFS6vKJ4+XWE+iO4A+cqkpxfmrIU+KfkEDICAc62e3HhcMzvEPOECLkY0K+A=',
+  evaluated: 'd5vd36t8ZqxiEpLYO4cGCiCsdM5U1SlvDAYgo1kP3g+K0gCD9TyU1PVxtnHK3VbvdaRnop2kdWy+dEPx',
+  encapsulation: '/xAoKL+VDz9hWWNvCJ/SjSExGlGLiddMi021z0pv171/wl/DPozg/UgjgC7u5xm5bBSKPTUDJmd/xi3Ou8VYcM9EgEDdSfJ+w72S3ub+4rXGphMW08bAxvZZCflf3Ck7KRK9fCJ/vMzXe4vlUvAQ+mHS7mspH0kMOwdbbB1kQMtkPgnyhLQ8icRh8bElR8+N5sCctvwz7JRi+jUhMQiHz/aOunSn4aI2QQsbbxYpdPURHMhc8wx0hmsUYMCceCSRd7Bf2Nf2kZb/2KOdiyr7t/oynUVcFCTLMHlQmyuwcapv6ijfMkCKty5FFu7e0ie1Jg9MhgTHnUToQ9C4trotQynKpzKLfCqc+FfHyelMCqPmAoOaN+z/yeG8MeeWFCzck6XSy6AGdiIA6X2PlVGqRZILGm57GktQ5O2HBrqcH8Qr1DL/yzeDiKAxC7vgvQVxxZUunV63CO3Yo9tOYV4QgLhaV70TkbSHG4KBlPVHYIiFnQvi2U0sQnLDvh28deGnm9kbnxA663MUYY7Bw7fZPmg8W7b1ocz6sPdoSWYEul2djqjx4UBiJr41kKfRwrzjoT/+l4xelOa0k5/x+1h+dnbuSakmm+1KM3H8hC0ypllWE//1sL2++e9f1rw58DieXfYexuWfL10CKAX0pi5cRRmW4xRENZbT0rJrRGI685ca8iEW9TWFCOWHcFrZd2D9sexjdvLGI+/wL8Q+9eq/Z0elu92WhDpYLcSkCh4sh1tA0E4tsXqVQMoC1UE/nN7kxarok374KX7mVw/qNlDFKcTp95ewii+6nudYe4h5r1nAjbJU8/+eDNcKY1RLlYuiApfftlsJGixwMDNm46dgd3m8XoL/9zBDcHjhRYBEMlma2xogs0n9co2vd1/k1rXMvGUDbwJXCDGuS8W6zdeWprt2eDdvwCDZlFEU15rzam6u1DFnC11ckrwPwopYk23EpatNlZyj+CD9tvBCw+MSv/Q2JI25BjLkEbc2PLJW+++6PbDQumPsvJFRo1iCzCmot5F8Ab2zxmiR5j6NC41m+BeZWhdVPgEc2DwXAf6pajZSHAdJPqV2xJkgYqI2YOL1Jj2u8GIwf0YtbWmrHGLwhCsRapYipYebOh8LpsY0/xojmSkd+5URtuMCuVd+qIE1+BDKhnVedUEGiJFogTowc+/JeijXag9FDlG4n4QOlxGvoliRyqLQCm/wrlqdwFxxih6T+HDbX2wgb7da9h9fwVnZafPprbRrt0ISlz9jIU5aRzSYj6ENH3vIiJnrgCP3hi4bt+WDRNu2luE7dxIMZ2HyD4fn2vv/acSezDi5Yh9fm5USQtO6LdMqOR5OkwMSkgH7Owys9RQqZI3Ih2HHthYJ+aQtf3rWWH9DUQFZflBuyoxcFIvVPHqpWy+LEfw+yr5NA6WjVzUhLdP3jTtsO/o3SGR8bxT76nLiYKZj39I=',
 };
 
 describe('the PIN exchange', () => {

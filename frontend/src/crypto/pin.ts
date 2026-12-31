@@ -12,6 +12,7 @@ const DST = {
 };
 const PIN_SALT = { v1: utf8('KanbanProject PIN v1'), v2: utf8('KanbanProject PIN v2') };
 const ANSWER_LABEL = utf8('KanbanProject PIN answer v2');
+const NONCE_BYTES = 12;
 const Fn = p256.Point.Fn;
 
 export const isPin = (pin: string): boolean => new RegExp(`^\\d{${PIN_LENGTH}}$`).test(pin);
@@ -48,15 +49,16 @@ export function askPin(userId: number, pin: string, version = PIN_EVALUATOR_VERS
   };
 }
 
-// The nonce can be constant because every answer has a key of its own.
 async function openAnswer(asked: AskedPin, answer: PinAnswer): Promise<Uint8Array> {
   if (!asked.kemSecret) return answer.evaluated;
   if (!answer.encapsulation) throw new Error('The answer is not encrypted');
   const shared = ml_kem768.decapsulate(answer.encapsulation, asked.kemSecret);
   const key = await crypto.subtle.importKey('raw', buffer(shared), 'AES-GCM', false, ['decrypt']);
   return new Uint8Array(await crypto.subtle.decrypt({
-    name: 'AES-GCM', iv: new Uint8Array(12), additionalData: buffer(concat(ANSWER_LABEL, asked.question.blinded)),
-  }, key, buffer(answer.evaluated)));
+    name: 'AES-GCM',
+    iv: buffer(answer.evaluated.subarray(0, NONCE_BYTES)),
+    additionalData: buffer(concat(ANSWER_LABEL, asked.question.blinded)),
+  }, key, buffer(answer.evaluated.subarray(NONCE_BYTES))));
 }
 
 export async function answeredPinKeys(asked: AskedPin, answer: PinAnswer): Promise<PinKeys> {

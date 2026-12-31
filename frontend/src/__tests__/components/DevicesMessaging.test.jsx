@@ -95,7 +95,7 @@ const KEY = btoa(String.fromCharCode(...Array.from({ length: 32 }, (_, index) =>
 const FINGERPRINT = '0001 0203 0405 0607 0809 0a0b 0c0d 0e0f';
 const RECOVERY_KEY = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789ABCDEFGHJKLMNPQR';
 const QUESTION = { blinded: new Uint8Array(65), kemPublic: new Uint8Array(1184) };
-const ANSWER = { evaluated: new Uint8Array(48), encapsulation: new Uint8Array(1088) };
+const ANSWER = { evaluated: new Uint8Array(60), encapsulation: new Uint8Array(1088) };
 
 const session = (overrides = {}) => ({
   id: 12,

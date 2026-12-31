@@ -83,7 +83,7 @@ class PinServiceTest {
     void evaluatingBeforeAPinIsFree() {
         when(pins.findById(7)).thenReturn(Optional.empty());
 
-        assertThat(service.evaluate(caller, MlKemTestKeys.question(POINT)).evaluated()).hasSize(48);
+        assertThat(service.evaluate(caller, MlKemTestKeys.question(POINT)).evaluated()).hasSize(60);
         verify(pins, never()).spendAttempt(any(), any(Integer.class));
     }
 
@@ -93,7 +93,7 @@ class PinServiceTest {
         when(pins.findById(7)).thenReturn(Optional.of(storedPin(new byte[32], 0)));
         when(pins.spendAttempt(7, 10)).thenReturn(1, 0);
 
-        assertThat(service.evaluate(caller, MlKemTestKeys.question(POINT)).evaluated()).hasSize(48);
+        assertThat(service.evaluate(caller, MlKemTestKeys.question(POINT)).evaluated()).hasSize(60);
         assertThatThrownBy(() -> service.evaluate(caller, MlKemTestKeys.question(POINT)))
                 .extracting("identifier").isEqualTo(ExceptionIdentifier.PIN_LOCKED);
     }
@@ -261,7 +261,7 @@ class PinServiceTest {
         when(pins.findById(7)).thenReturn(Optional.of(pin));
         when(pins.spendAttempt(7, 10)).thenReturn(1, 0);
 
-        assertThat(service.evaluate(caller, MlKemTestKeys.question(POINT)).evaluated()).hasSize(48);
+        assertThat(service.evaluate(caller, MlKemTestKeys.question(POINT)).evaluated()).hasSize(60);
         assertThatThrownBy(() -> service.evaluate(caller, new PinEvaluationRequest(POINT, "v1", null)))
                 .extracting("identifier").isEqualTo(ExceptionIdentifier.PIN_LOCKED);
     }

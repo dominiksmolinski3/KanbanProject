@@ -33,9 +33,10 @@ public record MlKemTestKeys(KeyPair pair) {
         SecretKey key = KEM.getInstance("ML-KEM").newDecapsulator(pair.getPrivate())
                 .decapsulate(answer.encapsulation(), 0, 32, "AES");
         Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
-        cipher.init(Cipher.DECRYPT_MODE, key, new GCMParameterSpec(128, new byte[12]));
+        cipher.init(Cipher.DECRYPT_MODE, key, new GCMParameterSpec(128, answer.evaluated(), 0, PinEvaluator.NONCE_BYTES));
         cipher.updateAAD("KanbanProject PIN answer v2".getBytes(StandardCharsets.US_ASCII));
         cipher.updateAAD(blinded);
-        return cipher.doFinal(answer.evaluated());
+        return cipher.doFinal(answer.evaluated(), PinEvaluator.NONCE_BYTES,
+                answer.evaluated().length - PinEvaluator.NONCE_BYTES);
     }
 }

@@ -21,9 +21,9 @@ const encrypt = async ({ blinded, kemPublic }: PinQuestion, evaluated: Uint8Arra
   const { cipherText, sharedSecret } = ml_kem768.encapsulate(kemPublic as Uint8Array);
   const key = await crypto.subtle.importKey('raw', buffer(sharedSecret), 'AES-GCM', false, ['encrypt']);
   const additionalData = buffer(concat(utf8('KanbanProject PIN answer v2'), blinded));
-  const sealed = await crypto.subtle.encrypt(
-    { name: 'AES-GCM', iv: new Uint8Array(12), additionalData }, key, buffer(evaluated));
-  return { evaluated: new Uint8Array(sealed), encapsulation: cipherText };
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const sealed = await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData }, key, buffer(evaluated));
+  return { evaluated: concat(iv, new Uint8Array(sealed)), encapsulation: cipherText };
 };
 
 const evaluate = async (question: PinQuestion): Promise<PinAnswer> => {

@@ -61,7 +61,7 @@ class PinEvaluatorTest {
         otherPoint[64] ^= 1;
 
         assertThat(BROWSER.open(answer, GENERATOR)).hasSize(32);
-        assertThat(answer.evaluated()).hasSize(48);
+        assertThat(answer.evaluated()).hasSize(60);
         assertThatThrownBy(() -> BROWSER.open(answer, otherPoint)).isInstanceOf(AEADBadTagException.class);
         assertThatThrownBy(() -> MlKemTestKeys.generate().open(answer, GENERATOR))
                 .isInstanceOf(AEADBadTagException.class);

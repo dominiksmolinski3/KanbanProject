@@ -16,7 +16,7 @@ The code is `PinEvaluator` and `PinService` (backend) and `frontend/src/crypto/p
    `s = HMAC-SHA512(MESSAGING_PIN_KEY, "KanbanProject PIN key v2 user " + userId)` reduced to
    `1..n-1`, and computes the x coordinate of `s·b·P`.
 3. The server encapsulates to the ML-KEM key and encrypts the answer with AES-256-GCM under the
-   shared secret. The nonce is zero, because each key encrypts one answer. The additional data is
+   shared secret. A random nonce comes before the ciphertext. The additional data is
    `KanbanProject PIN answer v2` followed by `b·P`.
 4. The browser decrypts the answer, removes `b`, and derives a wrapping key and a proof from the x
    coordinate of `s·P` with HKDF (salt `KanbanProject PIN v2`).
