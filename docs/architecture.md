@@ -1610,14 +1610,17 @@ device. Only a sender moves a conversation, because each attempt uses up a key p
 A browser that has not been opened since the hybrid release keeps its conversations on suite 1
 until it is opened or expires after 180 days.
 
-The daily `hybrid-mls-watch.yml` workflow comments on #816 for new IETF draft revisions
-and stable ts-mls releases that add or renumber PQ suites or mention PQ or interoperability in
-release notes, dependency bumps aside. It also flags all stable, non-yanked crates.io releases
-of OpenMLS and mls-rs and their respective libcrux and AWS-LC providers for review.
+The daily `hybrid-mls-watch.yml` workflow comments on #816 for new IETF draft revisions,
+the draft becoming an RFC, and stable ts-mls releases that add or renumber PQ suites or mention PQ or
+interoperability in release notes, dependency bumps aside. It also flags all stable, non-yanked
+crates.io releases of OpenMLS and mls-rs and their respective libcrux and AWS-LC providers for review.
 These notifications do not imply interoperability.
 
-Epochs recorded on suite 1 keep their original protection. Device identity signatures are hybrid Ed25519 + ML-DSA-65
-(below); PIN evaluation (P-256) has no post-quantum replacement yet, only a smaller exposure.
+Epochs recorded on suite 1 keep their original protection. Signatures inside a group stay Ed25519
+until the draft's ML-DSA suites are final; the decision and the measured cost are in
+[docs/post-quantum/group-authentication.md](post-quantum/group-authentication.md). Device identity
+signatures are hybrid Ed25519 + ML-DSA-65 (below); PIN evaluation (P-256) has no post-quantum
+replacement yet, only a smaller exposure.
 
 **Device identity.** Identities are hybrid: an ML-DSA-65 key sits next to the Ed25519 one,
 derived from the Ed25519 seed so every existing wrap carries it. Each key signs the pair, and a

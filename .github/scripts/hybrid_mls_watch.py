@@ -120,6 +120,14 @@ def draft_updates(posted):
             yield (f"[{name}]({DATATRACKER}/doc/html/{name}) is available. "
                    "Review hybrid suite IDs, HPKE parameters and signature requirements "
                    f"against the implementations before interoperability testing.\n\n{marker}")
+    published = fetch_json(f"{DATATRACKER}/api/v1/doc/relateddocument/?format=json"
+                           f"&source__name={DRAFT}&relationship=became_rfc")
+    for relation in published["objects"]:
+        rfc = relation["target"].rstrip("/").rsplit("/", 1)[-1]
+        marker = f"<!-- hybrid-mls-watch:{rfc} -->"
+        if marker not in posted:
+            yield (f"{DRAFT} is now [{rfc.upper()}]({DATATRACKER}/doc/{rfc}/), so its suites are final. "
+                   "Look again at docs/post-quantum/group-authentication.md.\n\n" + marker)
 
 
 def rust_updates(project, crates, posted):

@@ -42,7 +42,7 @@ class HybridMlsWatch(unittest.TestCase):
         with patch.object(watch, "api", fake_api), patch.object(watch, "released_suites", suites), patch.object(
             watch, "pages", side_effect=lambda path: comments if path.endswith("/comments") else releases
         ), patch.object(
-            watch, "fetch_json", return_value={"rev": "08", "versions": []}
+            watch, "fetch_json", return_value={"rev": "08", "versions": [], "objects": []}
         ):
             watch.check()
             watch.check()
@@ -51,12 +51,19 @@ class HybridMlsWatch(unittest.TestCase):
         self.assertIn("ts-mls-watch:4", comments[1]["body"])
 
     def test_draft_catches_up_and_skips_reported_revisions(self):
-        with patch.object(watch, "fetch_json", return_value={"rev": "10"}):
+        with patch.object(watch, "fetch_json", return_value={"rev": "10", "objects": []}):
             messages = list(watch.draft_updates(set()))
             self.assertEqual(len(messages), 2)
             self.assertIn(watch.DRAFT + "-09", messages[0])
             self.assertIn(watch.DRAFT + "-10", messages[1])
             self.assertEqual(list(watch.draft_updates(set(messages[0].splitlines()))), messages[1:])
+
+    def test_reports_the_rfc_once(self):
+        published = {"rev": "08", "objects": [{"target": "/api/v1/doc/document/rfc9999/"}]}
+        with patch.object(watch, "fetch_json", return_value=published):
+            message, = watch.draft_updates(set())
+            self.assertIn("RFC9999", message)
+            self.assertEqual(list(watch.draft_updates(set(message.splitlines()))), [])
 
     def test_groups_stable_crates_and_only_reports_new_versions_on_rerun(self):
         def version(number, date="2026-12-18T00:00:00Z", yanked=False):
