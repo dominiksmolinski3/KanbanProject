@@ -2,7 +2,7 @@
 
 The monitoring VM's part of #816: its nginx/OpenSSL stack and its private ECDSA CA. The assessment
 below led to the changes in the `edge_proxy` and `tls_material` roles. Molecule tests them in CI.
-No deployed VM has been converged with them yet, because dev was destroyed on 10 Oct 2026.
+Dev's VM has run them since 2 Jan 2027, and its live handshakes are under [Measured](#measured).
 
 ## The stack before
 
@@ -81,9 +81,21 @@ Molecule converges the overlap state of step 2 (`[ca, ca2]`, active `ca2`). It c
 leaf's issuer is `ca2`, that the bundle holds both roots, and that every client check still passes
 through it.
 
+## Measured
+
+On dev's VM on 2 Jan 2027, with an OpenSSL 3.5 client on the VM against `10.0.3.52:443`:
+
+| Client offers | Result |
+| --- | --- |
+| X25519MLKEM768 and X25519 | TLS 1.3, X25519MLKEM768 |
+| X25519MLKEM768 only | TLS 1.3, X25519MLKEM768 |
+| X25519 only | TLS 1.3, X25519 |
+| P-256 only | TLS 1.3, P-256 |
+| P-384 only | refused |
+| TLS 1.2 | accepted, X25519 |
+| TLS 1.1 | refused |
+
 ## Still open
 
-- A live converge and handshake from the VM (`openssl s_client -groups X25519MLKEM768` against
-  `https://<private ip>`), once an environment exists again.
 - The VM runs the raw nginx base, not the web image built on it (which also runs `apk upgrade`).
   `dependency-scan.yml` scans the built web image, not this base.
