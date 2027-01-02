@@ -4,6 +4,8 @@ import jakarta.persistence.EntityManagerFactory;
 import org.hibernate.SessionFactory;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -79,9 +81,9 @@ class CardReorderDatabaseTest {
     @Autowired
     private EntityManagerFactory entityManagerFactory;
 
-    private User account() {
+    private User account(String name) {
         return transactions.execute(status -> {
-            var user = new User("owner", "owner-" + UUID.randomUUID() + "@example.test", "hashed");
+            var user = new User(name, name + "-" + UUID.randomUUID() + "@example.test", "hashed");
             user.setEnabled(true);
             return users.save(user);
         });
@@ -111,13 +113,21 @@ class CardReorderDatabaseTest {
         });
     }
 
-    private long statementsToReverse(int cards) {
-        var owner = account();
+    private User member(Integer card) {
+        var member = account("member");
+        transactions.executeWithoutResult(status -> boardService.addAcceptedMember(
+                tasks.findById(card).orElseThrow().getBoard(), member));
+        return member;
+    }
+
+    private long statementsToReverse(int cards, boolean asMember) {
+        var owner = account("owner");
         var reversed = cellOf(owner, cards).reversed();
+        var caller = asMember ? member(reversed.getFirst()) : owner;
         var statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
         statistics.clear();
 
-        taskService.reorderTasks(owner, reversed);
+        taskService.reorderTasks(caller, reversed);
 
         return statistics.getPrepareStatementCount();
     }
@@ -125,7 +135,7 @@ class CardReorderDatabaseTest {
     @Test
     @DisplayName("the new order is stored, and the answer carries each card whole and in that order")
     void theNewOrderIsStored() {
-        var owner = account();
+        var owner = account("owner");
         var ids = cellOf(owner, 3);
         var wanted = List.of(ids.get(2), ids.get(0), ids.get(1));
 
@@ -143,12 +153,13 @@ class CardReorderDatabaseTest {
         }
     }
 
-    @Test
-    @DisplayName("a full cell costs no more statements than a short one")
-    void theCostDoesNotGrowWithTheCell() {
-        long shortCell = statementsToReverse(4);
+    @ParameterizedTest(name = "as a member: {0}")
+    @ValueSource(booleans = {false, true})
+    @DisplayName("a full cell costs no more statements than a short one, for the owner and for a member")
+    void theCostDoesNotGrowWithTheCell(boolean asMember) {
+        long shortCell = statementsToReverse(4, asMember);
 
-        assertThat(statementsToReverse(40)).isEqualTo(shortCell);
+        assertThat(statementsToReverse(40, asMember)).isEqualTo(shortCell);
         assertThat(shortCell).isLessThan(12);
     }
 }

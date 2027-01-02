@@ -115,8 +115,8 @@ class LayoutServiceWritabilityTest {
         @Test
         @DisplayName("a viewer cannot reorder the stages")
         void cannotReorder() {
-            column(1);
-            column(2);
+            var columns = List.of(column(1), column(2));
+            when(repository.findAllById(any())).thenReturn(columns);
             expectReadOnly(() -> service.reorderColumns(caller, List.of(1, 2)));
             verify(repository, never()).save(any());
         }
@@ -172,8 +172,8 @@ class LayoutServiceWritabilityTest {
         @Test
         @DisplayName("a viewer cannot reorder the swimlanes")
         void cannotReorder() {
-            row(1);
-            row(2);
+            var rows = List.of(row(1), row(2));
+            when(repository.findAllById(any())).thenReturn(rows);
             expectReadOnly(() -> service.reorderRows(caller, List.of(1, 2)));
             verify(repository, never()).save(any());
         }
