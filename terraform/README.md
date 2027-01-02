@@ -992,7 +992,8 @@ app (see [Custom domain](#custom-domain)), including the two applies.
 The Grafana image is built on `grafana/grafana`, where Grafana Labs publishes OSS releases;
 `grafana/grafana-oss` stopped at 13.0.2. Since 13.3, most data sources ship as bundled plugins,
 each with its own Go binary, and the ones this stack never uses carried high findings of their own.
-The image keeps only the `prometheus` and `canvas` plugins; Azure Monitor is still built in.
+The image keeps only the `prometheus`, `canvas` and `grafana-azure-monitor-datasource` plugins, and its
+build fails if a provisioned data source has no plugin.
 `GF_PLUGINS_PREINSTALL_DISABLED` stops Grafana downloading plugins from grafana.com when it starts.
 Without it, Grafana fetches the plugins the image removed, and four apps besides, which no Trivy scan
 ever sees. What runs is what the image scan checked. A finding compiled into Grafana's own binaries
