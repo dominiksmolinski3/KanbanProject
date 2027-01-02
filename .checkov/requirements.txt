@@ -527,9 +527,9 @@ charset-normalizer==3.5.2 \
     # via
     #   checkov
     #   requests
-checkov==3.4.15 \
-    --hash=sha256:52e57271fd8a8e3920e46d20c51e83a9a4adeda57387c1a7d55bcac15da3455e \
-    --hash=sha256:a317eefbf599a08d832dfce6bab33d38bcc229f1abdd3a818b6eccc3ffeb06f0
+checkov==3.4.20 \
+    --hash=sha256:1d0894ecea3f63bdd1d8e157b75db57a96cd221551b382996a7cdd72f5142af1 \
+    --hash=sha256:f3dfad6688837fb79eefe670509ed46e8172f76024673b993a79a5278f87a599
     # via -r requirements.in
 click==8.5.0 \
     --hash=sha256:255bc9599cf7748b4b1a446ccc735421bd08a2ae529a8b88597d3de5664ee360 \
