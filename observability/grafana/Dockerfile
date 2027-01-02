@@ -4,13 +4,20 @@ USER 0
 # CD passes the date, or the registry cache replays yesterday's upgrade and the sweep fixes nothing.
 ARG APK_UPGRADE_DATE
 RUN apk upgrade --no-cache \
- && find /usr/share/grafana/data/plugins-bundled -mindepth 1 -maxdepth 1 ! -name prometheus ! -name canvas -exec rm -rf {} +
+ && find /usr/share/grafana/data/plugins-bundled -mindepth 1 -maxdepth 1 ! -name prometheus ! -name canvas ! -name grafana-azure-monitor-datasource -exec rm -rf {} +
 USER 472
 
 COPY --chown=472:0 dashboards.yml /etc/grafana/provisioning/dashboards/kanban.yml
 COPY --chown=472:0 dashboards/ /etc/grafana/dashboards/
 COPY --chown=472:0 azure/dashboards/ /etc/grafana/dashboards/azure/
 COPY --chown=472:0 azure/datasources.yml /etc/grafana/provisioning/datasources/azure.yml
+
+RUN set -eu; \
+    types=$(sed -n 's/^ *type: *//p' /etc/grafana/provisioning/datasources/azure.yml | tr -d '\r'); \
+    [ -n "$types" ]; \
+    for type in $types; do \
+      [ -f "/usr/share/grafana/data/plugins-bundled/$type/plugin.json" ] || { echo "no plugin for data source $type" >&2; exit 1; }; \
+    done
 
 ENV GF_ANALYTICS_REPORTING_ENABLED=false \
     GF_ANALYTICS_CHECK_FOR_UPDATES=false \
