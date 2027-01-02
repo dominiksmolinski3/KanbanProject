@@ -27,7 +27,6 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -65,8 +64,7 @@ class ReorderLayoutTest {
         }
 
         private void wireRepository() {
-            when(columnRepository.findById(any()))
-                    .thenAnswer(call -> Optional.ofNullable(stored.get(call.getArgument(0))));
+            when(columnRepository.findAllById(any())).thenAnswer(call -> List.copyOf(stored.values()));
             when(columnRepository.save(any(BoardColumn.class))).thenAnswer(call -> call.getArgument(0));
         }
 
@@ -108,7 +106,7 @@ class ReorderLayoutTest {
                     .extracting(e -> ((GlobalException) e).getIdentifier())
                     .isEqualTo(ExceptionIdentifier.INVALID_REORDER);
 
-            verify(columnRepository, never()).findById(any());
+            verify(columnRepository, never()).findAllById(any());
         }
     }
 
@@ -133,8 +131,7 @@ class ReorderLayoutTest {
         }
 
         private void wireRepository() {
-            when(rowRepository.findById(any()))
-                    .thenAnswer(call -> Optional.ofNullable(stored.get(call.getArgument(0))));
+            when(rowRepository.findAllById(any())).thenAnswer(call -> List.copyOf(stored.values()));
             when(rowRepository.save(any(Row.class))).thenAnswer(call -> call.getArgument(0));
         }
 
@@ -174,7 +171,7 @@ class ReorderLayoutTest {
                     .extracting(e -> ((GlobalException) e).getIdentifier())
                     .isEqualTo(ExceptionIdentifier.INVALID_REORDER);
 
-            verify(rowRepository, never()).findById(any());
+            verify(rowRepository, never()).findAllById(any());
         }
 
         @Test

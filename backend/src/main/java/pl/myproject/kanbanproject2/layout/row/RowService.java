@@ -14,6 +14,8 @@ import pl.myproject.kanbanproject2.user.User;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 @RequiredArgsConstructor
 @Transactional
@@ -138,7 +140,7 @@ public class RowService {
                     "The same swimlane appears more than once in the requested order");
         }
 
-        var rows = orderedIds.stream().map(id -> findRow(caller, id)).toList();
+        var rows = findRows(caller, orderedIds);
         boardService.requireWritable(caller, rows.get(0).getBoard());
         rows.forEach(row -> boardService.requireSameBoard(rows.get(0).getBoard(), row.getBoard()));
 
@@ -152,8 +154,16 @@ public class RowService {
     }
 
     private Row findRow(User caller, Integer id) {
-        var row = rowRepository.findById(id).orElseThrow(() -> rowNotFound(id));
-        if (!row.getBoard().isVisibleTo(caller)) {
+        return requireVisible(caller, id, rowRepository.findById(id).orElse(null));
+    }
+
+    private List<Row> findRows(User caller, List<Integer> ids) {
+        var byId = rowRepository.findAllById(ids).stream().collect(Collectors.toMap(Row::getId, Function.identity()));
+        return ids.stream().map(id -> requireVisible(caller, id, byId.get(id))).toList();
+    }
+
+    private Row requireVisible(User caller, Integer id, Row row) {
+        if (row == null || !row.getBoard().isVisibleTo(caller)) {
             throw rowNotFound(id);
         }
         return row;

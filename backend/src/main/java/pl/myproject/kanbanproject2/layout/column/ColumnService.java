@@ -15,6 +15,8 @@ import pl.myproject.kanbanproject2.user.User;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 @RequiredArgsConstructor
 @Transactional
@@ -141,7 +143,7 @@ public class ColumnService {
                     "The same column appears more than once in the requested order");
         }
 
-        var columns = orderedIds.stream().map(id -> findColumn(caller, id)).toList();
+        var columns = findColumns(caller, orderedIds);
         boardService.requireWritable(caller, columns.get(0).getBoard());
         columns.forEach(column -> boardService.requireSameBoard(columns.get(0).getBoard(), column.getBoard()));
 
@@ -155,8 +157,16 @@ public class ColumnService {
     }
 
     private BoardColumn findColumn(User caller, Integer id) {
-        var column = columnRepository.findById(id).orElseThrow(() -> columnNotFound(id));
-        if (!column.getBoard().isVisibleTo(caller)) {
+        return requireVisible(caller, id, columnRepository.findById(id).orElse(null));
+    }
+
+    private List<BoardColumn> findColumns(User caller, List<Integer> ids) {
+        var byId = columnRepository.findAllById(ids).stream().collect(Collectors.toMap(BoardColumn::getId, Function.identity()));
+        return ids.stream().map(id -> requireVisible(caller, id, byId.get(id))).toList();
+    }
+
+    private BoardColumn requireVisible(User caller, Integer id, BoardColumn column) {
+        if (column == null || !column.getBoard().isVisibleTo(caller)) {
             throw columnNotFound(id);
         }
         return column;
