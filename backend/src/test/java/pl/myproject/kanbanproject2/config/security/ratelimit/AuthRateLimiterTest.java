@@ -167,7 +167,10 @@ class AuthRateLimiterTest {
     @DisplayName("a refusal is counted, tagged by the rule and dimension that fired, and an allowed attempt is not")
     void countsARefusalTaggedByRuleAndDimension() {
         limiter.tryConsume(CREDENTIALS, IP, "198.51.100.9");
-        assertThat(meterRegistry.find(AuthRateLimiter.REFUSED_COUNTER).counters()).isEmpty();
+        assertThat(meterRegistry.find(AuthRateLimiter.REFUSED_COUNTER).counters())
+                .as("every rule and dimension reports 0 before its first refusal")
+                .hasSize(4)
+                .allSatisfy(counter -> assertThat(counter.count()).isZero());
 
         for (int attempt = 0; attempt < 4; attempt++) {
             limiter.tryConsume(CREDENTIALS, IP, "198.51.100.9");

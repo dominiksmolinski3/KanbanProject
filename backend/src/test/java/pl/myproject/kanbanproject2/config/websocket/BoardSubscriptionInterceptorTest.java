@@ -51,6 +51,14 @@ class BoardSubscriptionInterceptorTest {
     }
 
     @Test
+    @DisplayName("both reasons report 0 before anything is dropped")
+    void startsItsCountersAtZero() {
+        assertThat(meterRegistry.find(BoardSubscriptionInterceptor.DROPPED_COUNTER).counters())
+                .hasSize(2)
+                .allSatisfy(counter -> assertThat(counter.count()).isZero());
+    }
+
+    @Test
     @DisplayName("a member may subscribe to the board")
     void letsAMemberThrough() {
         var message = subscribe("/topic/boards.7", authenticated());
