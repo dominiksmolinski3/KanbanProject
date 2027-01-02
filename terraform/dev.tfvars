@@ -22,6 +22,7 @@ api_max_replicas = 5
 api_db_connection_budget = 30
 
 monitoring_enabled      = true
+monitoring_vm_size      = "Standard_F1as_v7"
 api_otlp_export_enabled = true
 
 # The drift workflow's identity, so monitoring-drift.yml can run the VM's configuration in check mode.

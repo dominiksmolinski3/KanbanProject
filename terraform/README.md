@@ -923,6 +923,10 @@ The VM is `10.0.3.52` and has no public IP. Its NSG allows one thing: 443 from t
 subnet. The API's metric push is a separate switch (`api_otlp_export_enabled`), because the VM has to
 be configured before anything pushes to it.
 
+`monitoring_vm_size` defaults to `Standard_B2ls_v2`, the cheapest size with 4 GB. Poland Central has no Bsv2
+quota for this subscription, so dev runs `Standard_F1as_v7`: one full core, 4 GB, NVMe disks, and about
+twice the price.
+
 Nobody logs in to it. It's configured with Run Command, which goes through Azure's control plane and
 is authorized by an Azure role. Resource group Owners already have it, and
 `monitoring_operator_object_ids` grants a narrow *Monitoring VM Operator* role to anyone else. Run

@@ -1,6 +1,6 @@
 ---
 monitoring_private_ip: 10.0.3.52
-monitoring_data_device: /dev/disk/azure/scsi1/lun0
+monitoring_data_device: /dev/disk/azure/data/by-lun/0
 monitoring_data_dir: /var/lib/prometheus
 monitoring_pki_dir: /var/lib/prometheus/pki
 monitoring_manage_firewall: true
