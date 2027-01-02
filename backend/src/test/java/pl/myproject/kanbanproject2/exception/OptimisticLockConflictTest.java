@@ -58,8 +58,12 @@ class OptimisticLockConflictTest {
     }
 
     @Test
-    @DisplayName("each stale write counts a conflict")
+    @DisplayName("each stale write counts a conflict, from 0")
     void staleWriteCountsAConflict() throws Exception {
+        assertThat(meterRegistry.get(GlobalExceptionHandler.OPTIMISTIC_LOCK_CONFLICTS_COUNTER)
+                .counter().count())
+                .isZero();
+
         mvc.perform(get("/probe"));
         mvc.perform(get("/probe"));
 

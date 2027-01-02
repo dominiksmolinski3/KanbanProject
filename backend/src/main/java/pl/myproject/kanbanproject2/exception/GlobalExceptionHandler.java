@@ -1,6 +1,7 @@
 package pl.myproject.kanbanproject2.exception;
 
 import io.jsonwebtoken.JwtException;
+import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import jakarta.persistence.EntityNotFoundException;
@@ -43,7 +44,7 @@ public class GlobalExceptionHandler {
 
     static final String OPTIMISTIC_LOCK_CONFLICTS_COUNTER = "kanban.task.optimistic_lock.conflicts";
 
-    private final MeterRegistry meterRegistry;
+    private final Counter optimisticLockConflicts;
 
     public GlobalExceptionHandler() {
         this(new SimpleMeterRegistry());
@@ -51,7 +52,7 @@ public class GlobalExceptionHandler {
 
     @Autowired
     public GlobalExceptionHandler(MeterRegistry meterRegistry) {
-        this.meterRegistry = meterRegistry;
+        this.optimisticLockConflicts = meterRegistry.counter(OPTIMISTIC_LOCK_CONFLICTS_COUNTER);
     }
 
     @ExceptionHandler(GlobalException.class)
@@ -209,7 +210,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(OptimisticLockingFailureException.class)
     public ResponseEntity<ErrorResponse> handleOptimisticLock(OptimisticLockingFailureException ex) {
         log.debug("Optimistic lock conflict: {}", ex.getMessage());
-        meterRegistry.counter(OPTIMISTIC_LOCK_CONFLICTS_COUNTER).increment();
+        optimisticLockConflicts.increment();
         return ResponseEntity
                 .status(HttpStatus.CONFLICT)
                 .body(ErrorResponse.of(

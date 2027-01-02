@@ -1,7 +1,7 @@
 package pl.myproject.kanbanproject2.config.websocket;
 
+import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.lang.NonNull;
 import org.springframework.messaging.Message;
@@ -19,7 +19,6 @@ import pl.myproject.kanbanproject2.user.User;
 import java.security.Principal;
 
 @Component
-@RequiredArgsConstructor
 @Slf4j
 public class BoardSubscriptionInterceptor implements ChannelInterceptor {
 
@@ -29,7 +28,16 @@ public class BoardSubscriptionInterceptor implements ChannelInterceptor {
 
     private final BoardService boardService;
     private final BoardViewers boardViewers;
-    private final MeterRegistry meterRegistry;
+    private final Counter withoutPrincipal;
+    private final Counter notVisible;
+
+    public BoardSubscriptionInterceptor(BoardService boardService, BoardViewers boardViewers,
+                                        MeterRegistry meterRegistry) {
+        this.boardService = boardService;
+        this.boardViewers = boardViewers;
+        this.withoutPrincipal = meterRegistry.counter(DROPPED_COUNTER, "reason", "no-principal");
+        this.notVisible = meterRegistry.counter(DROPPED_COUNTER, "reason", "not-visible");
+    }
 
     @Override
     // Refusals return null (drop the frame), never throw: an exception closes the session and confirms the board exists.
@@ -48,7 +56,7 @@ public class BoardSubscriptionInterceptor implements ChannelInterceptor {
         User caller = callerOf(accessor.getUser());
         if (caller == null) {
             log.warn("Dropped a board subscription with no principal on the session");
-            meterRegistry.counter(DROPPED_COUNTER, "reason", "no-principal").increment();
+            withoutPrincipal.increment();
             return null;
         }
 
@@ -56,7 +64,7 @@ public class BoardSubscriptionInterceptor implements ChannelInterceptor {
             boardService.requireVisible(caller, boardId);
         } catch (GlobalException exception) {
             log.warn("Dropped a board subscription for account {} to board {}", caller.getId(), boardId);
-            meterRegistry.counter(DROPPED_COUNTER, "reason", "not-visible").increment();
+            notVisible.increment();
             return null;
         }
 

@@ -966,6 +966,10 @@ running `ghcr.io/<owner>/kanbanproject-grafana`, which CD builds from
 the VM's nginx with the read credential, and Azure Monitor with its own managed identity. It scales
 to zero when nobody's looking.
 
+The image leaves out the Infrastructure and Load test dashboards (`observability/grafana/.dockerignore`):
+the exporters and the k6 output behind them exist only in the Compose stack. On Azure, the Azure
+platform dashboard covers Postgres and Redis.
+
 There are two sign-ins, but users only see one:
 
 1. The Container Apps ingress requires an Entra sign-in before any request reaches Grafana, so
