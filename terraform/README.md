@@ -429,7 +429,8 @@ Things worth knowing before you change any of it:
   and spends credits to go faster. When the credits run out, it's held at baseline for as long as
   the load lasts, so latency keeps getting worse instead of levelling off. There's an alert on
   remaining credits for this.
-- **Connections are tight on B1ms.** It allows 50, 10 are reserved, so 40 are usable.
+- **Connections are tight on B1ms.** It allows 50 and holds 15 back (`superuser_reserved_connections`
+  10, `reserved_connections` 5), so 35 are usable.
   `api_db_connection_budget` is split across `api_max_replicas`, and a `check` block plus
   `DatabasePoolBudgetTest` keep the budget inside what the SKU allows.
 - **HA isn't available on Burstable.** Azure rejects that combination, but only at create time,

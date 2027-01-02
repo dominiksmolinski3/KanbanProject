@@ -2175,9 +2175,10 @@ it at creation time, so the app has to be deployed and serving before this can a
 **The connection pool is sized for the fleet, not for one replica.** HikariCP defaults
 `maximum-pool-size` to 10 and `minimum-idle` to *whatever that is*, so an idle replica does not
 merely allow ten connections — it holds ten. At `api_max_replicas = 5` that is fifty held at rest,
-and the dev server has fifty in total of which ten are reserved: measured, not assumed, with
-`az postgres flexible-server parameter show` reporting `max_connections = 50` and
-`superuser_reserved_connections = 10`. Forty usable, fifty asked for — the fleet could not reach
+and the dev server has fifty in total of which fifteen are reserved: measured, not assumed, with
+`az postgres flexible-server parameter show` reporting `max_connections = 50`,
+`superuser_reserved_connections = 10` and `reserved_connections = 5`. Thirty-five usable, fifty
+asked for — the fleet could not reach
 its own replica ceiling, and the first sign would have been the `postgres_connections` alert firing
 on refused connections, an alert whose description already names this mechanism. The alarm was
 wired and the limit was not.
@@ -2190,7 +2191,7 @@ which is the half that decides what an idle fleet holds.
 
 **Where the ceiling itself lives is the part with no natural home.** Azure sizes `max_connections`
 from the SKU and publishes it as no attribute of the resource, so `modules/postgres` records it as
-a map and exposes `usable_connections` — the SKU's limit less the superuser reserve — with an
+a map and exposes `usable_connections` — the SKU's limit less both reserves — with an
 unlisted SKU a plan failure rather than a `lookup()` default, because being wrong optimistically
 here *is* the outage. The root module compares the budget against it on every plan, and
 `DatabasePoolBudgetTest` makes the same comparison on every build: a Terraform `check` block warns

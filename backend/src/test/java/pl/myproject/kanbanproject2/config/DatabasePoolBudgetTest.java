@@ -25,7 +25,9 @@ class DatabasePoolBudgetTest {
 
     private static final Pattern SKU_CONNECTIONS = Pattern.compile("\"((?:B|GP|MO)_[A-Za-z0-9_]+)\"\\s*=\\s*(\\d+)");
     private static final Pattern SUPERUSER_RESERVE =
-            Pattern.compile("superuser_reserved_connections\\s*=\\s*(\\d+)");
+            Pattern.compile("(?m)^\\s*superuser_reserved_connections\\s*=\\s*(\\d+)");
+    private static final Pattern LOGIN_RESERVE =
+            Pattern.compile("(?m)^\\s*reserved_connections\\s*=\\s*(\\d+)");
     private static final Pattern TFVAR_NUMBER = Pattern.compile("(?m)^\\s*([a-z_]+)\\s*=\\s*(\\d+)\\s*$");
     private static final Pattern TFVAR_STRING = Pattern.compile("(?m)^\\s*([a-z_]+)\\s*=\\s*\"([^\"]*)\"\\s*$");
 
@@ -64,7 +66,7 @@ class DatabasePoolBudgetTest {
     @DisplayName("no environment's fleet can ask for more connections than its SKU has")
     void everyEnvironmentFitsItsServer() throws IOException {
         Map<String, Integer> connectionsBySku = connectionsBySku();
-        int reserve = superuserReserve();
+        int reserve = reserve(SUPERUSER_RESERVE) + reserve(LOGIN_RESERVE);
         Map<String, Integer> defaults = rootVariableDefaults();
 
         List<Path> environments = tfvarsFiles();
@@ -89,8 +91,8 @@ class DatabasePoolBudgetTest {
             int budget = numbers.getOrDefault("api_db_connection_budget", defaults.get("api_db_connection_budget"));
 
             assertThat(budget)
-                    .as("%s lets the API fleet hold %d connections; %s has %d less a superuser "
-                            + "reserve of %d, so %d are available. This is the postgres_connections "
+                    .as("%s lets the API fleet hold %d connections; %s has %d less "
+                            + "reserves of %d, so %d are available. This is the postgres_connections "
                             + "alert, pre-fired", name, budget, sku, connectionsBySku.get(sku), reserve, usable)
                     .isLessThanOrEqualTo(usable);
 
@@ -125,12 +127,11 @@ class DatabasePoolBudgetTest {
         return bySku;
     }
 
-    private static int superuserReserve() throws IOException {
-        Matcher matcher = SUPERUSER_RESERVE.matcher(read(POSTGRES));
+    private static int reserve(Pattern setting) throws IOException {
+        Matcher matcher = setting.matcher(read(POSTGRES));
         assertThat(matcher.find())
-                .as("modules/postgres no longer records superuser_reserved_connections, which is a "
-                        + "fifth of this SKU's connections and the half of the arithmetic that is "
-                        + "easiest to forget")
+                .as("modules/postgres no longer records %s: Postgres holds connections back under two "
+                        + "settings, and an ordinary login gets neither share", setting)
                 .isTrue();
         return Integer.parseInt(matcher.group(1));
     }

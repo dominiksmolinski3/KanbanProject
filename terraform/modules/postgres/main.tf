@@ -117,4 +117,5 @@ locals {
   }
 
   superuser_reserved_connections = 10
+  reserved_connections           = 5
 }
