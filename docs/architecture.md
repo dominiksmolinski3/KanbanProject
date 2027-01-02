@@ -2198,6 +2198,12 @@ here *is* the outage. The root module compares the budget against it on every pl
 rather than fails and only runs where credentials do, which is not where this repository holds the
 rest of its two-file rules.
 
+**A new replica warms up before it takes traffic.** A JVM that has just started runs at 100% of its
+one CPU for about a minute under load, and it used to spend that minute answering users. `WarmUp` is
+an `ApplicationRunner`, so it runs before readiness turns on: for `WARM_UP_DURATION` it reads the
+fullest board through the same services the API uses, and writes nothing. Terraform sets 20 s; the
+default is 0, which is off. A failed read ends the warm-up and the replica starts cold.
+
 **Flyway owns the schema; Hibernate only validates against it** (`spring.jpa.hibernate.ddl-auto=validate`). Migrations live in [backend/src/main/resources/db/migration/](../backend/src/main/resources/db/migration/) and run at startup.
 
 `V5__add_boards.sql` is the one to read before adding another: it adds a column, backfills it, and

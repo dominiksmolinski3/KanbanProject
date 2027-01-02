@@ -301,6 +301,11 @@ resource "azurerm_container_app" "main" {
       }
 
       env {
+        name  = "WARM_UP_DURATION"
+        value = "20s"
+      }
+
+      env {
         name        = "APPLICATIONINSIGHTS_CONNECTION_STRING"
         secret_name = "app-insights-connection-string"
       }

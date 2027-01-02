@@ -36,6 +36,13 @@ public interface BoardRepository extends JpaRepository<Board, Integer> {
     @EntityGraph(attributePaths = {"owner", "members"})
     Optional<Board> findWithMembersById(Integer id);
 
+    @Query("""
+            SELECT board FROM Board board JOIN FETCH board.owner
+            ORDER BY (SELECT COUNT(task) FROM Task task WHERE task.board = board) DESC, board.id
+            LIMIT 1
+            """)
+    Optional<Board> findFullest();
+
     @Query(value = """
             SELECT user_id FROM board_members WHERE board_id = :boardId
             UNION
