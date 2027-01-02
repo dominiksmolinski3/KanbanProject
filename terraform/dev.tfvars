@@ -19,7 +19,7 @@ storage_replication_type = "LRS"
 web_max_replicas = 5
 api_max_replicas = 5
 
-api_db_connection_budget = 30
+api_db_connection_budget = 25
 
 monitoring_enabled      = true
 monitoring_vm_size      = "Standard_F1as_v7"

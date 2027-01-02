@@ -363,7 +363,7 @@ resource "azurerm_container_app" "main" {
 
     http_scale_rule {
       name                = "http-scale"
-      concurrent_requests = "50"
+      concurrent_requests = "10"
     }
 
   }

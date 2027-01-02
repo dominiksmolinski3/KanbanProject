@@ -19,8 +19,8 @@ output "postgres_server_id" {
 }
 
 output "usable_connections" {
-  description = "Connections available to ordinary logins: the SKU's max_connections less the superuser reserve. The API's pool budget must fit inside this."
-  value       = local.max_connections_by_sku[var.sku_name] - local.superuser_reserved_connections
+  description = "Connections available to ordinary logins: the SKU's max_connections less both reserves. The API's pool budget must fit inside this."
+  value       = local.max_connections_by_sku[var.sku_name] - local.superuser_reserved_connections - local.reserved_connections
 
   precondition {
     condition     = contains(keys(local.max_connections_by_sku), var.sku_name)

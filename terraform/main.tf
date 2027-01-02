@@ -325,7 +325,7 @@ module "api_app" {
 check "api_connection_budget_fits_the_server" {
   assert {
     condition     = var.api_db_connection_budget <= module.postgres.usable_connections
-    error_message = "The API fleet may hold ${var.api_db_connection_budget} connections and ${var.postgres_sku_name} leaves ${module.postgres.usable_connections} for ordinary logins once the superuser reserve is taken. Lower api_db_connection_budget or move to a larger SKU."
+    error_message = "The API fleet may hold ${var.api_db_connection_budget} connections and ${var.postgres_sku_name} leaves ${module.postgres.usable_connections} for ordinary logins once both reserves are taken. Lower api_db_connection_budget or move to a larger SKU."
   }
 }
 

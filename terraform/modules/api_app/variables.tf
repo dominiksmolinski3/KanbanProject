@@ -111,11 +111,11 @@ variable "db_connection_budget" {
     app.storage.max-concurrent-transfers is one: the thing that runs out is on the server, not in
     any one JVM, so a per-replica limit silently means that number times the replica count.
 
-    It must fit inside modules/postgres's usable_connections - its max_connections less the
-    superuser reserve - with room left over for a psql session and for the overlap while Container
-    Apps runs a new revision beside the old one. The root module's check block compares the two on
-    every plan, and DatabasePoolBudgetTest fails the build on the same comparison, because a check
-    block only warns.
+    It must fit inside modules/postgres's usable_connections - its max_connections less
+    superuser_reserved_connections and reserved_connections - with room left over for a psql
+    session and for the overlap while Container Apps runs a new revision beside the old one. The
+    root module's check block compares the two on every plan, and DatabasePoolBudgetTest fails the
+    build on the same comparison, because a check block only warns.
   EOT
   type        = number
   default     = 10
