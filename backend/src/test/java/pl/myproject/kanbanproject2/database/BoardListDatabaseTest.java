@@ -13,6 +13,8 @@ import pl.myproject.kanbanproject2.board.BoardRepository;
 import pl.myproject.kanbanproject2.board.BoardRole;
 import pl.myproject.kanbanproject2.board.BoardService;
 import pl.myproject.kanbanproject2.board.CreateBoardRequest;
+import pl.myproject.kanbanproject2.task.Task;
+import pl.myproject.kanbanproject2.task.TaskRepository;
 import pl.myproject.kanbanproject2.user.User;
 import pl.myproject.kanbanproject2.user.UserRepository;
 
@@ -34,6 +36,9 @@ class BoardListDatabaseTest {
 
     @Autowired
     private UserRepository users;
+
+    @Autowired
+    private TaskRepository tasks;
 
     @Autowired
     private TransactionTemplate transactions;
@@ -126,5 +131,27 @@ class BoardListDatabaseTest {
         assertThat(boardService.peersAmong(stranger, List.of(me.getId(), myGuest.getId()))).isEmpty();
         assertThat(boardService.shareABoard(me, fellowGuest.getId())).isTrue();
         assertThat(boardService.shareABoard(me, stranger.getId())).isFalse();
+    }
+
+    @Test
+    @DisplayName("the board with the most cards is found with its owner, and an empty one is not preferred to it")
+    void theFullestBoard() {
+        var owner = account("owner");
+        board(owner, "Empty", account("guest"), BoardRole.MEMBER);
+        Integer full = board(owner, "Full", account("guest"), BoardRole.MEMBER);
+        transactions.executeWithoutResult(status -> {
+            var board = boards.findWithMembersById(full).orElseThrow();
+            for (int i = 0; i < 200; i++) {
+                var card = new Task();
+                card.setTitle("card " + i);
+                card.setBoard(board);
+                tasks.save(card);
+            }
+        });
+
+        var fullest = boards.findFullest().orElseThrow();
+
+        assertThat(fullest.getId()).isEqualTo(full);
+        assertThat(fullest.getOwner().getUsername()).isEqualTo(owner.getUsername());
     }
 }
