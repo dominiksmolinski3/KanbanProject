@@ -13,7 +13,7 @@ COPY --chown=472:0 azure/dashboards/ /etc/grafana/dashboards/azure/
 COPY --chown=472:0 azure/datasources.yml /etc/grafana/provisioning/datasources/azure.yml
 
 RUN set -eu; \
-    types=$(sed -n 's/^ *type: *//p' /etc/grafana/provisioning/datasources/azure.yml | tr -d '\r'); \
+    types=$(sed -n 's/\r$//; s/^ *type: *//p' /etc/grafana/provisioning/datasources/azure.yml); \
     [ -n "$types" ]; \
     for type in $types; do \
       [ -f "/usr/share/grafana/data/plugins-bundled/$type/plugin.json" ] || { echo "no plugin for data source $type" >&2; exit 1; }; \
